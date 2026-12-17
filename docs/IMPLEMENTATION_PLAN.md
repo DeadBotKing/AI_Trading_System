@@ -1,10 +1,10 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.1 — CORRECTED REVISION** (supersedes v1.0) — **AWAITING OPERATOR APPROVAL**
+**Status:** DRAFT **v1.2 — OPERATOR DECISIONS RECORDED** (supersedes v1.1) — **AWAITING REMAINING DECISIONS / M0 AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-17
-**Revision scope:** fresh repository re-fetch, correction of inaccurate repository-state findings, repository-visibility decision, expanded D1–D8 decision briefs. **No implementation code. No modification of existing specifications.**
+**Revision scope:** records operator-approved decisions D1–D3, including the Forex Factory source clarification, while preserving the existing technical review and remaining open decisions. **No implementation code. No modification of existing specifications.**
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
