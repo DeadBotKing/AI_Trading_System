@@ -1,0 +1,595 @@
+# AI Trading System — Technical Review & Engineering Implementation Plan
+
+**Document:** `docs/IMPLEMENTATION_PLAN.md`
+**Status:** DRAFT v1.0 — **AWAITING OPERATOR APPROVAL**
+**Author role:** Principal Software Architect / Lead Engineer
+**Date:** 2026-12-17
+**Repository state at time of writing:** documentation baseline only (single commit `fd5d61c`), no implementation code exists.
+
+> **Rules observed while producing this document:**
+> - No existing specification file has been modified. This is a new, additive document, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
+> - No code has been written. No system behavior has been implemented, integrated, or "validated."
+> - All 10 agents are retained at full scope. The architecture is not simplified into a single trading bot.
+> - Nothing in this document claims a test result, broker connection, backtest outcome, or integration that has not actually been executed. Every compatibility statement is marked either *documented expectation* or *must be verified on the target Windows 11 machine*.
+> - MT5, Windows services, and GPU inference **cannot** be exercised from this build environment. All such items are scheduled as operator-run target-machine validations.
+
+---
+
+# PART A — TECHNICAL REVIEW
+
+## A.1 Repository inspection (what actually exists)
+
+| Item | Finding |
+|---|---|
+| Commits | 1 (`fd5d61c chore: add safe local configuration template`), branch `main` |
+| Root files | `README.md`, `.env.example`, `.gitignore` |
+| `docs/` | 11 specification documents, ~940 lines total (list below) |
+| Code | **None.** No `app/`, `tests/`, `migrations/`, `pyproject.toml`, CI, or scripts |
+| Secrets | None found; `.env.example` contains only placeholders |
+| Status declared by repo | "Documentation baseline only. Implementation has not yet been generated or validated." |
+
+Documents read in full: `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md`, `AGENTS_SPECIFICATION.md`, `DATA_AND_DATABASE.md`, `LOCAL_AI_INFRASTRUCTURE.md`, `TRADING_AND_RISK.md`, `BACKTESTING_PROTOCOL.md`, `WEB_DASHBOARD.md`, `WINDOWS_DEPLOYMENT.md`, `ARENA_BUILD_INSTRUCTIONS.md`, `ROADMAP_AND_ACCEPTANCE.md`, plus `README.md`, `.env.example`, `.gitignore`.
+
+**Overall assessment of the specifications:** this is an unusually disciplined specification set. The safety model (demo-only enforcement, Agent-7-only order submission, single-use payload-bound approval tokens, fail-closed defaults, point-in-time data access, untouched holdout), the agent contract (versioned Pydantic envelopes), and the milestone gates in `ARENA_BUILD_INSTRUCTIONS.md` are coherent and implementable. The findings below are therefore mostly *gaps and decisions to be closed*, not contradictions of intent.
+
+## A.2 My understanding of the complete project
+
+### A.2.1 Objective
+
+A local-first, single-workstation (Windows 11) platform that runs **10 logical agents** as a supervised pipeline: collect market + news data → compute quantitative features and regime → classify news → forecast with calibrated uncertainty → propose or abstain (BUY/SELL/HOLD/NO_TRADE) → independent deterministic risk approval with sizing → sole-executor order submission to an **MT5 demo account** → independent leakage-free evaluation → research loop that proposes versioned candidates but can never silently change anything live. Profitability is explicitly *not* the claim; the product is engineering research plus controlled demo validation, with full auditability of every input, model, decision, and order.
+
+### A.2.2 The 10 agents and their responsibilities
+
+| # | Agent | Role | Critical constraint |
+|---|---|---|---|
+| 1 | Market Data Collector | Connect to MT5, discover real symbol/contract metadata, ingest ticks/bars/quotes/sessions, normalize timestamps, flag gaps/duplicates/staleness | No signals, no orders |
+| 2 | Quantitative Market Analyst | Deterministic indicators (SMA/EMA/ADX/RSI/MACD/ATR/BB/volatility/S-R), regime classification, feature versioning, warm-up/NaN/timeframe policy | No future bars; indicator output ≠ probability |
+| 3 | Global News Collector | Allowlisted sources, rate limits, dedup, **publication vs ingestion timestamps**, corrections, late-arrival tracking | No invented text, no paywall bypass |
+| 4 | News Intelligence Analyst | Local-LLM semantic extraction: entities, category, sentiment/direction, impact, horizon, reliability, evidence spans | Factual extraction separated from inference; sentiment alone ≠ order |
+| 5 | Price Forecasting Engine | Naive/statistical baselines + LightGBM first; quantiles/intervals, calibration, training cutoff; heavier models only after measured OOS gain | No training on final holdout |
+| 6 | Trading Decision Engine | Emits proposal or first-class NO_TRADE with entry/SL/TP/expiry/thesis/invalidation/evidence/strategy version | Cannot size risk, bypass Agent 8, or submit |
+| 7 | Execution Engine | **Only** component allowed to submit orders. Demo identity check, symbol mapping, fresh quote/spread guard, `order_check`, volume/stops/filling validation, idempotency, submit, reconcile | Rejects non-demo; never blind-retries a timeout |
+| 8 | Portfolio & Risk Manager | Independent deterministic pre-trade gate: risk-to-stop sizing (contract size, tick value, FX conversion), exposure/concentration/daily-loss/drawdown/position-count limits; issues **single-use approval token bound to exact payload hash** | LLM never sizes or authorizes; missing metadata ⇒ reject |
+| 9 | Research & Continuous Learning | Hypotheses, reproducible experiments, closed-trade root-cause analysis (winners too), versioned knowledge base (INVESTIGATING→CANDIDATE→VALIDATED/REJECTED/DEPRECATED) | Cannot touch active strategies/models/limits; promotion needs tests + human approval |
+| 10 | Testing & Evaluation Agent | Sequential point-in-time walk-forward with **frozen predictions before outcome reveal**, cost-aware broker simulation, per-agent + whole-pipeline metrics, untouched final holdout | Cannot inspect/tune on holdout; sends evidence to Agent 9 |
+
+### A.2.3 Control flow of one decision cycle (as specified)
+
+```
+Agent 1 (market data) ──┐
+                        ├─> Agent 2 (features/regime) ──> Agent 5 (forecast) ──> Agent 6 (proposal|NO_TRADE)
+Agent 3 (news) ────────┘         ▲                              │
+        │                        │                              ▼
+        └─> Agent 4 (news intel) ┘                     Agent 8 (risk: APPROVE+token | REJECT)
+                                                             │ token bound to payload hash
+                                                             ▼
+                                              Agent 7 (validate → submit to MT5 DEMO)
+                                                             │
+        ┌────────────────────────────────────────────────────┘
+        ▼
+Agent 10 (freeze, score, evaluate all agents, preserve holdout) ──evidence──> Agent 9 (research → candidates → back to Agent 10; human approves promotion)
+```
+
+Persistence of state-machine transitions (`IDLE → DATA_CHECK → ANALYSIS → FORECAST → DECISION → RISK_CHECK → EXECUTION_CHECK → SUBMITTED/REJECTED → RECONCILIATION → COMPLETE`, plus `ABORTED_NO_TRADE` and `HALTED`) is mandatory so a restart can never repeat an order.
+
+### A.2.4 Non-negotiable principles (extracted)
+
+Fail closed; no leakage/look-ahead; no order without risk approval + protective SL; Agent 7 sole submitter; Agent 9 cannot mutate active state; Agent 10 owns an untouched holdout; everything versioned and auditable; no feature represented as complete that isn't; no cloud LLM in the decision path; live trading structurally impossible in v1.
+
+## A.3 Architecture diagram (as specified — to be implemented)
+
+### A.3.1 Deployment topology (single Windows 11 workstation)
+
+```
+┌────────────────────────────── Windows 11 workstation (i7, 32 GB RAM, GPU TBD) ──────────────────────────────┐
+│                                                                                                             │
+│  ┌────────────────┐   ┌──────────────────────────────────────────────────────────────────────────────────┐   │
+│  │ MetaTrader 5   │   │  Python application runtime (Windows-native venv, pinned deps)                   │   │
+│  │ terminal       │   │  ┌────────────┐  ┌───────────────────────────────────────────────────────────┐   │   │
+│  │ (DEMO account) │◄──┼─►│ MT5 ADAPTER│  │ FastAPI backend  (bind 127.0.0.1:8000, local auth)        │   │   │
+│  │                │   │  │ (only place│  │  ├─ REST API + WebSocket/SSE (OpenAPI contracts)          │   │   │
+│  └────────────────┘   │  │  importing │  │  ├─ Health / readiness / kill-switch / emergency stop      │   │   │
+│           ▲           │  │  MetaTrader│  │  └─ Job management, audit commands                        │   │   │
+│           │ quotes/   │  │  5 package)│  └───────────────────────────────────────────────────────────┘   │   │
+│           │ orders    │  └─────┬──────┘                                                                  │   │
+│           │           │        │             ┌─────────────────────────────────────────────────────┐     │   │
+│  ┌────────┴─────────┐│        │             │ ORCHESTRATOR (explicit state machine + checkpoints)  │     │   │
+│  │ Browser (local)  ││        │             │  cycle scheduling · timeouts · retries · idempotency │     │   │
+│  │ 127.0.0.1:8000   ││        │             └───────────────────────┬─────────────────────────────┘     │   │
+│  │ React+TS dashboard│◄───────┼── API only (never touches DB/MT5/LLM directly)                          │   │
+│  └──────────────────┘│        │             ┌───────────────────────▼─────────────────────────────┐     │   │
+│                      │        │             │ AGENT LAYER (10 modules, typed contracts, no shared │     │   │
+│                      │        │             │  mutable state)                                    │     │   │
+│                      │        │             │  A1 market · A2 quant · A3 news · A4 news-intel     │     │   │
+│                      │        │             │  A5 forecast · A6 decision · A7 execution (sole)    │     │   │
+│                      │        │             │  A8 risk (deterministic gate) · A9 research · A10   │     │   │
+│                      │        │             └───┬───────────────┬───────────────────┬───────────┘     │   │
+│                      │        │                 │               │                   │                 │   │
+│                      │        │   ┌─────────────▼──┐  ┌─────────▼────────┐  ┌───────▼──────────┐      │   │
+│                      │        │   │ DOMAIN SERVICES │  │ ADAPTERS         │  │ ARTIFACT STORE   │      │   │
+│                      │        │   │ risk engine     │  │ llm: Ollama      │  │ (models, prompts,│      │   │
+│                      │        │   │ order validator │  │ news: allowlist  │  │  reports,        │      │   │
+│                      │        │   │ point-in-time   │  │ cache: Redis?    │  │  snapshots)      │      │   │
+│                      │        │   │ data service    │  │ mt5: only A7 may │  └──────────────────┘      │   │
+│                      │        │   │ feature pipeline│  │  submit orders   │                            │   │
+│                      │        │   │ model registry  │  └─────────────────┘                            │   │
+│                      │        │   │ backtest engine │                                                │   │
+│                      │        │   │ reporting       │                                                │   │
+│                      │        │   └───────┬─────────┘                                                │   │
+│                      │        │           │                                                          │   │
+│  ┌───────────────────▼────────▼───────────▼──────────────────────┐   ┌─────────────────────────────┐  │   │
+│  │ PostgreSQL (+ TimescaleDB where supported)                    │   │ Ollama (local model runtime)│  │   │
+│  │  10 domains: market · news · analytics · forecasts · decisions│   │  provider abstraction above │  │   │
+│  │  · risk · trading · research · evaluation · operations        │   │  it; JSON→Pydantic validated│  │   │
+│  │  + append-only audit_events + state-machine checkpoints       │   │  no cloud fallback          │  │   │
+│  └───────────────────────────────────────────────────────────────┘   └─────────────────────────────┘  │
+│  ┌────────────────────────────┐                                                                    │
+│  │ Redis (optional; or        │   PowerShell: install.ps1 · doctor.ps1 · start.ps1 · stop.ps1 · test.ps1│
+│  │ documented Windows        │   Secrets: env vars / Windows Credential Manager                       │
+│  │ alternative)              │   Kill switch default = ON (fail closed)                                │
+│  └────────────────────────────┘                                                                       │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────┘
+        ▲                                    ▲
+        │ permitted internet egress          │ (v1: NONE — inference, DB, risk, UI all local)
+        └── approved market data & news sources only
+```
+
+### A.3.2 Control-flow / trust boundaries
+
+```
+                    UNTRUSTED INPUTS                     │        TRUSTED LOCAL CORE
+  ┌──────────────────────────────────────┐               │  ┌────────────────────────────────────────────────┐
+  │ MT5 quotes/bars/account  │ news feeds│               │  │  Orchestrator state machine (persisted)       │
+  └────────────┬─────────────┴─────┬─────┘               │  │  IDLE→DATA_CHECK→…→RECONCILIATION→COMPLETE    │
+               ▼                   ▼                     │  │  failure → ABORTED_NO_TRADE · kill → HALTED   │
+        ┌────────────┐      ┌────────────┐                │  └───┬────────────────────────────────────────────┘
+        │ Agent 1    │      │ Agent 3    │                │      ▼
+        └─────┬──────┘      └─────┬──────┘                │  A2/A4/A5 (deterministic features, LLM only for
+              ▼                   ▼                       │   semantic extraction — never sizing/approval)
+        ┌────────────┐      ┌────────────┐                │      ▼
+        │ Agent 2    │      │ Agent 4    │                │  A6 proposal (hash) → A8 deterministic risk gate
+        └─────┬──────┘      └─────┬──────┘                │      │  single-use token ⇔ payload hash, account,
+              └────────┬──────────┘                       │      │  volume, SL, TP, expiry
+                       ▼                                  │      ▼
+                 ┌────────────┐                           │  A7 pre-submit 12-point gate (demo identity,
+                 │ Agent 5    │                           │      freshness, session, margin, idempotency…)
+                 └─────┬──────┘                           │      ▼
+                       ▼                                  │  MT5 order_check → order_send → reconcile
+                 ┌────────────┐                           │      ▼
+                 │ Agent 6    │──HOLD/NO_TRADE────────────│  Audit log (append-only) → A10 → A9 (proposals only)
+                 └────────────┘   (most common path)      │
+                                                           │  HARD BOUNDARIES:
+                                                           │   · only adapters/mt5 imports `MetaTrader5`
+                                                           │   · only A7's execution service submits orders
+                                                           │   · dashboard: read via API, mutations via commands
+                                                           │   · A9: no write to active aliases
+                                                           │   · A10: immutable runs; holdout sealed from A9
+                                                           └────────────────────────────────────────────────┘
+```
+
+## A.4 Findings: inconsistencies, missing requirements, risks, unresolved decisions
+
+Severity: **H** = must be resolved before the affected milestone · **M** = resolve during design, affects quality/effort · **L** = clarification/polish.
+
+### A.4.1 Technical inconsistencies / ambiguities in the specifications
+
+| ID | Sev | Finding | Location | Proposed resolution (requires approval) |
+|---|---|---|---|---|
+| F1 | M | `.env.example` ships `LIVE_TRADING_ENABLED=false`, but `TRADING_AND_RISK.md` §1 states *no environment override may enable live trading in v1*. A variable named as an enable-flag implies a code path where `true` enables live trading — which must not exist. | `.env.example`, `TRADING_AND_RISK.md` | Keep the variable purely as a **tripwire**: if it is ever `true`, startup aborts with a fatal error. Alternatively delete it. (See R5.) |
+| F2 | L | The suggested repository layout has `app/dashboard/` but no location for the **React + TypeScript frontend** mandated by `WEB_DASHBOARD.md` §2. | `SYSTEM_ARCHITECTURE.md` §4 | Add a top-level `web/` directory; treat `app/dashboard/` as backend dashboard endpoints only. (See R12.) |
+| F3 | H | **TimescaleDB "where supported"** on a native Windows 11 host is doubtful: recent TimescaleDB versions do not publish native Windows installers (documented expectation — *must be verified*). The spec gives no fallback. | `MASTER_SPECIFICATION.md` §2, `DATA_AND_DATABASE.md` §2 | Decide explicitly: (a) plain PostgreSQL with declarative partitioning for v1 [recommended], (b) TimescaleDB via WSL2/Docker, or (c) verify a Windows package exists. (See R2.) |
+| F4 | M | **Redis** is "optional but recommended" with "a documented Windows-compatible deployment," yet official Redis has no modern native Windows build (documented expectation — *must be verified*), and the spec does not state what breaks when Redis is absent. | `MASTER_SPECIFICATION.md` §2, `SYSTEM_ARCHITECTURE.md` §1 | Define the no-Redis path (durable job/queue table in PostgreSQL + in-process scheduler) so "optional" is operationally real; document Memurai or WSL2/Docker as the Redis options. (See R3.) |
+| F5 | M | Orchestration is **"LangGraph or a comparably testable state-machine workflow"** — an unresolved choice that shapes checkpointing, retries, and test strategy. | `MASTER_SPECIFICATION.md` §2, `SYSTEM_ARCHITECTURE.md` §5 | Decision required before M1 (see D1, R4). |
+| F6 | M | Python is "3.11 or a currently supported compatible version **after validating MetaTrader5**" — the `MetaTrader5` PyPI package is Windows-only and publishes wheels per CPython minor version; the exact matrix must be checked against the installed package version **on the target machine**. Cannot be validated from this environment. | `SYSTEM_ARCHITECTURE.md` §7 | Pin Python in M0 provisionally at 3.11.x; hard gate at M3 target validation. (See R1.) |
+| F7 | L | `confidence` must have "a documented meaning, or null," but no central registry of per-agent confidence semantics exists. | `MASTER_SPECIFICATION.md` §5 | Add a confidence-semantics table to the contracts documentation (meaning, range, calibration status per agent). |
+| F8 | M | The **daily loss cap / drawdown window boundary** (UTC vs broker server time vs local time) is undefined; matters for BTCUSD (24/7) vs FX sessions and Friday rollover. | `TRADING_AND_RISK.md` §3 | Define explicitly; recommend broker-server-time day boundaries taken from `account_info`, recorded in config, converted to UTC for audit. (See R11.) |
+| F9 | M | **Concurrency/atomicity mechanism** for Agent 8's portfolio-level limits ("enforce all limits atomically") is unspecified — multiple instrument cycles may run concurrently and race on total-open-risk/daily-loss/position-count. | `TRADING_AND_RISK.md` §3 | Design decision: serialize all risk decisions through a single in-process risk actor (recommended) backed by DB row locks / serializable transactions as a second line. (See R9.) |
+| F10 | L | Dashboard "local authentication/session protection" has no concrete mechanism. | `WEB_DASHBOARD.md` §5 | Decide: first-run generated bearer token printed by `start.ps1` + HttpOnly session cookie [recommended], or OS-integrated. (See D6/R13.) |
+| F11 | L | `WINDOWS_DEPLOYMENT.md` never mentions **Windows sleep/hibernate** — a sleeping host silently pauses cycles, staleness checks, and reconciliation. | `WINDOWS_DEPLOYMENT.md` | Doctor must detect power plan and warn; `start.ps1` may (with consent) prevent sleep while the system runs. (See R17.) |
+| F12 | L | "Alert the operator" (e.g., if SL cannot be confirmed) has no channel specified. | `TRADING_AND_RISK.md` §6 | v1: dashboard banner + structured log + Windows notification; defer email/Telegram. (See R15.) |
+
+### A.4.2 Missing requirements (not covered anywhere in the specs)
+
+| ID | Sev | Gap |
+|---|---|---|
+| G1 | **H** | **Historical news availability for backtesting.** Agent 3 only collects news *going forward*. For any period before collection began there is no `ingested_at_utc` at all — and the spec (correctly) forbids backdating. The evaluation scope of Agent 4/6 over history is therefore undefined. Options: (a) v1 walk-forward news-aware evaluation starts at the first real collection date; (b) acquire a licensed news archive with release timestamps and label publication-only fidelity as reduced; (c) evaluate news-blind baseline vs news-aware from collection start onward. (See R6, D4.) |
+| G2 | **H** | **Historical market data source & depth.** MT5 broker history is depth-limited (esp. M1/ticks; BTCUSD CFD history can be short). No decision on external historical import (CSV/vendor) with provenance, nor on required history span for walk-forward. (See R7, D4.) |
+| G3 | M | **Scheduling/cadence** undefined: decision-cycle interval per instrument/timeframe, news polling interval, reconciliation interval, health-check cadence, backtest scheduling windows. (See R8.) |
+| G4 | M | **Strategy artifact format**: what *is* a `strategy_version` for Agent 6 (declarative YAML config? Python code?) and how Agent 9's candidates are packaged/tested/promoted is unspecified, as is the "active alias" mechanism referenced in `SYSTEM_ARCHITECTURE.md` §3 but absent from `DATA_AND_DATABASE.md`. |
+| G5 | M | **LLM reproducibility policy**: temperature/seed settings, whether raw prompts/responses (redacted) are persisted, and how residual nondeterminism is handled given "every decision versioned and auditable." (See R14.) |
+| G6 | M | **Position mode**: MT5 accounts are hedging or netting; this changes order lifecycle, partial closes, and risk aggregation. Must be part of discovered account metadata. (See R10.) |
+| G7 | L | **Staleness thresholds** ("fresh quote", "stale data") are undefined numerically — must be per-instrument/per-timeframe configuration with defaults. |
+| G8 | L | **Retention defaults** for ticks/news/derived data are "configurable" but have no defaults. |
+| G9 | L | **Performance acceptance targets** absent (walk-forward runtime, API latency, data-ingest throughput) — needed to make "acceptance" objective. (See R16.) |
+| G10 | L | **CI strategy for Windows-only tests** (the `MetaTrader5` import, PowerShell scripts) vs cross-platform CI not specified. |
+| G11 | L | **Alerting/notification** channel and escalation for emergency conditions (see F12). |
+
+### A.4.3 Implementation risks (technical, not spec defects)
+
+| ID | Sev | Risk | Mitigation |
+|---|---|---|---|
+| K1 | **H** | **Point-in-time walk-forward performance.** Naive day-by-day reveal over years of data with per-day frozen outputs is O(days) over growing tables; with Agent 4 (LLM) in the loop it multiplies. | Append-only versioned storage + `as_of` indexed queries; daily materialized snapshot boundaries; cache news assessments by `(content_hash, model_version)`; fold-parallel evaluation (folds are independent); benchmark gate in M6 before scale-up. |
+| K2 | **H** | **MT5 integration quirks**: partial fills, async order states, rejections, terminal not running/logged out, symbol naming, filling modes (FOK/IOC/RETURN), stops level/freeze level, stop *verification* after fill, account position mode, server-time drift, `order_send` timeouts. | Thin adapter with exhaustive state mapping (`UNKNOWN` → reconcile-before-retry), mock adapter for all tests, target-machine test checklist at M3/M8, never assume timeout = not placed. |
+| K3 | **H** | **Single-box resource contention**: Postgres + Ollama + MT5 + Python workers + backtest on one i7/32 GB. OOM or CPU starvation during a backtest could stall risk checks (which must fail closed, not degrade). | RAM budget (§B.8), one resident LLM model max, execution disabled automatically when the system is in heavy backtest mode or health checks fail, backtests scheduled off-peak, bounded worker pools. |
+| K4 | M | **LLM structured-output reliability** (Agent 4): malformed JSON, hallucinated entities, drift across model updates. | JSON-schema/Pydantic validation with retry-then-abstain, mock LLM for tests, model version pinned in registry, regression suite over golden news items, no-LLM degraded mode. |
+| K5 | M | **Windows operational fragility**: terminal session lock/logoff, sleep (F11), Defender/AV interfering with Python/Ollama, port conflicts, path/encoding issues, long-path limits. | `doctor.ps1` diagnostics, loopback-only ports with configurable values, documented firewall guidance, idempotent scripts, target-machine commissioning checklist. |
+| K6 | M | **News provider terms/rate limits/keys** — an unresolved external dependency that can block M4. | Provider interface + allowlist; operator selects sources (D3); mock provider for tests; no scraping against terms. |
+| K7 | M | **Decimal/rounding correctness** in money, price, and volume math across FX conversion, tick value, and lot steps. | `decimal.Decimal` end-to-end, explicit rounding policy per field (documented), property-based tests (risk never exceeds limit, volume always broker-compliant). |
+| K8 | L | **Clock skew** between app, MT5 server, and news sources affects freshness and point-in-time correctness. | All timestamps UTC with recorded source; skew monitor in health checks; NTP guidance in operator manual. |
+
+### A.4.4 Unresolved decisions (operator input required — see §B.13)
+
+D1 orchestration framework · D2 database/cache deployment path · D3 news sources · D4 historical data source & evaluation span · D5 GPU/model profile (after hardware discovery) · D6 dashboard auth mechanism · D7 required history depth & backtest performance target · D8 delivery timeline/team size.
+
+## A.5 Technology stack evaluation & Windows 11 compatibility
+
+All "Windows status" entries are **documented expectations to be verified by `scripts/doctor.ps1` and M3/M10 target validation** — none have been validated in this environment.
+
+| Layer | Proposed choice | Windows 11 status (expected) | Risk / notes | Verdict |
+|---|---|---|---|---|
+| Language | Python 3.11.x (pin exact) | ✅ First-class | Must match `MetaTrader5` wheel availability; verify matrix at M0/M3 | **Adopt**, pending F6/R1 |
+| MT5 bridge | `MetaTrader5` PyPI package | ⚠️ **Windows-only**, requires installed + running + logged-in terminal; wheels per CPython minor version | Cannot run in CI/Linux; only `adapters/mt5/` may import it; mock adapter everywhere else | **Adopt** with hard seam (spec already mandates) |
+| API | FastAPI + Uvicorn (loopback) | ✅ Pure Python | Bind 127.0.0.1 default; local auth for mutations | **Adopt** |
+| Schemas | Pydantic v2 + `pydantic-settings` | ✅ | Versioned envelopes per spec | **Adopt** |
+| ORM/migrations | SQLAlchemy 2.0 + Alembic + psycopg 3 | ✅ | `postgresql+psycopg://` matches `.env.example` | **Adopt** |
+| RDBMS | PostgreSQL 16/17 native (EDB installer) | ✅ Native Windows installers exist | TimescaleDB Windows support doubtful (F3); partitioning fallback | **Adopt**, Timescale = conditional (R2) |
+| Time-series | TimescaleDB *if* supported | ⚠️ Verify | If not: declarative partitioning + BRIN/B-tree indexes | **Conditional** |
+| Cache/queue | Redis *where justified* | ⚠️ No official modern Windows build (F4) | Options: Memurai (protocol-compatible), WSL2/Docker, or **Postgres-backed durable queue** | **Adopt with no-Redis fallback** (R3) |
+| LLM runtime | Ollama behind provider abstraction | ✅ Native Windows installer; CPU (llama.cpp) and NVIDIA CUDA/Vulkan | GPU unknown → hardware discovery first; CPU-only viable for ≤8B quantized models at low concurrency | **Adopt** |
+| Orchestration | LangGraph **or** custom state machine | ✅ both cross-platform | Unresolved (F5/D1); affects checkpoint design | **Decision required** |
+| Quant ML | scikit-learn, LightGBM (+ optional XGBoost) | ✅ Windows wheels | PyTorch deferred unless justified (spec) | **Adopt** |
+| Numerics | numpy, pandas | ✅ | Chunked processing for large walk-forwards | **Adopt** |
+| Frontend | React + TypeScript (Vite), `lightweight-charts` (candles) + `echarts` or Recharts (stats) | ✅ Node toolchain on Windows | Layout gap F2 (`web/`); OpenAPI-generated types | **Adopt** (R12) |
+| Secrets | Environment variables + Windows Credential Manager (`keyring`) | ✅ | Never in source control (spec) | **Adopt** |
+| Testing | pytest, pytest-asyncio, Hypothesis (risk math), import-linter (architecture boundaries) | ✅ | MT5 tests are mock-only in CI | **Adopt** |
+| Quality | ruff (lint+format), mypy (strict on `app/`), pre-commit optional | ✅ | Per M0 | **Adopt** |
+| Env manager | `uv` (or pip-tools fallback) with lockfile | ✅ | Pinned deps per spec; `pip-audit` in CI | **Adopt** |
+| CI | GitHub Actions: Linux job (lint/type/unit/contract/integration + Postgres service) + optional Windows job (non-MT5) | ✅ | MT5 & PowerShell scripts validated only on target | **Adopt** (G10) |
+| Containers | Docker Desktop/WSL2 *only if* operator chooses Timescale/Redis via containers | ⚠️ WSL2 virtualization required; **license** is free only for personal/small-business (≤250 employees *and* ≤$10M revenue) | Spec says don't assume Docker is installed | **Optional**, not default |
+| Local auth/session | HttpOnly signed cookie + CSRF token; first-run generated admin token | ✅ | D6/R13 | **Decision** |
+
+**Stack compatibility conclusion:** the proposed stack is viable on Windows 11 with **no architectural change required**. The three genuine friction points are (1) TimescaleDB, (2) Redis, (3) the Windows-only MT5 package — all solvable exactly as the specs anticipate (documented Windows-compatible deployment, mock adapters), provided decisions R2/R3 are approved early.
+
+## A.6 Single-machine feasibility (i7, 32 GB RAM, GPU unknown)
+
+**Verdict: FEASIBLE — with conditions.** The spec's own strategy (hardware discovery, model profiles, no hard-coded model size, no-LLM degraded mode, optional Redis, local-only services) is designed for exactly this constraint. The binding constraints are RAM during *concurrent* backtest + live cycle, and (if GPU is absent) LLM latency — both manageable by design choices in §B.8.
+
+Indicative steady-state RAM budget (to be measured, not assumed — *no numbers below are measured results*):
+
+| Consumer | Expected footprint | Notes |
+|---|---|---|
+| Windows 11 + desktop apps | 4–6 GB | OS baseline |
+| MetaTrader 5 terminal | 0.5–1.5 GB | grows with chart count/history |
+| PostgreSQL (tuned `shared_buffers` 2–4 GB) | 2–5 GB | incl. autovacuum/work_mem peaks |
+| Redis/Memurai (if enabled) | 0.1–0.5 GB | optional |
+| Python backend + orchestrator + workers | 1.5–3 GB | bounded worker pools |
+| Backtest worker (pandas windows) | 2–6 GB peak | chunked; run when live cycle idle |
+| Ollama resident model | 2.5–6 GB | 3B Q4 ≈ 2.5–3 GB; 7–8B Q4 ≈ 4.5–6 GB (documented sizing estimates) |
+| **Headroom target** | ≥ 4 GB | fail-closed margin |
+
+**Conditions for success:**
+1. **Model profile ≤ 8B quantized (Q4-class), one model resident at a time** (`OLLAMA_MAX_LOADED_MODELS=1`), if no discrete GPU.
+2. **Serialized heavy phases**: backtests run in a maintenance window or at reduced concurrency; health check automatically disables *new* entries if memory/health degrades (fail closed — never risk checks themselves).
+3. **SSD required** (NVMe/SATA): DB, MT5 history, model files, artifacts. Recommend ≥ 50 GB free.
+4. GPU decision tree (after `doctor` discovery):
+   - **No GPU / iGPU only** → CPU llama.cpp: ≤3B for news extraction (latency-sensitive), ≤8B for research assistance; concurrency 1; LightGBM/sklearn unaffected (CPU-native).
+   - **NVIDIA ≥ 6–8 GB VRAM** → 7–8B Q4 on GPU; comfortable.
+   - **NVIDIA ≥ 12 GB** → 8–14B Q4 optional for Agent 9 research summarization.
+   - Any case: **benchmark latency + structured-output reliability on the target PC before selecting a default** (spec already mandates this).
+5. CPU: a modern i7 is sufficient for LightGBM on feature matrices of this scale and for the orchestration load; the only CPU-sensitive path is LLM decode, handled above.
+
+---
+
+# PART B — IMPLEMENTATION PLAN
+
+## B.1 Proposed software stack (summary with justification)
+
+Adopt the table in §A.5 as the baseline stack. Justifications for the consequential choices:
+
+1. **Python 3.11.x, pinned** — mandated by specs; best-documented wheel matrix for the Windows-only `MetaTrader5` package; 3.11 keeps broad compatibility with scientific wheels (spec's own suggestion; verify at M0).
+2. **FastAPI + Pydantic v2** — spec-mandated; gives us OpenAPI for the React frontend, dependency injection for auth/health, and the single place where the dashboard's "no direct DB writes" rule is enforced.
+3. **PostgreSQL (native) with declarative partitioning; TimescaleDB conditional** — the point-in-time service needs transactional correctness + `as_of` queries with `available_at_utc` more than it needs hypertables; partitioning + BRIN indexes covers `market_ticks`/`market_bars` volumes for v1. Timescale remains an *optional acceleration* once a Windows deployment path is approved (R2).
+4. **Redis optional with a Postgres-backed durable job/queue fallback** — keeps the spec's "operationally justified" test honest: the system must run correctly with Redis off (R3).
+5. **Ollama behind a `ModelProvider` port** — spec-mandated; Ollama is the most operationally mature local runtime on Windows; the abstraction keeps the no-LLM degraded mode and future backends (llama.cpp server, vLLM-on-WSL) open.
+6. **Custom persisted state machine with an orchestration port (default) vs LangGraph** — recommendation R4/D1: the specified cycle is a *linear, safety-critical* flow whose transitions must be auditable and whose every edge must be unit-testable. A ~300-line in-repo FSM persisted to Postgres satisfies "comparably testable state-machine workflow" with zero framework churn risk; a `OrchestratorPort` seam allows adopting LangGraph later without touching agents. LangGraph remains fully allowed by the spec and is the recommended choice *if* the team values its checkpoint/streaming/human-in-loop primitives over audit simplicity. **Operator decides (D1).**
+7. **React + TS (Vite) with OpenAPI-generated types** — spec-suggested; one chart library for candles (`lightweight-charts`) + one for panels (`echarts`) keeps the 11 screens maintainable; frontend never talks to DB/MT5/Ollama directly.
+8. **`decimal.Decimal` everywhere money/price/volume touches** — spec-mandated; rounding policy documented per field.
+9. **import-linter / AST architecture tests** — turns "only `adapters/mt5` may import `MetaTrader5`" and "only Agent 7 submits orders" from prose into CI-enforced contracts.
+
+## B.2 Architecture patterns to be implemented
+
+- **Hexagonal (ports & adapters)**: agents and domain services depend on interfaces (`MarketDataProvider`, `NewsProvider`, `ModelProvider`, `Clock`, `BrokerPort`, `CachePort`); MT5/Ollama/Redis are adapters; mocks implement the same ports for 100% CI coverage.
+- **Contracts layer**: every inter-agent message is a versioned Pydantic model with the envelope fields required by `MASTER_SPECIFICATION.md` §5 (`schema_version`, `message_id`, `correlation_id`, `agent_id`, `created_at_utc`, `instrument`, `timeframe`, `data_as_of_utc`, `model_version`/`strategy_version`, `confidence`, `warnings`, `provenance`). Contract tests freeze these schemas.
+- **Single writer per boundary**: only A7 writes orders; only A8 issues approval tokens; only A10 writes evaluation runs; only registry-alias service promotes versions (A9 writes candidates only).
+- **Point-in-time service as the sole historical read path**: capability-scoped (fold + `as_of`), no raw DB credentials for agents under evaluation.
+- **Fail-closed defaults**: `KILL_SWITCH_DEFAULT=true`, execution disabled after unexpected shutdown pending health check, missing/stale critical input ⇒ `NO_TRADE`/`ABORTED_NO_TRADE`.
+- **Audit-first**: append-only `audit_events` with correlation IDs threading every cycle; structured JSON logs with secret redaction.
+
+## B.3 Complete project directory structure
+
+```
+AI_Trading_System/
+├── pyproject.toml                 # project metadata, pinned deps, tool config (ruff/mypy/pytest)
+├── uv.lock                        # exact locked versions (or requirements.lock fallback)
+├── README.md
+├── .env.example                   # safe defaults only; LIVE_TRADING_ENABLED = tripwire (R5)
+├── .gitignore
+├── .github/workflows/ci.yml       # lint · type · unit · contract · integration (Postgres service)
+├── app/
+│   ├── main.py                    # FastAPI entrypoint (loopback bind, lifespan: health, reconciler)
+│   ├── api/
+│   │   ├── auth.py                # local session/token, CSRF, mutation authorization
+│   │   ├── deps.py                # DI: uow, services, kill-switch state
+│   │   ├── routes_system.py       # health, readiness, doctor summary, emergency stop
+│   │   ├── routes_agents.py       # agent status, cycle control
+│   │   ├── routes_market.py       # quotes, bars, features (read-only)
+│   │   ├── routes_news.py         # articles + assessments
+│   │   ├── routes_decisions.py    # forecasts, proposals, abstentions
+│   │   ├── routes_risk.py         # exposure, limits, approvals/rejections
+│   │   ├── routes_execution.py    # orders, fills, reconciliation (NO direct order placement)
+│   │   ├── routes_backtest.py     # run config, progress, reports
+│   │   ├── routes_research.py     # A9 knowledge base (read) + candidate submission (command)
+│   │   ├── routes_audit.py        # searchable audit trail
+│   │   └── ws_events.py           # SSE/WebSocket stream with reconnect/backoff
+│   ├── core/
+│   │   ├── config.py              # pydantic-settings, validation, config-version hashing
+│   │   ├── logging.py             # structured JSON, correlation IDs, redaction
+│   │   ├── errors.py              # explicit error taxonomy (typed, per spec)
+│   │   ├── clock.py               # injectable UTC clock (skew-aware)
+│   │   ├── money.py               # Decimal helpers, rounding policy per field
+│   │   ├── ids.py                 # message/correlation/idempotency key generation
+│   │   ├── kill_switch.py         # persisted kill switch + HALTED transitions
+│   │   └── demo_guard.py          # demo-only enforcement (tripwire + account inspection)
+│   ├── contracts/                 # versioned Pydantic inter-agent schemas
+│   │   ├── envelope.py
+│   │   ├── market.py  news.py  features.py  forecasts.py
+│   │   ├── proposals.py  risk.py  orders.py  evaluation.py  research.py
+│   │   └── confidence_registry.py  # documented meaning per agent (F7)
+│   ├── orchestration/
+│   │   ├── state_machine.py       # IDLE→…→COMPLETE | ABORTED_NO_TRADE | HALTED (persisted)
+│   │   ├── cycle.py               # one decision cycle: wiring + timeouts + retries + cancellation
+│   │   ├── scheduler.py           # cadence config (G3), queue, backoff
+│   │   ├── checkpoint.py          # transition persistence (restart-safe, no duplicate orders)
+│   │   └── ports.py               # OrchestratorPort (LangGraph-swappable seam, R4/D1)
+│   ├── agents/
+│   │   ├── base.py                # Agent protocol: typed I/O, health, version, latency metrics
+│   │   ├── agent_01_market_data/
+│   │   ├── agent_02_quant_analysis/
+│   │   ├── agent_03_news_collector/
+│   │   ├── agent_04_news_intelligence/
+│   │   ├── agent_05_forecasting/
+│   │   ├── agent_06_decision/
+│   │   ├── agent_07_execution/    # SOLE order submission authority (import-linter enforced)
+│   │   ├── agent_08_risk_portfolio/
+│   │   ├── agent_09_research_learning/
+│   │   └── agent_10_testing_evaluation/
+│   ├── domain/                    # pure business logic: entities, value objects, enums, no I/O
+│   ├── services/
+│   │   ├── pit_data_service.py    # PointInTimeDataService (as_of, availability-time enforcement)
+│   │   ├── risk_engine.py         # deterministic sizing & limits (Decimal; atomic, R9)
+│   │   ├── approval_tokens.py     # single-use, payload-hash-bound tokens (HMAC + DB consume)
+│   │   ├── order_validator.py     # 12-point pre-order gate (TRADING_AND_RISK §4)
+│   │   ├── feature_pipeline.py    # A2 engine: warm-up, NaN policy, versioning
+│   │   ├── model_registry.py      # immutable versions + active aliases (promotion path, G4)
+│   │   ├── strategy_registry.py   # strategy_version artifacts + aliases (G4)
+│   │   ├── reconciliation.py      # startup/periodic/uncertain-response reconciliation
+│   │   ├── audit.py               # append-only audit writer
+│   │   └── health.py              # component health aggregation, fail-closed decisions
+│   ├── adapters/
+│   │   ├── mt5/
+│   │   │   ├── client.py          # ONLY module importing `MetaTrader5` (CI-enforced)
+│   │   │   ├── account.py         # demo identification, position/trade mode, server time
+│   │   │   ├── symbols.py         # discovery: contract specs, sessions, filling modes
+│   │   │   ├── market_data.py     # ticks/bars/quotes with provenance + quality flags
+│   │   │   ├── orders.py          # order_check/order_send/positions/deals (A7 only)
+│   │   │   └── mock_mt5.py        # deterministic mock: fills, rejections, partials, timeouts
+│   │   ├── news/                  # base + allowlisted providers + mock_news.py
+│   │   ├── llm/                   # base ModelProvider + ollama_provider.py + mock_llm.py + cache
+│   │   ├── cache/                 # redis_cache.py + in_process_cache.py (R3 fallback)
+│   │   └── queue/                 # redis_queue.py + postgres_queue.py (R3 fallback)
+│   ├── persistence/
+│   │   ├── models.py              # SQLAlchemy ORM (10 domains + audit + checkpoints)
+│   │   ├── repositories/          # one repo per domain; UoW with row locks (R9)
+│   │   └── snapshots.py           # immutable dataset snapshot IDs (reproducibility)
+│   ├── backtesting/
+│   │   ├── runner.py              # walk-forward driver (M6 gate: leakage tests pass first)
+│   │   ├── reveal.py              # sequential reveal: freeze → hash → reveal → score
+│   │   ├── broker_sim.py          # cost-aware execution simulator (spread/comm/slippage/swap/margin)
+│   │   ├── costs.py               # broker metadata vs labelled assumptions + sensitivity
+│   │   ├── metrics.py             # forecast + trading metrics, segmentation
+│   │   └── holdout.py             # sealed final holdout access control (A9 cannot read)
+│   └── reporting/                 # equity curves, agent reports, exportable financial report
+├── web/                           # React + TypeScript dashboard (Vite) — F2/R12
+│   ├── src/screens/               # 11 screens per WEB_DASHBOARD.md §3
+│   ├── src/api/                   # OpenAPI-generated types + client
+│   └── src/components/charts/
+├── migrations/                    # Alembic: full schema from DATA_AND_DATABASE.md §2
+├── configs/
+│   ├── instruments.yaml           # broker symbol map overrides, timeframes
+│   ├── risk.yaml                  # A8 candidate limits (TRADING_AND_RISK §3)
+│   ├── schedules.yaml             # cadences, staleness thresholds, poll intervals (G3/G7)
+│   ├── models.yaml                # model profiles, context/concurrency budgets
+│   ├── strategies/                # strategy_version artifacts (G4)
+│   └── sources.yaml               # news source allowlist (D3)
+├── prompts/                       # versioned prompt templates for A4/A9 (G5)
+├── scripts/                       # install.ps1 doctor.ps1 start.ps1 stop.ps1 test.ps1 (spec §4)
+├── tools/                         # hardware benchmark, data import w/ provenance, seed utilities
+├── tests/
+│   ├── unit/                      # every calculation & state transition
+│   ├── contract/                  # agent schema compatibility (versioned envelopes)
+│   ├── integration/               # DB repositories, MT5 mock adapter, API
+│   ├── safety/                    # demo guard, kill switch, risk rejection, stale data,
+│   │                              # duplicate orders, failed reconciliation, SL protection
+│   ├── leakage/                   # deliberately future-dated market/news records must be invisible
+│   ├── backtesting/               # golden fixtures, fixed seeds, cost-model checks
+│   └── e2e/                       # full cycle against mocks (target-only: real MT5 script)
+├── docs/                          # 11 specs + IMPLEMENTATION_PLAN.md + OPERATOR_MANUAL.md (M10)
+├── artifacts/                     # runtime-only, gitignored (models, reports, snapshots)
+└── logs/                          # runtime-only, gitignored
+```
+
+## B.4 Implementation roadmap (milestones)
+
+Derived from `ARENA_BUILD_INSTRUCTIONS.md` §3 (authoritative sequence — unchanged), with added exit gates and effort ranges. **Effort = person-days of an experienced engineer with AI assistance; excludes operator wait time (broker account, news keys, hardware discovery).** These are estimates, not measured results.
+
+| MS | Name | Scope | Key exit gate (must pass to proceed) | Effort |
+|---|---|---|---|---|
+| **M0** | Repository foundation | pyproject, lockfile, ruff/mypy/pytest, CI, package skeleton, `.env.example` hygiene (F1/R5), config validation, structured logging | CI green on lint+type+empty test suite; no secrets in tree | 2–4 d |
+| **M1** | Domain contracts & safety core | Contract schemas + envelope, state machine + persistence, config validation, **kill switch, demo-only guard**, error taxonomy, confidence registry (F7) | Unit tests prove: live/ambiguous account rejected; stale/invalid input ⇒ abstention; HALTED blocks submission; restart cannot re-fire a cycle | 6–10 d |
+| **M2** | Persistence & point-in-time service | Alembic migrations (10 domains), repositories/UoW, snapshots, **PointInTimeDataService**, data-quality checks | Tests prove records with event/availability time > `as_of` are inaccessible (market *and* news); corrected data doesn't rewrite history | 8–12 d |
+| **M3** | MT5 read-only integration | Terminal connection, demo identification, symbol/metadata discovery, historical+live bars/ticks, **mock adapter**, no orders anywhere | Arena: full mock coverage. **Target machine: read-only connection script passes; real symbols/specs discovered and stored (operator-run; until then labeled NOT VALIDATED ON TARGET WINDOWS)** | 5–8 d + operator |
+| **M4** | Agents 1–4 | A1 collection+quality flags, A2 features/regime, A3 news provider framework, A4 LLM extraction (provider port + cache + no-LLM mode) | Schema+integration tests pass; news timestamps (pub vs ingest) correct; A4 malformed output ⇒ abstain. **Blocked on D3 (news sources)** | 8–14 d |
+| **M5** | Agents 5–6 | Baselines + LightGBM, metrics/calibration, decision engine with first-class NO_TRADE, walk-forward training discipline | Forecast beats-or-ties naive baselines transparently on fixed fixtures; stale/inconsistent inputs rejected; no holdout access in training code path | 8–12 d |
+| **M6** | Agents 9–10 (research/evaluation) | Sequential reveal engine, frozen predictions + hashes, cost-aware broker simulator, holdout seal, reports, knowledge base | **All leakage tests pass** (future-dated records invisible to evaluated agents); A9 cannot read holdout; repeatability: same seed ⇒ identical run hash. *Precondition: D4 (history source/span), K1 performance gate* | 12–20 d |
+| **M7** | Agent 8 risk engine | Deterministic sizing (Decimal), all limits, atomic enforcement (R9), single-use payload-bound approval tokens | Property-based + unit tests: limits never exceeded under concurrency; token replay/descope/expiry rejected; missing metadata ⇒ reject | 5–8 d |
+| **M8** | Agent 7 demo execution | 12-point pre-order gate, `order_check`, idempotency, submit, lifecycle states, reconciliation, emergency stop, SL verification | **Entry requires approval of M1–M7 safety gates.** Mock tests: timeout ⇒ reconcile-before-retry; duplicate suppression; non-demo rejected; partial fills; SL-unconfirmed ⇒ emergency procedure. Real MT5 order test only on target machine, operator-signed | 6–12 d |
+| **M9** | API & web dashboard | All 11 screens, WS/SSE updates, local auth (D6), operator controls w/ confirmation + audit, loopback default | UI cannot bypass backend gates (tested); mutating endpoints require auth+CSRF; emergency-stop semantics truthful (doesn't imply positions closed) | 12–18 d |
+| **M10** | Windows packaging & commissioning | 5 PowerShell scripts, hardware detection + model profile recommendation, backup/restore, operator manual, full acceptance run | `doctor` readiness report clean on target PC; Phase 0–6 acceptance criteria in `ROADMAP_AND_ACCEPTANCE.md` executed and recorded; release gate checklist signed | 6–10 d + operator |
+
+**Total engineering effort: ≈ 78–130 person-days (~16–26 engineer-weeks)**, before contingency. Add ~20% buffer for MT5 discovery surprises (K2) and provider integration (K6). Calendar time depends on team size and operator responsiveness (D3/D4/D8).
+
+**Cross-cutting rules at every milestone** (from `ARENA_BUILD_INSTRUCTIONS.md` §2/§7): run format/lint/type/tests; report exact pass/fail counts; list files changed; list known limitations; update status in this plan; stop at boundaries and request approval — **especially before M8**; never represent unimplemented features as complete; label Windows/MT5/GPU integrations `NOT VALIDATED ON TARGET WINDOWS` until the operator runs them.
+
+**Phase mapping** to `ROADMAP_AND_ACCEPTANCE.md`: M0–M1 → Phase 1 · M2–M4 → Phase 2 · M5 → Phase 3 · M6 → Phase 4 · M7–M8 → Phase 5 · M9–M10 → Phase 6 · Release gate at end of M10.
+
+## B.5 Dependencies & compatibility risk register
+
+| # | Dependency/compat risk | Impact | Likelihood | Mitigation / owner |
+|---|---|---|---|---|
+| 1 | `MetaTrader5` wheel vs Python minor version mismatch | Blocks M3/M8 | Medium | Verify matrix on target at M0; pin Python; keep mock adapter so all other work proceeds |
+| 2 | TimescaleDB unavailable natively on Windows | Schema redesign late | Medium-High | Decide R2 *before* M2; design partition-friendly schema either way |
+| 3 | Redis has no official Windows build | Queue/cache gap | High (if chosen naively) | R3: Postgres durable queue fallback; Memurai/WSL2 documented options |
+| 4 | MT5 broker history depth insufficient for walk-forward | Blocks M6 scale | Medium | D4: define required span; provenance-tagged external import if needed; label coverage honestly |
+| 5 | Historical news archive unavailable (G1) | A4 evaluation scope limited | High | R6: start news-aware evaluation at collection start; label reduced fidelity |
+| 6 | No GPU → slow LLM decode | A4 latency during cycles | Medium | Model profiles (§B.8), assessment caching, no-LLM degraded mode, benchmark-before-select |
+| 7 | News provider API keys/terms/rate limits (D3) | Blocks M4 | Medium | Provider interface + mock; operator selects sources early |
+| 8 | Docker Desktop licensing/WSL2 on operator's PC | Infra path blocked | Low-Medium | Native installs are the default path; containers only if operator elects |
+| 9 | Windows sleep/logoff/AV interference | Silent stalls | Medium | doctor detects; operator manual; fail-closed health checks; R17 |
+| 10 | LangGraph API churn (if selected) | Rework | Medium | Orchestration seam keeps agents framework-free; default recommendation avoids it (R4) |
+| 11 | Ollama model updates change outputs | Reproducibility drift | Medium | Pin model digest, version prompts, golden regression suite, rollback (spec §5) |
+| 12 | Partial-fill/async order states diverge from model | Wrong P&L/positions | Medium | Exhaustive state mapping + reconciliation-first rule + target tests (K2) |
+
+## B.6 Hardware requirements & optimization strategies
+
+**Minimum (v1 target as given):** Windows 11 · Intel i7 (any recent generation) · 32 GB RAM · **SSD, ≥50 GB free** · GPU optional/unknown · network for approved market/news sources only.
+
+**Optimization strategies (design commitments):**
+1. **Model profile selection at first setup** (spec §3): detect CPU/cores, RAM, GPU/VRAM/backend, disk → recommend profile. Never hard-code model size.
+2. **One resident model, bounded concurrency**: `OLLAMA_MAX_LOADED_MODELS=1`, request queue with timeout ⇒ abstain (spec §7 failure behavior).
+3. **Assessment cache**: news assessment keyed by `(content_hash, model_version, prompt_version)` — makes walk-forward re-renders cheap and improves reproducibility (K1/G5).
+4. **Incremental point-in-time snapshots**: append-only tables + `available_at_utc` indexes + daily boundary materialization; avoid O(n²) re-scans (K1); benchmark gate in M6.
+5. **DB tuning**: dedicated tablespaces on SSD, partitioned time-series with retention jobs, `shared_buffers` 2–4 GB, tuned autovacuum; compression/retention defaults (G8) for raw ticks.
+6. **Bounded worker pools** everywhere (ingest, cycles, backtest); backtest runs in configured windows; automatic entry-disable when memory/health thresholds breach (fail closed).
+7. **CPU-only ML is fine**: LightGBM/sklearn need no GPU for v1 workloads (spec defers PyTorch until justified).
+8. **Measurement, not assumptions**: `doctor.ps1` + `tools/benchmark_hardware.py` produce a readiness report (latency per model profile, RAM headroom, disk throughput). All numbers in this plan's budget table are *estimates to be confirmed by that report*.
+
+## B.7 Security & trading-risk considerations
+
+**Trading-risk controls (spec-mandated, implementation approach):**
+1. **Demo-only, structurally**: `TRADING_MODE=demo` config + `account_info.trade_mode == DEMO` verified at startup *and immediately before every order*; ambiguous/changed account ⇒ reject; `LIVE_TRADING_ENABLED=true` tripwire aborts startup (R5); automated tests prove live/unknown states rejected; **no live switch exists in code, even hidden**.
+2. **Separation of powers**: A6 proposes → A8 approves (single-use token bound to hash of exact payload: account, symbol, volume, SL, TP, expiry) → A7 alone submits after the 12-point pre-order gate. Enforced by import-linter: only `adapters/mt5` imports `MetaTrader5`; only A7's execution service reaches `orders.py`.
+3. **Fail closed**: kill switch default ON; missing/stale critical input ⇒ `NO_TRADE`; DB/Redis/Ollama/MT5/clock unhealthy ⇒ no new entries; unexpected shutdown ⇒ execution disabled pending health check + reconciliation.
+4. **Order lifecycle safety**: persist state before/after side effects; idempotency keys with unique index; **never blind-retry a timeout — reconcile with broker history first**; `UNKNOWN` state is first-class; SL acceptance verified or emergency procedure (never silently unprotected).
+5. **Emergency controls**: disable entries, cancel eligible pendings, emergency stop (blocks new orders only — UI must not imply positions were closed), explicit audited close-positions operation.
+6. **Deterministic risk**: Decimal math, contract-size/tick-value/FX-conversion correctness, missing metadata ⇒ reject, atomic limit enforcement (R9), property-based tests proving limits cannot be exceeded.
+
+**Security controls:**
+- Loopback binding by default; remote access opt-in and out of v1 scope; Postgres/Redis/MT5 ports never exposed (firewall guidance in operator manual).
+- Local auth for mutating dashboard actions + CSRF protection + server-side validation + rate limiting; no direct order placement from the frontend.
+- Secrets in env vars / Windows Credential Manager only; log redaction; least-privilege DB roles (API role: no DDL; evaluation role: read-only scoped capabilities; migration role separate).
+- Dependency pinning + lockfile + `pip-audit`/Dependabot; no untrusted binary downloads in scripts (spec §3); operator confirmation before model downloads.
+- Append-only audit trail for every input snapshot, forecast, decision, token, order, fill, error, config/model version (spec §9); correlation IDs end-to-end.
+- Repository kept private before any operational configuration lands (README warning).
+
+## B.8 Testing & validation strategy
+
+**Test pyramid (all deterministic, fixed seeds, exact counts reported per milestone):**
+
+| Layer | Contents | Runs where |
+|---|---|---|
+| **Unit** | Every indicator formula, risk calculation (Hypothesis property tests: risk ≤ limit, volume broker-compliant, rounding policy), state transitions, token lifecycle, staleness logic, config validation | CI (Linux) + Windows |
+| **Contract** | Versioned envelope schemas; provider interfaces; mock fidelity vs port specs; snapshot of schema versions | CI |
+| **Integration** | Repositories + Alembic against real PostgreSQL (CI service container), UoW/row-lock concurrency, API routes, MT5 **mock** adapter (fills, rejects, partials, timeouts), Ollama mock + (target) live Ollama smoke | CI + target |
+| **Safety** | Demo-guard rejection matrix (live/unknown/switched account), kill switch/HALTED, risk rejections, stale-data abstention, duplicate idempotency, failed reconciliation, SL-unconfirmed emergency path, token replay | CI + target |
+| **Leakage** | Deliberately future-dated bars/news/corrections must be invisible to agents under evaluation; freeze-before-reveal ordering; A9 holdout access attempts must fail; purge/embargo correctness | CI |
+| **Backtesting** | Golden fixtures with fixed seeds: cost model, margin/volume executability (incl. $100-balance non-executable reporting), metric correctness vs hand-computed values | CI |
+| **E2E (mock)** | Full cycle: data→…→reconciliation with mock MT5/LLM/news; restart-safety (no duplicate orders) | CI |
+| **Target validation (operator-run)** | MT5 read-only discovery (M3), real demo order + SL verification + timeout drills (M8), Windows scripts, hardware benchmark, full acceptance run (M10) — produces a signed report; **until executed, every item is labeled `NOT VALIDATED ON TARGET WINDOWS`** | Windows 11 PC |
+
+**Explicitly forbidden:** fabricating test results; claiming broker/GPU/backtest validation that hasn't run; presenting illustrative numbers as measured (spec §8 of backtesting protocol). CI runs the cross-platform suite; Windows-only pieces (PowerShell, `MetaTrader5` import smoke) run in an optional Windows CI job and mandatorily on the target machine.
+
+**Validation cadence:** every milestone ends with the reporting format of `ARENA_BUILD_INSTRUCTIONS.md` §7 and a stop-for-approval at boundaries — with a hard stop before M8 (real order submission) and before M10 (commissioning sign-off).
+
+## B.9 Estimated complexity & major technical challenges
+
+| Challenge | Complexity | Why it's hard | Plan |
+|---|---|---|---|
+| 1. Point-in-time walk-forward correctness **and** performance | ★★★★★ | Leakage is invisible in results until it isn't; naive reveal is O(n²) | Separate evaluator/agent capabilities (interface-level, not prompt-level), leakage test suite as M6 gate, snapshot design + benchmark gate (K1) |
+| 2. MT5 integration realism | ★★★★☆ | Async states, partial fills, symbol/filling/stops quirks, terminal lifecycle | Thin adapter, exhaustive state map, reconcile-before-retry, mock-first, target checklist (K2) |
+| 3. Deterministic risk + atomic limits under concurrency | ★★★★☆ | Decimal/FX/tick-value math + race conditions across parallel cycles | Serialized risk actor + DB locks (R9), property tests (K7) |
+| 4. LLM reliability/reproducibility in A4 | ★★★☆☆ | Malformed output, drift, nondeterminism vs audit requirements | Schema-validated JSON, abstain path, pinned digests, cached frozen outputs (G5/K4) |
+| 5. Single-box resource management | ★★★☆☆ | Contention can starve safety-critical checks | RAM budget, one model, health-driven fail-closed, scheduled heavy phases (K3) |
+| 6. News archival/licensing for evaluation | ★★★☆☆ | Historical ingested_at doesn't exist pre-collection | R6/D4 options; honest fidelity labels (G1) |
+| 7. Dashboard scope (11 screens) + auth | ★★★☆☆ | Large surface, easy to accidentally build a bypass | OpenAPI-generated client, backend-only gates, UI-cannot-bypass tests (M9) |
+| 8. Windows operations (sleep, AV, terminal session, scripts) | ★★☆☆☆ | Un-glamorous but where real systems fail | doctor.ps1, idempotent scripts, commissioning checklist (K5) |
+| 9. Registry/promotion machinery (G4) | ★★☆☆☆ | Immutable versions + aliases + human approval + rollback | Design in M5/M6, alias service single-writer |
+| 10. Overall: **10 agents + backtester + dashboard on one milestone plan** | ★★★★☆ | Breadth, not depth, is the schedule risk | Strict milestone gates, mock adapters decouple parallel work, contracts-first |
+
+**Honest overall assessment:** this is a *multi-month, professional-grade platform* — roughly 4–6 calendar months for a single senior engineer with AI assistance and responsive operator input, or 2–3 months with 2 engineers, assuming no broker/data surprises. The specs' milestone sequencing (evaluation before execution) is correct and should not be compressed.
+
+## B.10 Recommended changes to the existing specifications
+
+**None applied. Each requires explicit approval per the project rules.** (Spec files remain untouched.)
+
+| ID | Recommendation | Rationale | Affected doc |
+|---|---|---|---|
+| **R1** | Pin Python to 3.11.x at M0; hard-verify `MetaTrader5` wheel matrix at M3 on target | Removes ambiguity (F6) while staying spec-compliant | SYSTEM_ARCHITECTURE §7 |
+| **R2** | v1 default = **native PostgreSQL with declarative partitioning**; TimescaleDB becomes conditional on a verified Windows deployment path (operator choice) | Removes the largest infrastructure unknown before M2 (F3) | MASTER §2, DATA §2 |
+| **R3** | Define the **no-Redis operation mode** (Postgres-backed durable queue + in-process scheduler); document Memurai/WSL2 as the Redis options | Makes "optional but recommended" operationally real (F4) | MASTER §2 |
+| **R4** | Orchestration decision: **custom persisted state machine behind a port (architect's recommendation)** vs LangGraph — operator picks (D1) | Both are spec-legal; decision unblocks M1 design (F5) | MASTER §2 |
+| **R5** | `LIVE_TRADING_ENABLED` becomes a **tripwire** (value `true` ⇒ fatal startup error) or is removed | Reconciles `.env.example` with the no-override rule (F1) | .env.example, TRADING §1 |
+| **R6** | Adopt an explicit **news backtest policy** (recommended: news-aware evaluation starts at first real collection date; any historical archive mode labeled reduced-fidelity) | Closes the biggest evaluation-scope gap (G1) | BACKTESTING §3 |
+| **R7** | Adopt an explicit **historical market data policy**: required history span per instrument/timeframe, MT5-depth limits acknowledged, provenance-tagged external import allowed if operator approves | Unblocks M6 sizing (G2) | DATA §3, BACKTESTING §4 |
+| **R8** | Add a **scheduling/cadence** section (cycle interval, news poll, reconciliation, health cadence, staleness thresholds with defaults) | Missing requirement (G3/G7) | MASTER or SYSTEM_ARCHITECTURE |
+| **R9** | Specify the **concurrency model** for risk limits: serialized risk decisions (single actor) + DB transactional second line | Makes "atomically" implementable (F9) | TRADING §3 |
+| **R10** | Add **account position mode (hedging/netting) and trade mode** to discovered account/broker metadata | Real MT5 account attribute affecting lifecycle (G6) | DATA §2, TRADING §4 |
+| **R11** | Define **daily-boundary time** for loss caps (recommend broker server time, recorded + converted to UTC for audit) | Needed for BTCUSD 24/7 vs FX sessions (F8) | TRADING §3 |
+| **R12** | Add top-level `web/` to the repository layout; clarify `app/dashboard/` = backend endpoints | Frontend had no home (F2) | SYSTEM_ARCHITECTURE §4 |
+| **R13** | Fix dashboard auth mechanism (first-run generated admin token → HttpOnly session cookie + CSRF) | Removes ambiguity (F10) | WEB_DASHBOARD §5 |
+| **R14** | Add **LLM reproducibility policy**: temperature 0/seed where supported, persist redacted raw request/response + prompt version, freeze outputs as the auditable record | Closes G5; spec demands full auditability | LOCAL_AI §5 |
+| **R15** | Define v1 alerting channel: dashboard banner + structured log + Windows notification (email/Telegram later) | "Alert the operator" had no channel (F12) | TRADING §6 |
+| **R16** | Add **performance acceptance targets** (walk-forward runtime per fold, API p95, ingest throughput) — numbers to be agreed with operator | Makes acceptance objective (G9) | ROADMAP |
+| **R17** | Doctor/startup detects **sleep/hibernate and clock skew**; warn/optionally prevent sleep while running | Real single-box failure mode (F11/K8) | WINDOWS_DEPLOYMENT §3 |
+| **R18** | Define **retention defaults** (ticks/news/derived) and **CI split** (Linux cross-platform vs Windows-only jobs) | Housekeeping gaps (G8/G10) | DATA §5, ARENA §5 |
+
+## B.11 Open decisions requiring your input (before/during milestones)
+
+| ID | Decision | Options | Needed by |
+|---|---|---|---|
+| **D1** | Orchestration framework | (a) Custom persisted FSM behind port [recommended] · (b) LangGraph | M1 |
+| **D2** | Database/cache deployment | (a) Native PostgreSQL, no Redis v1, Postgres queue [leanest] · (b) Native PostgreSQL + Memurai · (c) Docker/WSL2 stack (Postgres+Timescale+Redis) | M2 |
+| **D3** | News sources & keys | Operator selects allowlisted providers compatible with terms/rate limits (or defer A3/A4 to mock-only until chosen) | M4 |
+| **D4** | Historical data source & evaluation span | (a) MT5 broker history only, span per broker depth · (b) MT5 + approved external import with provenance · plus news policy per R6 | M6 |
+| **D5** | GPU/model profile | Unknown → decide after `doctor` hardware discovery on target PC | M4/M10 |
+| **D6** | Dashboard auth | (a) First-run token → session cookie + CSRF [recommended] · (b) Windows-integrated | M9 |
+| **D7** | Backtest performance/depth targets | Agree numbers for R16 (e.g., years of M1 per instrument, max fold runtime) | M6 |
+| **D8** | Delivery mode | Solo vs team; calendar expectations; milestone approval cadence | now |
+
+## B.12 What has *not* been done (honesty checklist)
+
+- ❌ No implementation code written.
+- ❌ No existing spec modified, removed, or simplified; all 10 agents intact.
+- ❌ No MT5, Ollama, PostgreSQL, Redis, or Windows script executed against a real target — **all such validations are scheduled and labeled `NOT VALIDATED ON TARGET WINDOWS`**.
+- ❌ No test results, backtest metrics, broker metadata, GPU facts, or profitability claims fabricated. All hardware/budget figures are estimates to be confirmed by `doctor`/benchmark on the target machine.
+- ❌ No credentials, account numbers, or provider keys assumed or invented.
+
+## B.13 Approval checklist (operator)
+
+1. [ ] Overall technical review accepted (Part A findings F1–F12, G1–G11, K1–K8).
+2. [ ] Recommended spec changes **R1–R18** approved / amended / rejected (none applied yet).
+3. [ ] Open decisions **D1–D8** answered or deferred with owners.
+4. [ ] Milestone roadmap M0–M10 and effort ranges accepted.
+5. [ ] Explicit authorization to begin **M0 (Repository foundation)** — and confirmation that work stops again for approval at each milestone boundary, with a hard stop before **M8**.
+
+---
+*End of document. Status remains DRAFT until the operator records approval.*
