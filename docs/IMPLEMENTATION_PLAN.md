@@ -790,5 +790,19 @@ The operator reports having a second laptop that may be used for development, te
 **Engineering treatment:** keep this laptop as a candidate secondary/alternate host. Do not assume it can run the complete 10-agent stack or a particular local LLM until the exact CPU, GPU/VRAM, RAM availability, and storage are checked and a target-machine benchmark is run. This inventory does not change the primary workstation assumptions, approved architecture, or implementation authorization boundary.
 
 
+
+## B.16 Primary workstation GPU — operator-reported inventory (2026-12-17)
+
+The operator reports that the primary development workstation uses an NVIDIA GPU with 2 GB of graphics memory. The exact GPU model and whether the reported 2 GB is dedicated VRAM have not yet been verified.
+
+| Item | Reported value | Verification status |
+|---|---|---|
+| GPU vendor | NVIDIA | Operator-reported |
+| GPU memory | 2 GB | Operator-reported; dedicated VRAM not yet verified |
+| Exact GPU model | Unknown | Pending hardware discovery |
+
+**Engineering treatment:** do not select a local LLM based on this preliminary figure. Treat the GPU as a low-VRAM device until its exact model and dedicated memory are confirmed. CPU inference and a small quantized model remain candidate fallback profiles; benchmark before selecting the runtime/model. This entry is an inventory note, not approval of a model or a change to the architecture.
+
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
