@@ -857,5 +857,22 @@ The operator approved the following v1 dashboard security baseline:
 
 **Authorization boundary:** D6 approves the dashboard security policy only. It does not authorize implementation code, remote exposure, or live trading.
 
+## B.20 Backtest history depth — operator decision (2026-12-18)
+
+### D7 — Minimum backtest history and shortfall handling: APPROVED
+
+The operator approved a target of at least three years of historical market data for initial backtesting, subject to actual availability from the selected MT5 broker.
+
+If fewer than three years are available:
+- Use the maximum usable history actually retrievable from the selected MT5 broker for each instrument/timeframe, rather than refusing to run solely because the three-year target is unmet.
+- Measure and record the actual available start/end timestamps, usable duration, gaps, and data-quality limitations.
+- Clearly label results as constrained by the available sample; do not imply that a two-year (or shorter) test satisfies the three-year target.
+- Do not fabricate, extrapolate, or silently supplement missing history. Any external data source requires a separate proposal and approval, including licensing, symbol mapping, provenance, and feed-reconciliation controls.
+- Preserve point-in-time evaluation, chronological walk-forward testing, realistic trading costs, and an untouched final holdout within the available dataset. The holdout must remain inaccessible to the research/learning agent during candidate development.
+
+If more than three years are available, retain the measured availability and select the test window under the documented backtesting protocol; do not discard data without recording the rationale.
+
+**Authorization boundary:** D7 approves the history-depth policy only. It does not authorize implementation code, external data ingestion, or live trading.
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
