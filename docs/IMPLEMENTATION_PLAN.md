@@ -824,5 +824,23 @@ Ollama is a candidate local model runtime, not a locked requirement. Its documen
 
 **Authorization boundary:** D5 records the hardware strategy only. It does not select a final model, authorize implementation code, or authorize live trading.
 
+## B.18 Agent isolation with shared local-LLM serving — operator decision (2026-12-18)
+
+### D9 — Agent execution and LLM resource strategy: APPROVED
+
+The operator approved keeping the ten agents as logically independent specialists while managing local LLM inference through a shared serving layer, rather than loading ten separate model instances by default.
+
+Engineering requirements:
+- Preserve each agent's own responsibility, inputs/outputs, state, permissions, and audit trail.
+- Route LLM requests through a shared local model-serving/provider layer.
+- Reuse a loaded model instance where supported; control concurrency and queue requests to respect CPU/RAM limits.
+- Do not assume all ten agents execute simultaneously. Orchestration schedules work according to dependencies, priority, and resource limits.
+- Keep deterministic workloads (market-data collection, indicators, forecasting baselines, risk calculations, order validation, execution, and backtesting) in their appropriate non-LLM services.
+- Apply per-agent prompt/context boundaries and validate structured outputs before downstream use.
+- Shared inference must not imply shared agent authority: only the designated execution agent may submit MT5 orders, and the independent deterministic risk gate remains mandatory.
+- Support later scaling to multiple model instances or GPU-backed workers only if profiling demonstrates a need; this is not a v1 requirement.
+
+**Authorization boundary:** D9 approves the resource-management architecture only. It does not select a final LLM, authorize implementation code, or authorize live trading.
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
