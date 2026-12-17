@@ -1,10 +1,10 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.3 — OPERATOR DECISIONS RECORDED** (supersedes v1.2) — **AWAITING REMAINING DECISIONS / M0 AUTHORIZATION**
+**Status:** DRAFT **v1.4 — OPERATOR DECISIONS D1–D9 RECORDED; CROSS-DOCUMENT AUDIT ADDED** — **AWAITING M0 AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
-**Original review date:** 2026-12-17 · **Revision date:** 2026-12-17
-**Revision scope:** records operator-approved decisions D1–D3, including the Forex Factory source clarification, while preserving the existing technical review and remaining open decisions. **No implementation code. No modification of existing specifications.**
+**Original review date:** 2026-12-17 · **Revision date:** 2026-12-18
+**Revision scope:** reconciles the operator-approved decisions D1–D9, corrects stale decision/status text, and records a cross-document consistency audit. Existing baseline specifications are not modified in this revision. **No implementation code.**
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
@@ -269,9 +269,9 @@ Severity: **H** = must be resolved before the affected milestone · **M** = reso
 | K7 | M | **Decimal/rounding correctness** in money, price, and volume math across FX conversion, tick value, and lot steps. | `decimal.Decimal` end-to-end, explicit rounding policy per field (documented), property-based tests (risk never exceeds limit, volume always broker-compliant). |
 | K8 | L | **Clock skew** between app, MT5 server, and news sources affects freshness and point-in-time correctness. | All timestamps UTC with recorded source; skew monitor in health checks; NTP guidance in operator manual. |
 
-### A.4.4 Unresolved decisions (operator input required — detailed in §B.11)
+### A.4.4 Decision status (current as of 2026-12-18)
 
-D1 orchestration framework · D2 database/cache deployment path · D3 news sources · D4 historical data source & evaluation span · D5 GPU/model profile (after hardware discovery) · D6 dashboard auth mechanism · D7 required history depth & backtest performance target · D8 delivery mode. **No decision has been made on the operator's behalf; each carries an explicit recommendation with trade-offs in §B.11.**
+Operator decisions D1–D9 are recorded in §§B.14–B.21. The original options and recommendations in §B.11 are historical decision briefs, not open questions; where they conflict with the later decision record, the later approved record governs. D5 deliberately defers exact model/runtime selection until target-machine discovery and benchmarking. D1–D9 do **not** authorize implementation; explicit M0 authorization remains outstanding.
 
 ## A.5 Technology stack evaluation & Windows 11 compatibility
 
@@ -628,9 +628,9 @@ Derived from `ARENA_BUILD_INSTRUCTIONS.md` §3 (authoritative sequence — uncha
 | **R17** | Doctor/startup detects **sleep/hibernate and clock skew**; warn/optionally prevent sleep while running | Real single-box failure mode (F11/K8) | WINDOWS_DEPLOYMENT §3 |
 | **R18** | Define **retention defaults** (ticks/news/derived) and **CI split** (Linux cross-platform vs Windows-only jobs) | Housekeeping gaps (G8/G10) | DATA §5, ARENA §5 |
 
-## B.11 Open decisions D1–D8 — plain-language briefs with recommendations
+## B.11 Original decision briefs D1–D8 — historical; superseded by operator record
 
-> **No decision has been made on your behalf.** Each item below explains the choice in plain terms, states the architect's recommendation, and gives the trade-offs. Your explicit answer is required before the milestone listed.
+> This section preserves the original options and trade-offs for audit history. It is no longer an open-decision checklist. The binding current decisions are in §§B.14–B.21; use those records where wording or status differs.
 
 ### D1 — Orchestration framework (needed before M1)
 **What it is:** the code that runs the decision cycle step by step — moves the pipeline from DATA_CHECK through EXECUTION, persists where it stopped, and handles timeouts/retries/crashes so a restart never repeats an order.
@@ -719,15 +719,16 @@ Derived from `ARENA_BUILD_INSTRUCTIONS.md` §3 (authoritative sequence — uncha
 - ❌ No integration, performance, or security validation of any component — these are scheduled as milestone exit gates (§B.4, §B.8).
 - ❌ No profitability claim of any kind.
 
-## B.13 Approval checklist (operator)
+## B.13 Approval and authorization status (updated 2026-12-18)
 
-1. [ ] Repository-state correction accepted (C1–C4; fresh fetch verified: 15 commits, HEAD `f305939…`).
-2. [ ] Technical review findings accepted (F1–F13, G1–G11, K1–K8), reconciled with byte-identical specifications.
-3. [ ] Repository visibility decision recorded: **PUBLIC**, with compensating controls (§B.7.1); README left unmodified (F13).
-4. [ ] Recommendations **R1–R18** approved / amended / rejected — explicitly non-binding; **none applied**.
-5. [ ] Decisions **D1–D8** answered (each has an architect recommendation with trade-offs in §B.11; none decided on your behalf).
-6. [ ] Milestone roadmap M0–M10 and effort ranges accepted.
-7. [ ] Explicit authorization to begin **M0 (Repository foundation)** — and confirmation that work stops again for approval at each milestone boundary, with a hard stop before **M8**.
+1. [x] Repository visibility decision recorded: **PUBLIC**; no privacy change is proposed.
+2. [x] Operator planning decisions D1–D9 recorded in §§B.14–B.21.
+3. [ ] Cross-document specification changes identified in §B.22 reviewed and separately approved before those baseline documents are edited.
+4. [ ] Any remaining recommendations R1–R18 explicitly accepted, amended, or rejected where they affect implementation; recommendations are not silently treated as approved.
+5. [ ] Milestone roadmap M0–M10 and effort estimates explicitly accepted.
+6. [ ] Explicit authorization to begin **M0 (Repository foundation)**. Approval must remain milestone-gated, with a hard stop and fresh operator approval before M8 demo execution.
+
+**Current state:** D1–D9 are planning approvals only. M0 has **not** been authorized, and no implementation code may be written until the operator explicitly authorizes it.
 
 
 ## B.14 Operator decision record (v1.3 — 2026-12-17)
@@ -764,14 +765,16 @@ The following decisions were explicitly confirmed by the operator. They are bind
 - If broker history proves insufficient, Arena must propose any external dataset separately, including source, license/terms, symbol mapping, provenance, and reconciliation plan. Do not silently merge feeds.
 - Option A selects the initial source only; the minimum backtest history span remains OPEN under D7.
 
-### Remaining decisions
-- D5 GPU/local-model profile: defer until target-machine hardware discovery and benchmark.
-- D6 dashboard authentication: OPEN.
-- D7 minimum backtest depth and performance targets: OPEN; suggested values remain placeholders, not approved.
-- D8 delivery mode: OPEN.
+### Current decision status (updated 2026-12-18)
+- D1–D4: approved and recorded above.
+- D5: CPU-first, GPU-optional approved; exact model/runtime remains deferred to hardware discovery and benchmark (§B.17).
+- D6: loopback-only by default, username/password authentication, LAN disabled by default (§B.19).
+- D7: target at least three years; use maximum usable MT5 broker history if less is available, with limitations reported (§B.20).
+- D8: installable Windows application with incremental, failure-safe updates and persistent-data protection (§B.21).
+- D9: ten logically independent agents using shared local-LLM serving with controlled concurrency (§B.18).
 
 ### Authorization boundary
-D1–D4 are planning decisions only. They do not authorize Arena to write implementation code. Continue with the next open decision (D5/D6/D7/D8 as appropriate) and obtain explicit operator authorization before M0 implementation. Existing specification documents remain unchanged unless separately approved.
+D1–D9 are planning decisions only. They do not authorize Arena to write implementation code. Explicit operator authorization is still required before M0. Existing baseline specification documents remain unchanged in this revision.
 
 
 ## B.15 Secondary development machine — operator-reported inventory (2026-12-17)
@@ -894,5 +897,32 @@ Engineering requirements:
 
 **Authorization boundary:** D8 approves the delivery and update policy only. It does not authorize implementation code, automatic deployment without operator control, or live trading.
 
+## B.22 Cross-document consistency audit — 2026-12-18
+
+This audit compares the current operator decision record (§§B.14–B.21) against the baseline specifications fetched from the repository during this review. It records document-level drift; it does not silently rewrite the baseline specifications.
+
+| Topic | Current approved decision / plan | Baseline document state found | Audit result / required reconciliation |
+|---|---|---|---|
+| D2 — Database and queue | Native PostgreSQL; no Redis in v1; PostgreSQL-backed durable queue and in-process scheduler | `MASTER_SPECIFICATION.md` still says Redis where operationally justified; `SYSTEM_ARCHITECTURE.md` lists Redis as optional/recommended; `WINDOWS_DEPLOYMENT.md` setup checks Redis availability | **Conflict / stale text.** Update these specifications in a separately approved documentation change so Redis is not a v1 dependency. Keep TimescaleDB conditional, not mandatory. |
+| D5 — Inference hardware | CPU-first baseline; GPU optional after compatibility checks and benchmark | `LOCAL_AI_INFRASTRUCTURE.md` already requires hardware discovery, resource controls and benchmark-before-select, but does not state the newly approved CPU-first/GPU-optional policy as explicitly as B.17 | **Mostly aligned; clarification recommended.** Add explicit CPU-only acceptance baseline and optional accelerator behavior to the spec. |
+| D9 — Ten agents / shared inference | Ten logically independent agents; shared local-LLM serving, model reuse, bounded queue/concurrency | `AGENTS_SPECIFICATION.md` preserves ten agents; `LOCAL_AI_INFRASTRUCTURE.md` recommends avoiding multiple large models, but the explicit shared-serving contract is not fully stated | **No architectural contradiction; detail gap.** Add shared-serving semantics without merging agent state, authority or audit boundaries. |
+| D6 — Dashboard security | Loopback by default; username/password; LAN disabled unless explicitly enabled | `WEB_DASHBOARD.md` requires local authentication/session protection and loopback; does not specify the exact username/password policy or LAN opt-in detail | **Compatible; detail gap.** Align the dashboard and deployment specifications with B.19, including password hashing and session/CSRF requirements. |
+| D7 — History depth | Target ≥3 years; if unavailable, use maximum usable MT5 broker history and report actual coverage/limitations | `BACKTESTING_PROTOCOL.md` describes point-in-time evaluation and honest coverage reporting, but does not state the three-year target or explicit maximum-available-history fallback | **Compatible; detail gap.** Add D7 coverage/shortfall policy to the backtest and data-ingestion specifications. |
+| D8 — Installer and updates | Installable Windows app; incremental updates; preserve data/config/secrets; migrations, pre-update backup, integrity checks, rollback/recovery; safe maintenance state | `WINDOWS_DEPLOYMENT.md` covers setup, backup and recovery but has no complete versioned updater, migration-compatibility, interrupted-update or rollback acceptance requirements; roadmap M10 says packaging/commissioning only | **Material implementation gap.** Extend Windows deployment, roadmap and acceptance tests before M10 implementation. |
+| D1 — FSM | Persisted custom FSM, PostgreSQL checkpoints, idempotency | Architecture and agent specs describe orchestration boundaries; no material conflict identified in the reviewed excerpts | **Aligned at planning level.** Verify implementation at M1. |
+| D3/D4 — News and MT5 history | Approved source/licensing conditions; MT5 broker history first, aliases discovered; no silent external merge | News and backtest specs support provenance, timestamps and point-in-time controls | **Aligned at planning level.** Source-specific access and broker history remain target/provider validations. |
+
+### Additional stale implementation-plan text corrected in v1.4
+- The document header now identifies v1.4 and D1–D9 as recorded; the prior v1.3 header incorrectly said the revision covered only D1–D3.
+- §A.4.4 no longer lists D5–D8 as unresolved.
+- §B.11 is explicitly marked as historical decision briefs; the approved decision record governs.
+- The old remaining-decisions list and approval checklist have been updated. The M0 authorization gate remains open.
+- The historical v1.1 verification narrative in §0/§B.12 is retained as a record of what was checked at that time; it is not presented as a fresh 2026-12-18 repository-state verification.
+
+### Review conclusion
+The approved decisions D1–D9 are coherent with the intended ten-agent, demo-only, local-first architecture. The principal documentation drift is D2 (Redis references) and the absence of detailed acceptance requirements for D8 updates. D5, D6, D7 and D9 need explicit propagation into the relevant baseline specifications, but no redesign of the ten-agent architecture is indicated.
+
+**No baseline specification file was modified by this audit. No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.**
+
 ---
-*End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
+*End of document. Status: DRAFT v1.4 — planning and cross-document audit only. Implementation has not begun. Explicit operator authorization is required before M0.*
