@@ -1,0 +1,119 @@
+# Master Product & Technical Specification
+
+**Project:** AI Trading System  
+**Specification version:** 1.0-draft  
+**Status:** Approved scope baseline; detailed implementation decisions remain subject to review.
+
+## 1. Product objective
+
+Build a modular, auditable, local-first multi-agent system that collects market and news data, performs quantitative and news analysis, forecasts price behaviour, proposes trading decisions, controls portfolio risk, executes trades on a MetaTrader 5 demo account, and evaluates its own performance using leakage-free historical simulation.
+
+The objective is engineering research and controlled demo validation. Profitability is not assumed or guaranteed.
+
+## 2. Approved v1 scope
+
+| Area | Decision |
+|---|---|
+| Host OS | Windows 11 |
+| Runtime | Local machine |
+| Instruments | EURUSD, XAUUSD, BTCUSD |
+| Broker integration | MetaTrader 5 terminal and Python integration |
+| Account | Demo only |
+| Execution | Automated, but only after risk approval |
+| LLM | Local inference |
+| UI | Local web dashboard |
+| Language | Python for backend and agents |
+| Orchestration | LangGraph or a comparably testable state-machine workflow |
+| Relational/time-series storage | PostgreSQL with TimescaleDB where supported; SQLite may be used for isolated unit tests |
+| Cache/queue | Redis where operationally justified; provide a documented Windows-compatible deployment |
+| API | FastAPI |
+| Model serving | Ollama initially, behind a provider abstraction |
+| Quantitative ML | Baseline statistical models and LightGBM; add XGBoost/PyTorch only when justified |
+
+Broker symbol names, contract specifications, trading sessions, commissions, swaps, volume constraints, and filling modes must be discovered from the connected demo terminal and stored as broker-specific metadata. Do not assume the symbols are exactly the names listed above.
+
+## 3. Out of scope for v1
+
+- Live-money trading, deposits, withdrawals or live-account credentials.
+- Any promise or target of guaranteed returns.
+- Unattended strategy self-modification or self-deployment.
+- Automatic fine-tuning of the LLM from raw trading outcomes.
+- High-frequency/latency-sensitive execution.
+- Multi-broker execution unless explicitly approved later.
+- Cloud LLM inference in the decision path.
+
+The code must include an explicit live-trading prohibition, not merely a UI warning.
+
+## 4. System-level workflow
+
+1. Agent 1 obtains market data and broker metadata.
+2. Agent 3 obtains timestamped news from approved sources.
+3. Agent 2 computes quantitative features and market regime.
+4. Agent 4 classifies and scores news.
+5. Agent 5 produces calibrated forecasts and uncertainty estimates.
+6. Agent 6 creates a trade proposal or returns HOLD/NO_TRADE.
+7. Agent 8 independently approves, sizes, rejects or blocks the proposal.
+8. Agent 7 validates the terminal/account/order constraints and submits an order to the demo account.
+9. Agent 10 evaluates the complete system and each agent independently.
+10. Agent 9 researches improvements, analyses closed trades, and creates versioned candidate changes for testing. It cannot bypass Agent 10 or alter production configuration directly.
+
+Orchestration must enforce dependencies, timeouts, retries, idempotency and cancellation. A missing or stale critical input must result in NO_TRADE.
+
+## 5. Agent interface contract
+
+All agent-to-agent communication must use validated, versioned schemas (Pydantic models). Every message must include:
+- `schema_version`
+- `message_id`
+- `correlation_id`
+- `agent_id`
+- `created_at_utc`
+- `instrument`, when applicable
+- `timeframe`, when applicable
+- `data_as_of_utc`
+- `model_version` and/or `strategy_version`, when applicable
+- `confidence` with a documented meaning, or null
+- `warnings` and `provenance`
+
+Use explicit enums, decimal-safe monetary values, UTC timestamps, validation constraints and documented units. Never use free-form LLM text as an executable order instruction.
+
+## 6. Local-first and security requirements
+
+- Market/news retrieval may use the internet; inference, orchestration, database, risk checks and dashboard run locally.
+- Bind the dashboard/API to loopback by default. Remote access must be opt-in and secured.
+- Secrets belong in environment variables or Windows Credential Manager; never in source control.
+- Apply least privilege, dependency pinning, input validation, structured logs and audit trails.
+- Do not expose MT5 or database ports to public networks.
+- Provide a kill switch that blocks new orders immediately and supports safe shutdown.
+- If the terminal, data feed, database, risk service or clock is unhealthy, fail closed.
+
+## 7. Data integrity and point-in-time rules
+
+Historical simulation must reconstruct exactly what was knowable at each decision time:
+- Market bars/ticks are available only after their recorded availability time.
+- News uses publication time and ingestion time separately; late-arriving news cannot be backdated into a simulation.
+- Feature calculations must use only past and current observations.
+- Train/validation/test splits are chronological.
+- Use walk-forward evaluation; no random shuffle for time series.
+- Preserve a final holdout period that Agent 9 cannot inspect during research or tuning.
+- Persist dataset versions, query parameters, feature versions and evaluation seeds.
+
+## 8. Execution safety
+
+Only Agent 7 may call MT5 order submission methods. Agent 8 must issue a short-lived, single-use risk approval token tied to the exact proposal hash, account, symbol, volume, stop loss, take profit and expiry. Agent 7 revalidates all constraints immediately before submission.
+
+Every order requires:
+- Demo-account identity confirmation.
+- Fresh quote and acceptable spread/slippage.
+- Valid symbol and market session.
+- Broker-compliant volume, price precision, stops and filling mode.
+- Sufficient free margin.
+- Protective stop loss, unless a separately reviewed instrument-specific rule explicitly disallows the trade (v1 default: reject).
+- Idempotency key and duplicate-order protection.
+
+## 9. Observability and auditability
+
+Record every input snapshot, feature set, forecast, decision, risk result, order request, broker response, fill, error, configuration version and model version. Logs must be structured and must not contain secrets.
+
+## 10. Completion definition
+
+The product is not complete until the acceptance criteria in `ROADMAP_AND_ACCEPTANCE.md` pass on the target Windows 11 environment. A successful code generation run is not equivalent to successful installation, broker connectivity, backtesting or demo execution.
