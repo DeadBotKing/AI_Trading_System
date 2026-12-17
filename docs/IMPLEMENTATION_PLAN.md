@@ -842,5 +842,20 @@ Engineering requirements:
 
 **Authorization boundary:** D9 approves the resource-management architecture only. It does not select a final LLM, authorize implementation code, or authorize live trading.
 
+## B.19 Dashboard security — operator decision (2026-12-18)
+
+### D6 — Dashboard authentication and network exposure: APPROVED
+
+The operator approved the following v1 dashboard security baseline:
+- Bind the dashboard/API to loopback by default; it is accessible only from the local machine.
+- Require authentication with a username and password.
+- Keep LAN/network access disabled by default.
+- Any future LAN access must be an explicit configuration change, documented and protected by appropriate authentication and transport/network controls.
+- Do not expose the dashboard/API directly to the public internet in v1.
+- Store password verifiers securely using an established password-hashing scheme; never store plaintext passwords.
+- Keep session handling, CSRF protections where applicable, secret storage, and authentication tests within the security implementation scope.
+
+**Authorization boundary:** D6 approves the dashboard security policy only. It does not authorize implementation code, remote exposure, or live trading.
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
