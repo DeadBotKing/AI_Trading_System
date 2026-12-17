@@ -773,5 +773,22 @@ The following decisions were explicitly confirmed by the operator. They are bind
 ### Authorization boundary
 D1–D4 are planning decisions only. They do not authorize Arena to write implementation code. Continue with the next open decision (D5/D6/D7/D8 as appropriate) and obtain explicit operator authorization before M0 implementation. Existing specification documents remain unchanged unless separately approved.
 
+
+## B.15 Secondary development machine — operator-reported inventory (2026-12-17)
+
+The operator reports having a second laptop that may be used for development, testing, or benchmark comparison. These specifications are preliminary and have not yet been independently verified on the device.
+
+| Item | Reported value | Verification status |
+|---|---|---|
+| Manufacturer / model family | HP Workstation G3, 17-inch | Operator-reported; exact product variant not yet confirmed |
+| CPU | Initially reported as Intel Core i5, 8th generation; operator subsequently said the CPU model/generation may have been recalled incorrectly | **Unverified — do not use for compatibility or performance assumptions** |
+| RAM | 16 GB | Operator-reported; not yet verified |
+| Operating system | Windows 11 | Operator-reported; edition/build not yet verified |
+| GPU / VRAM | Unknown | Pending Task Manager hardware discovery |
+| Storage type / capacity | Unknown (SSD vs HDD not yet confirmed) | Pending device inspection |
+
+**Engineering treatment:** keep this laptop as a candidate secondary/alternate host. Do not assume it can run the complete 10-agent stack or a particular local LLM until the exact CPU, GPU/VRAM, RAM availability, and storage are checked and a target-machine benchmark is run. This inventory does not change the primary workstation assumptions, approved architecture, or implementation authorization boundary.
+
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
