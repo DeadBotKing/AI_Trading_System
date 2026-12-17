@@ -804,5 +804,25 @@ The operator reports that the primary development workstation uses an NVIDIA GPU
 **Engineering treatment:** do not select a local LLM based on this preliminary figure. Treat the GPU as a low-VRAM device until its exact model and dedicated memory are confirmed. CPU inference and a small quantized model remain candidate fallback profiles; benchmark before selecting the runtime/model. This entry is an inventory note, not approval of a model or a change to the architecture.
 
 
+## B.17 Local AI hardware strategy — operator decision (2026-12-18)
+
+### D5 — Inference hardware strategy: APPROVED — CPU-FIRST, GPU-OPTIONAL
+
+The operator approved designing and validating the v1 local-AI path for CPU inference using system RAM as the baseline. GPU acceleration must remain an optional capability that can be enabled later if compatible hardware is available and benchmarks justify it.
+
+Engineering requirements:
+- Agent/business logic must not depend directly on CUDA, a specific GPU vendor, or GPU-only libraries.
+- Keep model serving behind a provider/runtime abstraction so CPU and GPU execution are configuration/runtime choices, not agent rewrites.
+- CPU-only operation must remain supported and tested as the baseline.
+- GPU acceleration may be enabled through configuration after hardware/backend compatibility checks.
+- Detect available accelerator capabilities and report the actual execution placement; do not assume that a detected GPU is compatible or has sufficient VRAM.
+- If GPU initialization or allocation fails, fall back to CPU where the runtime supports safe fallback; otherwise fail clearly without disrupting deterministic risk controls or order-safety gates.
+- Benchmark CPU baseline first, then compare optional GPU acceleration using the same model, quantization, context, prompts, and workload.
+- Do not select a final LLM or promise throughput until target hardware discovery and repeatable benchmarks are complete.
+
+Ollama is a candidate local model runtime, not a locked requirement. Its documented runtime can report CPU/GPU placement and supports mixed placement on compatible hardware; exact GPU support depends on model, driver, and device compatibility.
+
+**Authorization boundary:** D5 records the hardware strategy only. It does not select a final model, authorize implementation code, or authorize live trading.
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
