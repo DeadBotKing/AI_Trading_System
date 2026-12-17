@@ -1,0 +1,131 @@
+# Ten-Agent Specifications
+
+Each agent is a bounded component with typed inputs/outputs, deterministic error handling, versioned configuration and unit tests. LLMs may assist interpretation and research, but must not replace deterministic controls.
+
+## Agent 1 — Market Data Collector
+
+**Purpose:** Acquire and normalize broker market data for EURUSD, XAUUSD and BTCUSD.
+
+**Responsibilities**
+- Connect to the configured MT5 terminal and verify terminal/account state.
+- Discover actual broker symbol names and contract metadata.
+- Collect ticks, Bid/Ask, OHLC bars, spread, available volume fields and session metadata.
+- Support M1, M5, M15, M30, H1, H4, D1 and W1 where the broker provides them.
+- Store source timestamp, receive timestamp, timezone normalization, quality flags and raw provenance.
+- Detect gaps, duplicate/out-of-order records and stale feeds.
+
+**Output:** normalized market observations, bar/tick records, instrument metadata and feed-health status.
+
+**Must not:** create signals, choose trades or submit orders.
+
+## Agent 2 — Quantitative Market Analyst
+
+**Purpose:** Calculate technical/quantitative features and classify market regime.
+
+**Features:** SMA/EMA, ADX, RSI, MACD, ATR, Bollinger Bands, realized volatility, swing highs/lows, support/resistance candidates, trend/range regime, breakout/fakeout candidates and market structure.
+
+**Requirements:** explicit formulas, warm-up handling, NaN policy, timeframe alignment, feature version and as-of timestamp. No future bars.
+
+**Output:** feature vector, regime classification, levels and quality/confidence metadata.
+
+**Must not:** send orders or claim indicator output is a calibrated probability.
+
+## Agent 3 — Global News Collector
+
+**Purpose:** Collect relevant economic, central-bank, geopolitical and instrument-related news from configured sources.
+
+**Responsibilities:** source allowlist, API terms/rate limits, deduplication, language/source metadata, publication timestamp and ingestion timestamp, raw article reference/hash, corrections and late-arrival tracking.
+
+**Must not:** invent article text, silently infer publication time, bypass paywalls or violate provider terms.
+
+## Agent 4 — News Intelligence Analyst
+
+**Purpose:** Assess news relevance and potential market impact.
+
+**Output fields:** entities/instruments, event category, sentiment/direction, impact magnitude, expected horizon, source reliability, freshness, uncertainty, evidence spans and model version.
+
+Use local LLM inference for semantic extraction if useful. Store the original article reference and timestamps. Distinguish factual extraction from inference. Do not turn sentiment into an order by itself.
+
+## Agent 5 — Price Forecasting Engine
+
+**Purpose:** Produce statistical/ML forecasts and uncertainty estimates.
+
+**Initial models:** naive baselines, moving/volatility baselines, linear/statistical baselines and LightGBM. Add XGBoost or neural models only after measurable out-of-sample improvement.
+
+**Output:** forecast horizon, point estimate or return estimate, prediction interval/quantiles, probability of direction only if calibrated, expected volatility, model version and training-data cutoff.
+
+**Evaluation:** MAE/RMSE where appropriate, directional accuracy, calibration, interval coverage and performance by instrument/regime/horizon.
+
+No model may train on the final holdout period.
+
+## Agent 6 — Trading Decision Engine
+
+**Purpose:** Convert validated analyses into a proposal or abstention.
+
+**Allowed decisions:** BUY, SELL, HOLD, NO_TRADE.
+
+**Proposal fields:** instrument, side, order type, entry constraints, stop loss, take profit, expiry, thesis, invalidation condition, forecast references, strategy version and evidence references.
+
+NO_TRADE is a first-class and often correct outcome. Separate confidence scores from calibrated probabilities. Reject inconsistent or stale inputs.
+
+**Must not:** size portfolio risk independently, bypass Agent 8 or submit orders.
+
+## Agent 7 — Execution Engine
+
+**Purpose:** Sole order-submission authority for the MT5 demo account.
+
+**Responsibilities:** account verification, symbol mapping, fresh quote, spread/slippage guard, order_check, volume/step/min/max validation, tick-size/digits, stops/freeze levels, filling mode, session and margin checks, idempotency, order submission, reconciliation and error handling.
+
+Require a valid, unexpired, single-use approval from Agent 8 tied to an exact order payload hash. Require protective SL in v1. Never blindly retry a timed-out submission; query broker state first.
+
+**Hard restriction:** reject any non-demo account. Live trading must remain impossible in v1.
+
+## Agent 8 — Portfolio & Risk Manager
+
+**Purpose:** Independent deterministic pre-trade and ongoing portfolio risk gate.
+
+**Responsibilities:** risk-to-stop calculation, volume sizing, exposure limits, correlated exposure, concentration, daily loss, drawdown, concurrent positions, margin and emergency stop.
+
+Initial demo-only candidate parameters (not production recommendations; tune through testing):
+- Risk per trade: 0.25% equity.
+- Total open risk: 1.0% equity.
+- Daily loss cap: 1.5%.
+- Drawdown stop: 5%.
+- Maximum concurrent positions: 5.
+- Minimum planned reward/risk: 1.5.
+
+These are configurable and must be tested. Risk calculations must account for contract size, tick value, currency conversion and broker rules. If required metadata is missing, reject.
+
+**Output:** APPROVE/REJECT, approved exact size, constraints, reason codes and one-time approval token.
+
+## Agent 9 — Research & Continuous Learning
+
+**Purpose:** Research, evaluate and propose controlled improvements.
+
+**Responsibilities**
+1. Research new trading, entry/exit, forecasting, news-analysis and portfolio methods.
+2. Record source, assumptions, instrument/timeframe applicability and limitations.
+3. Build reproducible experiments and compare with baselines.
+4. Analyse every closed trade, including winners; a profitable outcome may still come from a poor decision.
+5. Perform root-cause analysis across a statistically adequate sample; never modify a strategy because of one loss.
+6. Route evidence-backed findings to the relevant agent owner.
+7. Create candidate strategy/model/config versions and submit them to Agent 10.
+8. Maintain a versioned knowledge base with statuses: INVESTIGATING, CANDIDATE, VALIDATED, REJECTED, DEPRECATED.
+
+Knowledge records include method, source, assumptions, market/regime, timeframe, parameters, dataset version, test metrics, limitations, version and status.
+
+**Restrictions:** no direct mutation of active strategy logic, model aliases, risk limits or execution settings. Promotion requires tests, explicit human approval and rollback capability.
+
+## Agent 10 — Testing & Evaluation Agent
+
+**Purpose:** Independent evaluator of individual agents and the integrated system.
+
+**Walk-forward protocol:** for each evaluation timestamp t, expose only information available by t. At day 400, agents can access days 1–400 only; they issue forecasts/decisions for the next period. Agent 10 freezes and timestamps outputs before revealing the next period's actual data. Repeat through the evaluation window.
+
+Use point-in-time access for market and news data. Include realistic spread, commission, slippage, swap (where applicable), sessions, contract specifications, minimum volume and margin. If an example account balance (e.g. USD 100) cannot meet broker minimums/margin, report that the trade was not executable; do not fabricate a fill.
+
+Evaluate agents separately and the full pipeline. Metrics include directional accuracy, forecast error, calibration, entry/exit quality, win rate, profit factor, net P&L after costs, maximum drawdown, Sharpe (with assumptions stated), average win/loss, reward/risk and equity curve.
+
+Report by instrument, timeframe, market regime and strategy horizon (scalping/intraday/day/swing). Compare candidate versions against the same controlled baseline. Preserve an untouched final holdout set inaccessible to Agent 9.
+
+After a test, send evidence-backed failure analysis to Agent 9 and request human authorization before repeating or promoting changes.
