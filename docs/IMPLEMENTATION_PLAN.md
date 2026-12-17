@@ -874,5 +874,25 @@ If more than three years are available, retain the measured availability and sel
 
 **Authorization boundary:** D7 approves the history-depth policy only. It does not authorize implementation code, external data ingestion, or live trading.
 
+## B.21 Delivery, installation, and update strategy — operator decision (2026-12-18)
+
+### D8 — Windows delivery and maintainable updates: APPROVED
+
+The operator approved delivery of v1 as an installable Windows 11 application, with a low-friction update path for bug fixes and future features. Updates must not require uninstalling the whole system, deleting user data, or repeating the initial setup.
+
+Engineering requirements:
+- Provide a versioned installer/package and a documented update mechanism.
+- Separate application code/binaries from persistent user data, configuration, logs, database files, model files, and user-managed artifacts. Updates must not overwrite or delete these persistent assets.
+- Preserve environment-specific settings and secrets during updates; never package secrets into installers or source control.
+- Support controlled application/service shutdown and restart during update; do not replace files while processes are actively using them.
+- Include database schema migrations with explicit version tracking, pre-update backup, compatibility checks, and a documented recovery path.
+- Make updates failure-safe: verify package integrity before applying; if an update fails, restore the previous application version where feasible and retain the user's data.
+- Provide a clear backup/restore procedure and test update scenarios, including interrupted updates and migration failures.
+- Support incremental releases (bug fixes and feature additions) without requiring a full reinstall. A full installer may still be used for first installation or exceptional recovery.
+- Do not silently force updates while a demo trade or other critical operation is in progress. Coordinate updates with the orchestrator and require a safe maintenance state.
+- Keep update delivery compatible with the local-first deployment model; network access may be used to check/download approved releases, but the application must not depend on a cloud AI service.
+
+**Authorization boundary:** D8 approves the delivery and update policy only. It does not authorize implementation code, automatic deployment without operator control, or live trading.
+
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
