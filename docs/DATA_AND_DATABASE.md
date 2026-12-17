@@ -1,0 +1,58 @@
+# Data Architecture & Database Design
+
+## 1. Data domains
+
+1. Market: instruments, broker specifications, ticks, bars, quotes and sessions.
+2. News: sources, articles, publication/ingestion timestamps, entities and analysis.
+3. Analytics: features, regimes, levels and indicator versions.
+4. Forecasts: forecast values, intervals, calibration metadata and model versions.
+5. Decisions: proposals, abstentions, evidence and strategy versions.
+6. Risk: approvals, rejections, exposure snapshots and limit state.
+7. Trading: orders, deals, positions, commissions, swaps and reconciliation.
+8. Research: hypotheses, sources, experiments, candidate versions and knowledge base.
+9. Evaluation: dataset snapshots, walk-forward folds, frozen predictions, metrics and reports.
+10. Operations: jobs, health checks, audit events and configuration versions.
+
+## 2. Core tables (logical schema)
+
+- `instruments`: internal symbol, broker symbol, asset class, quote/base currency, contract size, tick size/value, digits, volume min/max/step, stops/freeze levels, trading sessions and effective dates.
+- `market_ticks`: instrument_id, event_time_utc, received_at_utc, bid, ask, last, volume fields, source and quality flags.
+- `market_bars`: instrument_id, timeframe, open_time_utc, available_at_utc, OHLC, volume fields, spread and source.
+- `news_sources`: source identity, reliability metadata, provider and terms reference.
+- `news_articles`: source_id, external_id/hash, published_at_utc, ingested_at_utc, corrected_at_utc, language, URL/reference, content hash and status.
+- `news_assessments`: article_id, model_version, instrument relevance, sentiment, impact, horizon, uncertainty and evidence.
+- `feature_sets`: instrument, timeframe, as_of_utc, feature_version, data_snapshot_id and values.
+- `forecasts`: instrument, horizon, issued_at_utc, target_time, forecast values/quantiles, calibration version and model version.
+- `trade_proposals`: decision, proposal hash, side, entry, SL, TP, expiry, rationale and source references.
+- `risk_decisions`: proposal hash, approval state, size, risk amount, reason codes, token hash and expiry.
+- `orders`: client idempotency key, broker ticket, proposal/risk references, request/response and state.
+- `deals` / `positions`: fills, prices, costs, realized/unrealized P&L and lifecycle timestamps.
+- `strategy_versions` / `model_versions`: immutable artifact references, parameters, hashes, status and parent version.
+- `experiments`: hypothesis, dataset version, folds, parameters, code commit and outcome.
+- `evaluation_runs`: protocol version, data range, holdout designation, seed, cost model and status.
+- `frozen_predictions`: timestamped predictions/decisions written before actual outcome reveal.
+- `audit_events`: actor, event type, correlation ID, timestamp and redacted structured payload.
+
+Use migrations and foreign keys. Add indexes for instrument/time, event timestamps, correlation IDs and status. Use Timescale hypertables for high-volume time-series tables if the selected deployment supports them reliably.
+
+## 3. Point-in-time access
+
+Do not expose unrestricted historical tables to agents during simulation. Implement a `PointInTimeDataService` with an explicit `as_of_utc` argument. All queries must enforce both event time and availability time:
+- Market record is visible only if its market event and availability timestamps are <= as_of.
+- News is visible only if it was published and ingested by as_of; apply the configured availability policy consistently.
+- Derived features must record source snapshot and computation version.
+- Corrected data must not rewrite what the simulation knew historically; preserve revisions.
+
+The backtest runner supplies a read-only capability scoped to one evaluation fold and as-of timestamp. Agents must not receive database credentials or raw unrestricted connections.
+
+## 4. Data quality
+
+Validate timestamp monotonicity, duplicates, missing intervals, impossible OHLC values, crossed/invalid quotes, stale feed, unit consistency, symbol mapping and contract metadata. Store quality flags; never silently repair without provenance.
+
+## 5. Retention and privacy
+
+Define configurable retention for raw ticks/news and derived data. Store article references/hashes when full-text retention is not licensed. Never store broker passwords or secrets in these tables. Redact personal data from logs.
+
+## 6. Reproducibility
+
+Every experiment and report must reference immutable market-data snapshot IDs, news snapshot IDs, feature code version, model artifact hash, strategy version, broker cost assumptions and random seed.
