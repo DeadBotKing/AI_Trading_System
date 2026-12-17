@@ -1,7 +1,7 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.2 — OPERATOR DECISIONS RECORDED** (supersedes v1.1) — **AWAITING REMAINING DECISIONS / M0 AUTHORIZATION**
+**Status:** DRAFT **v1.3 — OPERATOR DECISIONS RECORDED** (supersedes v1.2) — **AWAITING REMAINING DECISIONS / M0 AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-17
 **Revision scope:** records operator-approved decisions D1–D3, including the Forex Factory source clarification, while preserving the existing technical review and remaining open decisions. **No implementation code. No modification of existing specifications.**
@@ -728,6 +728,50 @@ Derived from `ARENA_BUILD_INSTRUCTIONS.md` §3 (authoritative sequence — uncha
 5. [ ] Decisions **D1–D8** answered (each has an architect recommendation with trade-offs in §B.11; none decided on your behalf).
 6. [ ] Milestone roadmap M0–M10 and effort ranges accepted.
 7. [ ] Explicit authorization to begin **M0 (Repository foundation)** — and confirmation that work stops again for approval at each milestone boundary, with a hard stop before **M8**.
+
+
+## B.14 Operator decision record (v1.3 — 2026-12-17)
+
+The following decisions were explicitly confirmed by the operator. They are binding planning inputs for Arena, but do not by themselves authorize implementation code.
+
+### D1 — Orchestration: APPROVED
+- Use a custom persisted finite state machine (FSM); persist transitions/checkpoints in PostgreSQL.
+- Agents remain independent modules; the FSM coordinates them.
+- Persist before and after external side effects; use idempotency keys.
+- If an MT5 submission outcome is unknown (for example, timeout), never blindly retry; reconcile broker orders/deals/positions first.
+- Keep an `OrchestratorPort` abstraction to allow a future LangGraph migration.
+- The earlier "~300-line" estimate is illustrative only, not a size or effort commitment.
+
+### D2 — Database/cache: APPROVED
+- Use native PostgreSQL on Windows 11 as the primary database.
+- No Redis in v1; use a PostgreSQL-backed durable queue and an in-process scheduler.
+- TimescaleDB is not mandatory at project start; evaluate later only if a concrete need exists and a reliable Windows deployment path is verified.
+- Keep the data-access layer isolated from agent business logic. PostgreSQL backups will use native tools and Windows Task Scheduler.
+- SQLAlchemy remains an architectural proposal, not a separately approved requirement.
+
+### D3 — News sources: APPROVED WITH ACCESS/LICENSING CHECK
+- Start with official/free allowlisted sources (central banks, official economic/statistical releases, and permitted RSS feeds) behind a provider interface.
+- Use mock news data during development until real providers are connected. Commercial APIs may be added selectively after terms, licensing, rate limits, and cost are reviewed.
+- Forex Factory is explicitly requested and included as a candidate source. The operator clarified that "Forever News" was a typing error meaning "Forex Factory."
+- Automated Forex Factory ingestion is conditional on verifying a permitted access method and applicable terms. Do not assume a public developer API or unrestricted scraping; do not bypass paywalls, access controls, or rate limits. If permitted automated access is unavailable, treat it as a manually consulted reference and use approved alternative feeds for automated ingestion.
+- Agent 3 records both `published_at` and `ingested_at`, source identity, deduplication, and correction metadata to prevent look-ahead leakage. News is contextual evidence, not an autonomous order signal.
+
+### D4 — Historical market data: APPROVED — OPTION A
+- Initial v1 source: MT5 broker history only, matching the broker feed intended for demo execution.
+- Instruments: EURUSD, XAUUSD, BTCUSD. Actual broker symbol aliases must be discovered, not assumed.
+- During MT5 read-only discovery, inventory each instrument's available history start/end, timeframes, bar/tick depth where available, missing intervals, duplicates, timestamp conventions, and data-quality limitations.
+- Do not claim that a suggested history span (for example, two years) is available until measured on the selected broker.
+- If broker history proves insufficient, Arena must propose any external dataset separately, including source, license/terms, symbol mapping, provenance, and reconciliation plan. Do not silently merge feeds.
+- Option A selects the initial source only; the minimum backtest history span remains OPEN under D7.
+
+### Remaining decisions
+- D5 GPU/local-model profile: defer until target-machine hardware discovery and benchmark.
+- D6 dashboard authentication: OPEN.
+- D7 minimum backtest depth and performance targets: OPEN; suggested values remain placeholders, not approved.
+- D8 delivery mode: OPEN.
+
+### Authorization boundary
+D1–D4 are planning decisions only. They do not authorize Arena to write implementation code. Continue with the next open decision (D5/D6/D7/D8 as appropriate) and obtain explicit operator authorization before M0 implementation. Existing specification documents remain unchanged unless separately approved.
 
 ---
 *End of document. Status remains DRAFT v1.1 until the operator records approval. Per operator instruction: this work was repository inspection and documentation correction only — implementation has not begun, and no implementation code will be written without explicit approval.*
