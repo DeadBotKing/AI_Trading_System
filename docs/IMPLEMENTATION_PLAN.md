@@ -1,10 +1,10 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.4 — OPERATOR DECISIONS D1–D9 RECORDED; CROSS-DOCUMENT AUDIT ADDED** — **AWAITING M0 AUTHORIZATION**
+**Status:** DRAFT **v1.5 — D1–D9 PROPAGATED TO BASELINE SPECIFICATIONS; AUDIT RECONCILED** — **AWAITING M0 AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-18
-**Revision scope:** reconciles the operator-approved decisions D1–D9, corrects stale decision/status text, and records a cross-document consistency audit. Existing baseline specifications are not modified in this revision. **No implementation code.**
+**Revision scope:** propagates operator-approved decisions D1–D9 into the relevant baseline specifications, reconciles stale decision/status text, and records the cross-document consistency audit. Documentation-only change; **no implementation code.**
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
@@ -899,30 +899,37 @@ Engineering requirements:
 
 ## B.22 Cross-document consistency audit — 2026-12-18
 
-This audit compares the current operator decision record (§§B.14–B.21) against the baseline specifications fetched from the repository during this review. It records document-level drift; it does not silently rewrite the baseline specifications.
+The following baseline documents were updated in separate, file-scoped commits to propagate the approved D1–D9 decisions. The current text was fetched back from GitHub after each update.
 
-| Topic | Current approved decision / plan | Baseline document state found | Audit result / required reconciliation |
-|---|---|---|---|
-| D2 — Database and queue | Native PostgreSQL; no Redis in v1; PostgreSQL-backed durable queue and in-process scheduler | `MASTER_SPECIFICATION.md` still says Redis where operationally justified; `SYSTEM_ARCHITECTURE.md` lists Redis as optional/recommended; `WINDOWS_DEPLOYMENT.md` setup checks Redis availability | **Conflict / stale text.** Update these specifications in a separately approved documentation change so Redis is not a v1 dependency. Keep TimescaleDB conditional, not mandatory. |
-| D5 — Inference hardware | CPU-first baseline; GPU optional after compatibility checks and benchmark | `LOCAL_AI_INFRASTRUCTURE.md` already requires hardware discovery, resource controls and benchmark-before-select, but does not state the newly approved CPU-first/GPU-optional policy as explicitly as B.17 | **Mostly aligned; clarification recommended.** Add explicit CPU-only acceptance baseline and optional accelerator behavior to the spec. |
-| D9 — Ten agents / shared inference | Ten logically independent agents; shared local-LLM serving, model reuse, bounded queue/concurrency | `AGENTS_SPECIFICATION.md` preserves ten agents; `LOCAL_AI_INFRASTRUCTURE.md` recommends avoiding multiple large models, but the explicit shared-serving contract is not fully stated | **No architectural contradiction; detail gap.** Add shared-serving semantics without merging agent state, authority or audit boundaries. |
-| D6 — Dashboard security | Loopback by default; username/password; LAN disabled unless explicitly enabled | `WEB_DASHBOARD.md` requires local authentication/session protection and loopback; does not specify the exact username/password policy or LAN opt-in detail | **Compatible; detail gap.** Align the dashboard and deployment specifications with B.19, including password hashing and session/CSRF requirements. |
-| D7 — History depth | Target ≥3 years; if unavailable, use maximum usable MT5 broker history and report actual coverage/limitations | `BACKTESTING_PROTOCOL.md` describes point-in-time evaluation and honest coverage reporting, but does not state the three-year target or explicit maximum-available-history fallback | **Compatible; detail gap.** Add D7 coverage/shortfall policy to the backtest and data-ingestion specifications. |
-| D8 — Installer and updates | Installable Windows app; incremental updates; preserve data/config/secrets; migrations, pre-update backup, integrity checks, rollback/recovery; safe maintenance state | `WINDOWS_DEPLOYMENT.md` covers setup, backup and recovery but has no complete versioned updater, migration-compatibility, interrupted-update or rollback acceptance requirements; roadmap M10 says packaging/commissioning only | **Material implementation gap.** Extend Windows deployment, roadmap and acceptance tests before M10 implementation. |
-| D1 — FSM | Persisted custom FSM, PostgreSQL checkpoints, idempotency | Architecture and agent specs describe orchestration boundaries; no material conflict identified in the reviewed excerpts | **Aligned at planning level.** Verify implementation at M1. |
-| D3/D4 — News and MT5 history | Approved source/licensing conditions; MT5 broker history first, aliases discovered; no silent external merge | News and backtest specs support provenance, timestamps and point-in-time controls | **Aligned at planning level.** Source-specific access and broker history remain target/provider validations. |
+| Topic | Documents reconciled | Final status |
+|---|---|---|
+| D2 — Database and queue | `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md`, `WINDOWS_DEPLOYMENT.md`, `DATA_AND_DATABASE.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned.** PostgreSQL-backed durable queue and in-process scheduler; Redis is not a v1 dependency or setup/health-check requirement. TimescaleDB remains optional. |
+| D5 — Inference hardware | `MASTER_SPECIFICATION.md`, `LOCAL_AI_INFRASTRUCTURE.md`, `SYSTEM_ARCHITECTURE.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned.** CPU-only inference is the baseline; GPU is optional, compatibility-checked and benchmark-gated. |
+| D9 — Ten agents / shared inference | `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md`, `LOCAL_AI_INFRASTRUCTURE.md`, `AGENTS_SPECIFICATION.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned.** Ten logically independent agents use shared local inference with bounded queues/concurrency; state, permissions and order authority remain isolated. |
+| D6 — Dashboard security | `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md`, `WEB_DASHBOARD.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned.** Username/password authentication, loopback by default, LAN disabled unless explicitly enabled, password hashing and session/CSRF controls. |
+| D7 — History depth | `MASTER_SPECIFICATION.md`, `BACKTESTING_PROTOCOL.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned.** Three-year target; use maximum usable MT5 broker history if less is available and report actual coverage/limitations. No fabricated or silently merged data. |
+| D8 — Installer and updates | `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md`, `WINDOWS_DEPLOYMENT.md`, `ROADMAP_AND_ACCEPTANCE.md` | **Aligned at specification level.** Incremental updates, persistent-data separation, integrity checks, pre-migration backup, migration tracking, safe maintenance state, recovery/rollback and acceptance tests are specified. Implementation and target-machine validation remain outstanding. |
+| D1 — FSM | `MASTER_SPECIFICATION.md`, `SYSTEM_ARCHITECTURE.md` | **Aligned at specification level.** Persisted FSM, PostgreSQL checkpoints and idempotent/reconciled external side effects. |
+| D3/D4 — News and MT5 history | Existing news/data/backtest specifications plus approved decision records | **Aligned at planning level.** Provider terms and broker-specific data availability still require target/provider validation. |
 
-### Additional stale implementation-plan text corrected in v1.4
-- The document header now identifies v1.4 and D1–D9 as recorded; the prior v1.3 header incorrectly said the revision covered only D1–D3.
-- §A.4.4 no longer lists D5–D8 as unresolved.
-- §B.11 is explicitly marked as historical decision briefs; the approved decision record governs.
-- The old remaining-decisions list and approval checklist have been updated. The M0 authorization gate remains open.
-- The historical v1.1 verification narrative in §0/§B.12 is retained as a record of what was checked at that time; it is not presented as a fresh 2026-12-18 repository-state verification.
+### Files updated in this documentation reconciliation
 
-### Review conclusion
-The approved decisions D1–D9 are coherent with the intended ten-agent, demo-only, local-first architecture. The principal documentation drift is D2 (Redis references) and the absence of detailed acceptance requirements for D8 updates. D5, D6, D7 and D9 need explicit propagation into the relevant baseline specifications, but no redesign of the ten-agent architecture is indicated.
+- `docs/MASTER_SPECIFICATION.md`
+- `docs/SYSTEM_ARCHITECTURE.md`
+- `docs/WINDOWS_DEPLOYMENT.md`
+- `docs/LOCAL_AI_INFRASTRUCTURE.md`
+- `docs/AGENTS_SPECIFICATION.md`
+- `docs/WEB_DASHBOARD.md`
+- `docs/BACKTESTING_PROTOCOL.md`
+- `docs/ROADMAP_AND_ACCEPTANCE.md`
+- `docs/DATA_AND_DATABASE.md`
 
-**No baseline specification file was modified by this audit. No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.**
+The updates above are documentation-only. They do not constitute implementation, test execution, installation, MT5 integration, model benchmarking or proof of runtime behavior. The historical v1.1 repository-verification narrative in §0/§B.12 remains a record of that earlier review, not a fresh validation of application behavior.
 
+### Review conclusion and authorization boundary
+
+The approved decisions D1–D9 are now propagated into the relevant baseline specifications. The previously identified D2 Redis conflict and D8 update-specification gap have been reconciled at the documentation level. No architectural redesign of the ten-agent system is indicated by this review.
+
+**No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.** The next step is a separate operator approval to begin M0; this documentation reconciliation must not be interpreted as that authorization.
 ---
 *End of document. Status: DRAFT v1.4 — planning and cross-document audit only. Implementation has not begun. Explicit operator authorization is required before M0.*
