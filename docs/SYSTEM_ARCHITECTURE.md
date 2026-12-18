@@ -9,7 +9,7 @@ All core services run on one Windows 11 workstation:
 - FastAPI backend and local web UI.
 - Agent orchestrator.
 - PostgreSQL/TimescaleDB.
-- Redis (optional but recommended for background jobs and event queues).
+- PostgreSQL-backed durable job queue and in-process scheduler (no Redis dependency in v1).
 - Local model runtime (Ollama behind an adapter).
 - Backtesting and research workers.
 
@@ -30,7 +30,7 @@ Ten separately testable logical agents. Agents should be Python modules/services
 Risk engine, order validation, broker adapter, point-in-time data service, feature pipeline, model registry, backtest engine and reporting engine.
 
 ### Infrastructure layer
-PostgreSQL/TimescaleDB, Redis, filesystem artifact store, Ollama and MT5 terminal.
+PostgreSQL (TimescaleDB optional after need/Windows-path verification), filesystem artifact store, shared local model runtime behind an adapter, and MT5 terminal.
 
 ## 3. Component boundaries
 
@@ -99,10 +99,19 @@ Any critical failure transitions to `ABORTED_NO_TRADE`. A kill-switch transition
 - Use bounded retries with exponential backoff for transient data/provider failures.
 - Never retry an order submission blindly. Reconcile with broker order/deal history first.
 - Use correlation IDs across all agent events.
-- Define health/readiness endpoints for API, database, Redis, model runtime and MT5 terminal.
+- Define health/readiness endpoints for API, PostgreSQL, model runtime and MT5 terminal.
 - Graceful shutdown must stop new cycles, preserve state and reconcile in-flight orders.
 - Provide a degraded mode where research/backtesting can run without MT5; execution must remain disabled.
 
 ## 7. Technology choices
 
 Use Python 3.11 or a currently supported compatible version after validating MetaTrader5, ML and database dependencies on Windows 11. Pin dependencies. Use LangGraph only where its state/checkpoint semantics add value; keep agent logic independent of the orchestration framework so it can be unit-tested.
+
+## 8. Operator-approved architecture decisions (2026-12-18)
+
+- Orchestration is a custom persisted FSM. Persist transitions/checkpoints in PostgreSQL; persist before/after external side effects; use idempotency keys. An uncertain MT5 submission must be reconciled against broker state before any retry. Keep an orchestration port so a future framework change does not require rewriting agent logic.
+- PostgreSQL is the only required database/queue infrastructure in v1. Implement a durable PostgreSQL-backed queue and an in-process scheduler; Redis is explicitly out of scope for v1. TimescaleDB is optional, not a prerequisite.
+- Ten agents remain logically independent, with separate state, permissions, typed contracts and audit trails. They call a shared local-LLM serving/provider layer; reuse a loaded model where supported and bound concurrency/queue depth according to measured resources. Do not load ten model copies by default.
+- CPU-only inference is the baseline. GPU acceleration is optional, detected and compatibility-checked at runtime; failure must not compromise deterministic risk/order-safety services.
+- Dashboard authentication is username/password, bound to loopback by default. LAN access remains disabled unless explicitly configured and secured.
+- Deployment is an installable Windows 11 application with persistent data/configuration separated from application files and a controlled updater/rollback path. See `WINDOWS_DEPLOYMENT.md`.
