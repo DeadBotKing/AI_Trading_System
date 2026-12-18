@@ -930,9 +930,9 @@ The updates above are documentation-only. They do not constitute implementation,
 
 The approved decisions D1–D9 are now propagated into the relevant baseline specifications. The previously identified D2 Redis conflict and D8 update-specification gap have been reconciled at the documentation level. No architectural redesign of the ten-agent system is indicated by this review.
 
-**No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.** The next step is a separate operator approval to begin M0; this documentation reconciliation must not be interpreted as that authorization.
+**No application code, tests, integrations, installers or updater had been implemented as of this audit.** The operator subsequently authorized M0 under section B.23; implementation may now begin within that scope only.
 ---
-*End of document. Status: DRAFT v1.5 — approved decisions propagated and documentation audit reconciled. Implementation has not begun. Explicit operator authorization is required before M0.*
+*End of document. Status: DRAFT v1.5 — approved decisions propagated, documentation audit reconciled, and M0 authorized by the operator under B.23. M1+ remain unauthorized.*
 
 ## B.23 Operator authorization — M0 repository foundation (2026-12-18)
 
