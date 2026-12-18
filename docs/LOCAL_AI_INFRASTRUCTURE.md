@@ -42,3 +42,15 @@ Support configurable CPU/GPU use, context length, concurrency, request timeout a
 ## 7. Failure behaviour
 
 If the local model is unavailable or returns malformed/low-confidence output, mark the relevant analysis unavailable. The decision engine should abstain when that analysis is required by strategy policy. No cloud fallback without explicit future approval.
+
+## 8. Operator-approved CPU-first, GPU-optional profile (D5)
+
+- CPU-only inference with system RAM is the required v1 baseline and must be usable/tested without a GPU.
+- GPU acceleration is optional. Detect the exact device, dedicated VRAM and supported runtime backend; do not infer compatibility from vendor presence alone.
+- Keep agent/business logic independent of CUDA, GPU vendors and GPU-only libraries. Accelerator selection belongs to configuration/runtime/provider infrastructure.
+- If GPU initialization or allocation fails, fall back to CPU when the selected runtime supports safe fallback; otherwise report a clear unavailable state. Deterministic risk checks, order validation and execution safety must remain independent of inference placement.
+- Benchmark the CPU baseline first. Compare optional GPU execution with the same model, quantization, context, prompts and workload. Do not promise throughput or lock a final model before repeatable target-machine benchmarks.
+
+## 9. Shared local inference for independent agents (D9)
+
+All ten agents remain separate logical specialists with their own responsibilities, state, permissions, inputs/outputs and audit trail. They submit semantic tasks to a shared local model-serving/provider layer rather than loading ten independent model instances by default. Reuse a loaded model where supported; apply bounded queues, request priorities, timeouts, per-agent context/prompt boundaries and concurrency limits based on measured CPU/RAM. Orchestration does not imply all agents run simultaneously. Shared inference never grants shared authority: only Agent 7 submits MT5 orders, and deterministic Agent 8 approval remains mandatory.
