@@ -75,3 +75,13 @@ All reports must label data coverage, assumptions, cost-model fidelity and limit
 ## 9. Repeatability
 
 Store protocol version, code commit, random seed, dataset snapshot IDs, cost model, broker specifications, model/strategy versions and configuration hash for every run.
+
+## 10. Historical coverage policy (D7)
+
+The initial target is at least three years of historical market data per instrument/timeframe where the selected MT5 broker makes it available. This is a target, not a hard minimum that blocks all evaluation.
+
+- During MT5 discovery, measure the maximum actually retrievable history for each instrument/timeframe and record start/end timestamps, usable duration, gaps, duplicates, timeframe coverage and quality limitations.
+- If less than three years is available, use the maximum usable history retrieved from that MT5 broker. Clearly label the run as sample-constrained; never describe a two-year or shorter sample as meeting the three-year target.
+- Do not fabricate, extrapolate or silently supplement missing history. Any external data source requires a separate proposal and approval covering licensing/terms, provenance, symbol mapping and feed reconciliation.
+- If more than three years is available, preserve the measured availability and document the selected evaluation window/rationale. Maintain chronological walk-forward evaluation and an untouched final holdout within the available dataset; Agent 9 must not access the holdout during research/tuning.
+- Every report must state actual coverage and material data-quality limitations alongside metrics.
