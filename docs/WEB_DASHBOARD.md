@@ -41,8 +41,15 @@ Destructive or financially consequential operations require confirmation and cle
 
 ## 5. Security and reliability
 
-Bind to loopback by default. Add local authentication/session protection for mutating actions. Protect against CSRF where applicable, validate all inputs server-side, rate-limit sensitive endpoints and never expose secrets in browser code. Do not permit direct order placement from the frontend; all orders pass through Agent 7 and Agent 8.
+Bind to loopback by default and require username/password authentication for dashboard access and mutating actions. Protect against CSRF where applicable, validate all inputs server-side, rate-limit sensitive endpoints and never expose secrets in browser code. Do not permit direct order placement from the frontend; all orders pass through Agent 7 and Agent 8.
 
 ## 6. Accessibility and usability
 
 Responsive layout, clear units/timezones, explicit stale-data warnings, readable error details, keyboard navigation and no misleading green success state when an operation is merely queued.
+
+## 7. Operator-approved authentication and network policy (D6)
+
+- Require a local username and password; never store plaintext passwords. Store only a verifier produced by an established password-hashing scheme with appropriate parameters.
+- Bind the API/dashboard to loopback (`127.0.0.1`) by default. LAN access is disabled by default and must require an explicit operator configuration change.
+- If LAN access is explicitly enabled in a future configuration, document and enforce appropriate authentication, transport protection, firewall/network restrictions and session controls. Do not expose the dashboard/API directly to the public internet in v1.
+- Protect sessions and mutating actions; implement CSRF protection where applicable, server-side authorization and audit logging. Secrets must not be placed in browser code.
