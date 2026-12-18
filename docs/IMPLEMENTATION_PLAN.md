@@ -932,4 +932,4 @@ The approved decisions D1–D9 are now propagated into the relevant baseline spe
 
 **No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.** The next step is a separate operator approval to begin M0; this documentation reconciliation must not be interpreted as that authorization.
 ---
-*End of document. Status: DRAFT v1.4 — planning and cross-document audit only. Implementation has not begun. Explicit operator authorization is required before M0.*
+*End of document. Status: DRAFT v1.5 — approved decisions propagated and documentation audit reconciled. Implementation has not begun. Explicit operator authorization is required before M0.*
