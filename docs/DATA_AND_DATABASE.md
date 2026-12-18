@@ -56,3 +56,10 @@ Define configurable retention for raw ticks/news and derived data. Store article
 ## 6. Reproducibility
 
 Every experiment and report must reference immutable market-data snapshot IDs, news snapshot IDs, feature code version, model artifact hash, strategy version, broker cost assumptions and random seed.
+
+## 7. Operator-approved v1 database and queue decision (D2)
+
+- Native PostgreSQL is the required v1 database and persistence layer.
+- Implement the durable job/event queue using PostgreSQL and use an in-process scheduler. Redis is not a v1 dependency and must not be required by installation, runtime health checks, tests or documentation.
+- TimescaleDB is optional. Consider it only after identifying a concrete workload need and verifying a reliable Windows deployment/upgrade path; the system must operate on PostgreSQL without it.
+- Keep data access behind repository/service interfaces; agent business logic must not depend on database-specific details. Use versioned migrations and tested backup/restore procedures.
