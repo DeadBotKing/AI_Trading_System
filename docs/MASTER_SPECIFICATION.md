@@ -23,11 +23,11 @@ The objective is engineering research and controlled demo validation. Profitabil
 | LLM | Local inference |
 | UI | Local web dashboard |
 | Language | Python for backend and agents |
-| Orchestration | LangGraph or a comparably testable state-machine workflow |
-| Relational/time-series storage | PostgreSQL with TimescaleDB where supported; SQLite may be used for isolated unit tests |
-| Cache/queue | Redis where operationally justified; provide a documented Windows-compatible deployment |
+| Orchestration | Custom persisted finite state machine (FSM), with an orchestration port for future alternatives |
+| Relational/time-series storage | Native PostgreSQL; TimescaleDB is optional and only after a concrete need and verified Windows deployment path |
+| Cache/queue | PostgreSQL-backed durable queue and in-process scheduler; no Redis dependency in v1 |
 | API | FastAPI |
-| Model serving | Ollama initially, behind a provider abstraction |
+| Model serving | Shared local model-serving service behind a provider/runtime abstraction; Ollama is a candidate, not a locked requirement |
 | Quantitative ML | Baseline statistical models and LightGBM; add XGBoost/PyTorch only when justified |
 
 Broker symbol names, contract specifications, trading sessions, commissions, swaps, volume constraints, and filling modes must be discovered from the connected demo terminal and stored as broker-specific metadata. Do not assume the symbols are exactly the names listed above.
@@ -79,7 +79,7 @@ Use explicit enums, decimal-safe monetary values, UTC timestamps, validation con
 ## 6. Local-first and security requirements
 
 - Market/news retrieval may use the internet; inference, orchestration, database, risk checks and dashboard run locally.
-- Bind the dashboard/API to loopback by default. Remote access must be opt-in and secured.
+- Bind the dashboard/API to loopback by default; require username/password authentication; LAN access is disabled unless explicitly enabled and secured.
 - Secrets belong in environment variables or Windows Credential Manager; never in source control.
 - Apply least privilege, dependency pinning, input validation, structured logs and audit trails.
 - Do not expose MT5 or database ports to public networks.
@@ -117,3 +117,17 @@ Record every input snapshot, feature set, forecast, decision, risk result, order
 ## 10. Completion definition
 
 The product is not complete until the acceptance criteria in `ROADMAP_AND_ACCEPTANCE.md` pass on the target Windows 11 environment. A successful code generation run is not equivalent to successful installation, broker connectivity, backtesting or demo execution.
+
+## 11. Operator-approved implementation decisions (2026-12-18)
+
+The following decisions supplement and, where applicable, supersede earlier alternatives in this document. The detailed binding record is in `docs/IMPLEMENTATION_PLAN.md` §§B.14–B.21.
+
+- **Orchestration:** use a custom persisted FSM with PostgreSQL checkpoints, idempotency keys and reconciliation before retrying any uncertain MT5 submission. Keep an orchestration port for future migration.
+- **Database and queue:** native PostgreSQL is the v1 primary database. Use a PostgreSQL-backed durable queue and in-process scheduler. Redis is not a v1 dependency. TimescaleDB remains optional and must have a demonstrated need and verified Windows deployment path.
+- **Local AI:** CPU inference is the required baseline. GPU acceleration is optional and must be capability-checked and benchmarked. Keep agents independent of vendor-specific accelerator libraries.
+- **Shared inference:** ten logically independent agents use a shared local model-serving layer by default. Model reuse, bounded concurrency and queued requests must respect measured CPU/RAM limits; shared serving does not merge agent state or permissions.
+- **Dashboard:** username/password authentication; loopback-only by default; LAN disabled unless explicitly enabled with appropriate controls. Never store plaintext passwords.
+- **Backtest history:** target at least three years. If less is retrievable from the selected MT5 broker, use the maximum usable broker history and report actual coverage and limitations. Do not fabricate or silently merge external data.
+- **Delivery and updates:** ship as an installable Windows 11 application with incremental, failure-safe updates. Preserve user data/configuration/secrets; back up before schema migration; verify packages; support recovery/rollback; update only in a safe maintenance state.
+
+These are planning requirements. They do not by themselves authorize implementation or live trading.
