@@ -55,3 +55,36 @@ Do not call v1 ready until:
 6. Operator documentation and rollback procedures exist.
 
 Passing a backtest is not proof of future performance. No live trading is in v1.
+
+## Phase 0A — Decision reconciliation (documentation gate)
+
+- D1–D9 operator decisions are propagated consistently into the baseline specifications.
+- PostgreSQL-only v1 infrastructure is unambiguous: no Redis installation, dependency or health check; TimescaleDB remains optional.
+- CPU-only inference is an accepted baseline; GPU acceleration is optional and capability/benchmark gated.
+- Ten agents remain independent while using shared local inference with bounded queues/concurrency.
+- Dashboard loopback, authentication and LAN opt-in policy are explicit.
+- Backtest history target/fallback policy is explicit and reports actual broker coverage.
+- Windows installer/updater requirements preserve user data/configuration and include backup, migrations, integrity verification, safe maintenance state and rollback tests.
+
+## Phase 6A — Windows installer and update acceptance (D8)
+
+Before v1 release, verify on the target Windows 11 machine:
+- First install creates a clean, documented application/data directory layout and does not place secrets in the application package.
+- Incremental update installs a bug-fix/feature release without uninstalling or repeating initial setup.
+- User data, PostgreSQL data, configuration, credentials, model files, logs and artifacts survive updates unchanged unless a documented migration explicitly changes them.
+- Package integrity failure prevents installation.
+- A pre-migration backup is created and migration versions are tracked; a migration failure leaves the system recoverable.
+- Interrupted update and failed health-check scenarios recover to the prior application version where feasible without losing persistent data.
+- Update is blocked/deferred unless the orchestrator reports a safe maintenance state and in-flight broker operations are reconciled.
+- Restore procedure is tested, not merely documented.
+
+## Phase 6B — Security acceptance (D6)
+
+- Dashboard requires username/password; plaintext passwords are never stored.
+- API/UI bind to loopback by default and LAN access is off unless explicitly enabled.
+- Session protections, CSRF where applicable, server-side authorization and audit events are tested.
+
+## Phase 2A — Data coverage acceptance (D7)
+
+- MT5 discovery records actual maximum available history per instrument/timeframe.
+- Target is at least three years; if less exists, tests use maximum usable broker history and report sample constraints without fabricating or silently merging data.
