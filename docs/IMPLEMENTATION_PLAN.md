@@ -933,3 +933,21 @@ The approved decisions D1–D9 are now propagated into the relevant baseline spe
 **No application code, tests, integrations, installers or updater were implemented. M0 remains unauthorized.** The next step is a separate operator approval to begin M0; this documentation reconciliation must not be interpreted as that authorization.
 ---
 *End of document. Status: DRAFT v1.5 — approved decisions propagated and documentation audit reconciled. Implementation has not begun. Explicit operator authorization is required before M0.*
+
+## B.23 Operator authorization — M0 repository foundation (2026-12-18)
+
+The operator explicitly approved proceeding with M0 after review of draft v1.5.
+
+**Authorization scope:** M0 — repository foundation only.
+
+Arena may now inspect the latest default-branch state and implement only the M0 tasks defined in this plan and the reconciled baseline specifications. Arena must:
+- pull/fetch the latest repository state before making changes;
+- preserve the existing public repository visibility and all approved D1–D9 decisions;
+- keep changes limited to M0 scope, with small, reviewable commits and tests;
+- avoid modifying unrelated projects or repositories;
+- not begin M1 or any later milestone without separate operator approval;
+- not enable live trading, connect to a live account, or introduce live-order capability;
+- report exact files changed, commands/tests run, results, unresolved risks, and commit SHAs;
+- stop and request clarification if M0 reveals a conflict with approved specifications.
+
+This authorization does not waive review of Arena's M0 output and does not authorize later milestones.
