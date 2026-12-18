@@ -129,3 +129,7 @@ Evaluate agents separately and the full pipeline. Metrics include directional ac
 Report by instrument, timeframe, market regime and strategy horizon (scalping/intraday/day/swing). Compare candidate versions against the same controlled baseline. Preserve an untouched final holdout set inaccessible to Agent 9.
 
 After a test, send evidence-backed failure analysis to Agent 9 and request human authorization before repeating or promoting changes.
+
+## Cross-agent runtime contract — shared local inference (D9)
+
+The ten agents defined above are logically independent components. Each retains its own state, typed inputs/outputs, permissions, versioning and audit trail. Where semantic language-model work is required (principally Agents 4 and 9, and approved explanatory tasks), the agent calls the shared local model-serving/provider interface; it does not instantiate or own a separate model runtime. The serving layer may reuse a resident model and must enforce bounded queues, concurrency, request timeouts, priority and resource budgets. Agent-specific prompts/context must remain isolated and structured outputs must be schema-validated. Deterministic work remains in ordinary services. Shared model access does not grant order authority: Agent 7 alone submits MT5 orders and Agent 8's independent deterministic risk gate remains mandatory.
