@@ -8,10 +8,16 @@ from typing import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.mt5.client import BrokerSymbolMetadata, Mt5Bar
+from app.adapters.mt5.client import (
+    BrokerSymbolMetadata,
+    HistoryBatch,
+    Mt5Bar,
+    Mt5ReadOnlyClient,
+)
 from app.data.models import Instrument, MarketRecord
 from app.data.repositories import DuplicateRecord, MarketRepository
 from app.domain.contracts import MarketQuote
+from app.domain.enums import Timeframe
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +31,34 @@ class BarGapCandidate:
     previous_open_utc: datetime
     next_open_utc: datetime
     missing_intervals: int
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryIngestionReport:
+    instrument: str
+    timeframe: Timeframe
+    requested_max_bars: int
+    terminal_max_bars: int | None
+    returned_bars: int
+    inserted_bars: int
+    duplicate_bars: int
+    oldest_open_time_utc: datetime | None
+    newest_open_time_utc: datetime | None
+    limit_reached: bool
+    quality_flagged_bars: int
+    gap_candidates: tuple[BarGapCandidate, ...]
+
+
+_TIMEFRAME_INTERVALS = {
+    Timeframe.M1: timedelta(minutes=1),
+    Timeframe.M5: timedelta(minutes=5),
+    Timeframe.M15: timedelta(minutes=15),
+    Timeframe.M30: timedelta(minutes=30),
+    Timeframe.H1: timedelta(hours=1),
+    Timeframe.H4: timedelta(hours=4),
+    Timeframe.D1: timedelta(days=1),
+    Timeframe.W1: timedelta(days=7),
+}
 
 
 def quote_is_stale(
@@ -125,3 +159,40 @@ def persist_bars(session: Session, bars: Sequence[Mt5Bar]) -> PersistenceResult:
         except DuplicateRecord:
             duplicates += 1
     return PersistenceResult(inserted=inserted, duplicates=duplicates)
+
+
+def ingest_available_history(
+    session: Session,
+    client: Mt5ReadOnlyClient,
+    symbol: str,
+    timeframe: Timeframe,
+    *,
+    max_bars: int = 1_000_000,
+) -> HistoryIngestionReport:
+    """Fetch and persist the maximum bounded history exposed by the connected terminal.
+
+    The caller owns the SQLAlchemy transaction and must commit or roll back.
+    """
+    metadata = client.symbol_metadata(symbol)
+    batch: HistoryBatch = client.available_history(
+        symbol, timeframe, max_bars=max_bars
+    )
+    persist_symbol_metadata(session, metadata)
+    persistence = persist_bars(session, batch.bars)
+    gaps = find_bar_gap_candidates(
+        batch.bars, expected_interval=_TIMEFRAME_INTERVALS[timeframe]
+    )
+    return HistoryIngestionReport(
+        instrument=symbol,
+        timeframe=timeframe,
+        requested_max_bars=batch.requested_max_bars,
+        terminal_max_bars=batch.terminal_max_bars,
+        returned_bars=len(batch.bars),
+        inserted_bars=persistence.inserted,
+        duplicate_bars=persistence.duplicates,
+        oldest_open_time_utc=batch.oldest_open_time_utc,
+        newest_open_time_utc=batch.newest_open_time_utc,
+        limit_reached=batch.limit_reached,
+        quality_flagged_bars=sum(bool(bar.quality_flags) for bar in batch.bars),
+        gap_candidates=gaps,
+    )
