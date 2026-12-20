@@ -93,6 +93,23 @@ def create_read_only_server(
                     payload = {"symbols": client.symbols()}
                 elif parsed.path == "/v1/quote":
                     payload = client.quote(query["symbol"][0])
+                elif parsed.path == "/v1/history/coverage":
+                    symbol = query["symbol"][0]
+                    timeframe = Timeframe(query["timeframe"][0])
+                    max_bars = int(query.get("max_bars", ["1000000"])[0])
+                    batch = client.available_history(
+                        symbol, timeframe, max_bars=max_bars
+                    )
+                    payload = {
+                        "instrument": batch.instrument,
+                        "timeframe": batch.timeframe.value,
+                        "returned_bars": len(batch.bars),
+                        "requested_max_bars": batch.requested_max_bars,
+                        "terminal_max_bars": batch.terminal_max_bars,
+                        "limit_reached": batch.limit_reached,
+                        "oldest_open_time_utc": batch.oldest_open_time_utc,
+                        "newest_open_time_utc": batch.newest_open_time_utc,
+                    }
                 elif parsed.path == "/v1/bars":
                     payload = client.bars(
                         query["symbol"][0],
