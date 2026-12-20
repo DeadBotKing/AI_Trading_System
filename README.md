@@ -71,7 +71,7 @@ Copy `.env.example` to `.env` only for local configuration. Do not put secrets i
 
 ## Current implementation status
 
-M0 repository foundation is under implementation. No trading logic, MT5 connection, database integration, agent behavior or order execution is included in M0.
+M0 repository foundation is implemented and its Windows CI matrix passed on Python 3.11–3.13. M1 domain contracts and fail-closed safety primitives are implemented; M1 validation is pending. PostgreSQL persistence, MT5 integration, agent behavior and order execution are not yet implemented.
 
 ## Master Supervisor and interim operating mode
 
