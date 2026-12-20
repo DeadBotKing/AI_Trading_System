@@ -1,4 +1,6 @@
 """HTTP contract tests for the authenticated loopback-only MT5 API."""
+
+import json
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -13,6 +15,7 @@ from app.domain.enums import TradeMode
 
 class ApiFakeMt5:
     ACCOUNT_TRADE_MODE_DEMO = 0
+    TIMEFRAME_M5 = 5
 
     def initialize(self) -> bool:
         return True
@@ -21,12 +24,17 @@ class ApiFakeMt5:
         return None
 
     def terminal_info(self) -> object:
-        return type("Terminal", (), {"connected": True})()
+        return type("Terminal", (), {"connected": True, "maxbars": 1000})()
 
     def account_info(self) -> object:
         return type(
             "Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0}
         )()
+
+    def copy_rates_from_pos(
+        self, symbol: str, timeframe: int, start_pos: int, count: int
+    ) -> tuple[object, ...]:
+        return ()
 
     def last_error(self) -> tuple[int, str]:
         return (0, "ok")
@@ -88,3 +96,29 @@ def test_read_api_rejects_non_loopback_bind_and_weak_token() -> None:
     with pytest.raises(ValueError):
         create_read_only_server(mt5, access_token="short")
     mt5.close()
+
+
+def test_history_coverage_endpoint_reports_terminal_bounds() -> None:
+    token = "h" * 40
+    mt5 = client()
+    server = create_read_only_server(mt5, access_token=token, port=0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    request = Request(
+        f"{base}/v1/history/coverage?symbol=EURUSD&timeframe=M5&max_bars=100",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read())
+        assert payload["instrument"] == "EURUSD"
+        assert payload["timeframe"] == "M5"
+        assert payload["returned_bars"] == 0
+        assert payload["terminal_max_bars"] == 1000
+        assert payload["limit_reached"] is False
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        mt5.close()
