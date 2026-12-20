@@ -75,6 +75,35 @@ class FakeMt5:
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         return SimpleNamespace(time_msc=now_ms, bid=1.1, ask=1.1002)
 
+    def copy_rates_from_pos(
+        self, symbol: str, timeframe: int, start_pos: int, count: int
+    ) -> tuple[object, ...]:
+        later = int(datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc).timestamp())
+        earlier = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
+        rows = (
+            SimpleNamespace(
+                time=later,
+                open=1.1,
+                high=1.2,
+                low=1.0,
+                close=1.15,
+                tick_volume=100,
+                spread=2,
+                real_volume=0,
+            ),
+            SimpleNamespace(
+                time=earlier,
+                open=1.0,
+                high=1.1,
+                low=0.9,
+                close=1.05,
+                tick_volume=90,
+                spread=1,
+                real_volume=0,
+            ),
+        )
+        return rows[:count]
+
     def copy_rates_range(
         self, symbol: str, timeframe: int, start: datetime, end: datetime
     ) -> tuple[object, ...]:
@@ -257,7 +286,7 @@ def test_available_history_returns_sorted_maximum_terminal_snapshot() -> None:
     client.close()
 
 
-def test_available_history_rejects_invalid_limit_and_missing_api() -> None:
+def test_available_history_rejects_invalid_limit() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     client.connect()
     with pytest.raises(ValueError):
