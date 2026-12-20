@@ -1,15 +1,16 @@
 """Read-only MetaTrader 5 terminal adapter.
 
-The vendor package is imported lazily so the application and its CI suite remain
-usable on non-Windows hosts. This module deliberately exposes no order methods.
+The vendor package is imported lazily so CI and non-Windows development do not
+require MetaTrader 5. This module deliberately exposes no order methods.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from importlib import import_module
-from typing import Any, Mapping
+from typing import Any
 
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard
 from app.data.quality import validate_ohlc
@@ -22,7 +23,7 @@ class Mt5Unavailable(RuntimeError):
 
 
 class Mt5ReadError(RuntimeError):
-    """A read-only terminal operation failed."""
+    """A read-only terminal operation failed or returned unusable data."""
 
 
 def _value(record: object, key: str, default: Any = None) -> Any:
@@ -34,7 +35,20 @@ def _value(record: object, key: str, default: Any = None) -> Any:
 def _decimal(value: Any) -> Decimal | None:
     if value is None:
         return None
-    return Decimal(str(value))
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise Mt5ReadError(f"MT5 returned a non-numeric value for {value!r}") from exc
+    if not result.is_finite():
+        raise Mt5ReadError("MT5 returned a non-finite numeric value")
+    return result
+
+
+def _required_decimal(value: Any, field: str) -> Decimal:
+    result = _decimal(value)
+    if result is None:
+        raise Mt5ReadError(f"MT5 did not provide required field {field}")
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +110,26 @@ class Mt5Bar:
     quality_flags: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class HistoryBatch:
+    """One bounded snapshot of all history exposed by the connected terminal."""
+
+    instrument: str
+    timeframe: Timeframe
+    bars: tuple[Mt5Bar, ...]
+    requested_max_bars: int
+    terminal_max_bars: int | None
+    limit_reached: bool
+
+    @property
+    def oldest_open_time_utc(self) -> datetime | None:
+        return self.bars[0].open_time_utc if self.bars else None
+
+    @property
+    def newest_open_time_utc(self) -> datetime | None:
+        return self.bars[-1].open_time_utc if self.bars else None
+
+
 _TIMEFRAME_NAMES = {
     Timeframe.M1: "TIMEFRAME_M1",
     Timeframe.M5: "TIMEFRAME_M5",
@@ -106,10 +140,11 @@ _TIMEFRAME_NAMES = {
     Timeframe.D1: "TIMEFRAME_D1",
     Timeframe.W1: "TIMEFRAME_W1",
 }
+_MAX_HISTORY_BARS = 2_000_000
 
 
 class Mt5ReadOnlyClient:
-    """Small, injectable adapter that can only inspect a positively identified demo terminal."""
+    """Inspect only a positively identified demo terminal."""
 
     def __init__(
         self,
@@ -165,7 +200,9 @@ class Mt5ReadOnlyClient:
             connected=connected,
             login=_value(account, "login") if account is not None else None,
             server=_value(account, "server") if account is not None else None,
-            trade_mode=self._account_mode(_value(account, "trade_mode") if account is not None else None),
+            trade_mode=self._account_mode(
+                _value(account, "trade_mode") if account is not None else None
+            ),
         )
         DemoOnlyGuard.validate(self._config, snapshot)
         return snapshot
@@ -173,11 +210,14 @@ class Mt5ReadOnlyClient:
     def connect(self) -> AccountSnapshot:
         """Initialize and verify the configured demo account."""
         module = self._module()
-        initialized = (
-            module.initialize(path=self._terminal_path)
-            if self._terminal_path
-            else module.initialize()
-        )
+        try:
+            initialized = (
+                module.initialize(path=self._terminal_path)
+                if self._terminal_path
+                else module.initialize()
+            )
+        except Exception as exc:
+            raise self._fail("initialize") from exc
         if not initialized:
             raise self._fail("initialize")
         try:
@@ -212,14 +252,22 @@ class Mt5ReadOnlyClient:
 
     def symbols(self) -> tuple[str, ...]:
         self._require_connected()
-        result = self._module().symbols_get()
+        try:
+            result = self._module().symbols_get()
+        except Exception as exc:
+            raise self._fail("symbols_get") from exc
         if result is None:
             raise self._fail("symbols_get")
         return tuple(sorted(str(_value(item, "name")) for item in result))
 
     def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
         self._require_connected()
-        item = self._module().symbol_info(symbol)
+        if not symbol.strip():
+            raise ValueError("symbol must not be empty")
+        try:
+            item = self._module().symbol_info(symbol)
+        except Exception as exc:
+            raise self._fail(f"symbol_info({symbol})") from exc
         if item is None:
             raise self._fail(f"symbol_info({symbol})")
         return BrokerSymbolMetadata(
@@ -243,53 +291,67 @@ class Mt5ReadOnlyClient:
 
     def quote(self, symbol: str) -> MarketQuote:
         self._require_connected()
-        tick = self._module().symbol_info_tick(symbol)
+        if not symbol.strip():
+            raise ValueError("symbol must not be empty")
+        try:
+            tick = self._module().symbol_info_tick(symbol)
+        except Exception as exc:
+            raise self._fail(f"symbol_info_tick({symbol})") from exc
         if tick is None:
             raise self._fail(f"symbol_info_tick({symbol})")
         time_msc = _value(tick, "time_msc")
-        epoch_seconds = float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
+        epoch_seconds = (
+            float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
+        )
         observed = datetime.fromtimestamp(epoch_seconds, tz=timezone.utc)
         return MarketQuote(
             instrument=symbol,
-            bid=Decimal(str(_value(tick, "bid"))),
-            ask=Decimal(str(_value(tick, "ask"))),
+            bid=_required_decimal(_value(tick, "bid"), "bid"),
+            ask=_required_decimal(_value(tick, "ask"), "ask"),
             observed_at_utc=observed,
             source="MetaTrader5",
         )
 
-    def bars(
-        self,
-        symbol: str,
-        timeframe: Timeframe,
-        start_utc: datetime,
-        end_utc: datetime,
-    ) -> tuple[Mt5Bar, ...]:
-        self._require_connected()
-        for name, value in (("start_utc", start_utc), ("end_utc", end_utc)):
-            if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-                raise ValueError(f"{name} must be UTC-aware")
-        if start_utc >= end_utc:
-            raise ValueError("start_utc must be earlier than end_utc")
-        constant_name = _TIMEFRAME_NAMES[timeframe]
-        timeframe_constant = getattr(self._module(), constant_name, None)
-        if timeframe_constant is None:
+    def _timeframe_constant(self, timeframe: Timeframe) -> int:
+        constant_name = _TIMEFRAME_NAMES.get(timeframe)
+        if constant_name is None:
+            raise ValueError(f"unsupported MT5 timeframe: {timeframe}")
+        value = getattr(self._module(), constant_name, None)
+        if value is None:
             raise Mt5Unavailable(f"MT5 does not expose {constant_name}")
-        rows = self._module().copy_rates_range(
-            symbol, timeframe_constant, start_utc, end_utc
-        )
-        if rows is None:
-            raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})")
+        return int(value)
+
+    def _normalize_bars(
+        self, symbol: str, timeframe: Timeframe, rows: Any
+    ) -> tuple[Mt5Bar, ...]:
         available_at = datetime.now(timezone.utc)
         output: list[Mt5Bar] = []
         for row in rows:
-            open_time = datetime.fromtimestamp(int(_value(row, "time")), tz=timezone.utc)
-            open_price = Decimal(str(_value(row, "open")))
-            high = Decimal(str(_value(row, "high")))
-            low = Decimal(str(_value(row, "low")))
-            close = Decimal(str(_value(row, "close")))
-            findings = validate_ohlc(
-                open_price=open_price, high=high, low=low, close=close
+            try:
+                open_time = datetime.fromtimestamp(
+                    int(_value(row, "time")), tz=timezone.utc
+                )
+            except (OverflowError, OSError, TypeError, ValueError) as exc:
+                raise Mt5ReadError("MT5 returned an invalid bar timestamp") from exc
+            open_price = _required_decimal(_value(row, "open"), "open")
+            high = _required_decimal(_value(row, "high"), "high")
+            low = _required_decimal(_value(row, "low"), "low")
+            close = _required_decimal(_value(row, "close"), "close")
+            tick_volume = int(_value(row, "tick_volume", 0))
+            spread_points = int(_value(row, "spread", 0))
+            real_volume = _required_decimal(_value(row, "real_volume", 0), "real_volume")
+            findings = list(
+                item.code
+                for item in validate_ohlc(
+                    open_price=open_price, high=high, low=low, close=close
+                )
             )
+            if tick_volume < 0:
+                findings.append("NEGATIVE_TICK_VOLUME")
+            if spread_points < 0:
+                findings.append("NEGATIVE_SPREAD")
+            if real_volume < 0:
+                findings.append("NEGATIVE_REAL_VOLUME")
             output.append(
                 Mt5Bar(
                     instrument=symbol,
@@ -300,10 +362,89 @@ class Mt5ReadOnlyClient:
                     high=high,
                     low=low,
                     close=close,
-                    tick_volume=int(_value(row, "tick_volume", 0)),
-                    spread_points=int(_value(row, "spread", 0)),
-                    real_volume=Decimal(str(_value(row, "real_volume", 0))),
-                    quality_flags=tuple(item.code for item in findings),
+                    tick_volume=tick_volume,
+                    spread_points=spread_points,
+                    real_volume=real_volume,
+                    quality_flags=tuple(findings),
                 )
             )
+        output.sort(key=lambda item: item.open_time_utc)
+        timestamps = [item.open_time_utc for item in output]
+        if len(timestamps) != len(set(timestamps)):
+            raise Mt5ReadError("MT5 returned duplicate bar open timestamps")
         return tuple(output)
+
+    def bars(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        start_utc: datetime,
+        end_utc: datetime,
+    ) -> tuple[Mt5Bar, ...]:
+        self._require_connected()
+        if not symbol.strip():
+            raise ValueError("symbol must not be empty")
+        for name, value in (("start_utc", start_utc), ("end_utc", end_utc)):
+            if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+                raise ValueError(f"{name} must be UTC-aware")
+        if start_utc >= end_utc:
+            raise ValueError("start_utc must be earlier than end_utc")
+        try:
+            rows = self._module().copy_rates_range(
+                symbol, self._timeframe_constant(timeframe), start_utc, end_utc
+            )
+        except Exception as exc:
+            raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})") from exc
+        if rows is None:
+            raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})")
+        normalized = self._normalize_bars(symbol, timeframe, rows)
+        return tuple(
+            bar
+            for bar in normalized
+            if start_utc <= bar.open_time_utc <= end_utc
+        )
+
+    def available_history(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        *,
+        max_bars: int = 1_000_000,
+    ) -> HistoryBatch:
+        """Fetch the oldest-to-newest history currently exposed by this MT5 terminal.
+
+        MT5 history is bounded by the terminal's Max. bars in chart setting and by
+        max_bars. The returned coverage explicitly reports either limit so callers
+        cannot mistake a truncated sample for complete broker history.
+        """
+        self._require_connected()
+        if not symbol.strip():
+            raise ValueError("symbol must not be empty")
+        if not 1 <= max_bars <= _MAX_HISTORY_BARS:
+            raise ValueError(f"max_bars must be between 1 and {_MAX_HISTORY_BARS}")
+        module = self._module()
+        terminal = module.terminal_info()
+        raw_terminal_limit = _value(terminal, "maxbars") if terminal is not None else None
+        terminal_limit = (
+            int(raw_terminal_limit)
+            if raw_terminal_limit is not None and int(raw_terminal_limit) > 0
+            else None
+        )
+        try:
+            rows = module.copy_rates_from_pos(
+                symbol, self._timeframe_constant(timeframe), 0, max_bars
+            )
+        except Exception as exc:
+            raise self._fail(f"copy_rates_from_pos({symbol}, {timeframe.value})") from exc
+        if rows is None:
+            raise self._fail(f"copy_rates_from_pos({symbol}, {timeframe.value})")
+        normalized = self._normalize_bars(symbol, timeframe, rows)
+        effective_limit = min(max_bars, terminal_limit) if terminal_limit else max_bars
+        return HistoryBatch(
+            instrument=symbol,
+            timeframe=timeframe,
+            bars=normalized,
+            requested_max_bars=max_bars,
+            terminal_max_bars=terminal_limit,
+            limit_reached=len(normalized) >= effective_limit,
+        )
