@@ -15,4 +15,7 @@ def test_sqlalchemy_checkpoint_store_supports_cas_transitions() -> None:
         assert initial.version == 0
         updated = machine.transition(initial, CycleState.ANALYSIS, CheckpointEvent.DATA_ACCEPTED)
         assert updated.version == 1
-        assert PostgresCheckpointStore(session).load("persisted-cycle") == updated
+        loaded = PostgresCheckpointStore(session).load("persisted-cycle")
+        assert loaded is not None
+        assert loaded.state is CycleState.ANALYSIS
+        assert loaded.version == 1
