@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.adapters.mt5.client import (
@@ -130,34 +132,65 @@ def persist_symbol_metadata(
     return row
 
 
-def persist_bars(session: Session, bars: Sequence[Mt5Bar]) -> PersistenceResult:
-    """Append broker bars idempotently; existing revisions are never overwritten."""
-    repository = MarketRepository(session)
+def persist_bars(
+    session: Session,
+    bars: Sequence[Mt5Bar],
+    *,
+    batch_size: int = 500,
+) -> PersistenceResult:
+    """Append bars in bounded batches; conflicts are counted and never overwritten."""
+    if not 1 <= batch_size <= 10_000:
+        raise ValueError("batch_size must be between 1 and 10000")
     inserted = 0
     duplicates = 0
-    for bar in bars:
-        key = f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
-        record = MarketRecord(
-            record_key=key,
-            revision_no=1,
-            record_kind="bar",
-            instrument=bar.instrument,
-            timeframe=bar.timeframe.value,
-            event_time_utc=bar.open_time_utc,
-            available_at_utc=bar.available_at_utc,
-            open=bar.open,
-            high=bar.high,
-            low=bar.low,
-            close=bar.close,
-            volume=bar.real_volume,
-            source="MetaTrader5",
-            quality_flags=list(bar.quality_flags),
-        )
-        try:
-            repository.append_revision(record)
-            inserted += 1
-        except DuplicateRecord:
-            duplicates += 1
+    dialect = session.get_bind().dialect.name
+    for offset in range(0, len(bars), batch_size):
+        batch = bars[offset : offset + batch_size]
+        rows = [
+            {
+                "record_key": (
+                    f"mt5:{bar.instrument}:{bar.timeframe.value}:"
+                    f"{bar.open_time_utc.isoformat()}"
+                ),
+                "revision_no": 1,
+                "record_kind": "bar",
+                "instrument": bar.instrument,
+                "timeframe": bar.timeframe.value,
+                "event_time_utc": bar.open_time_utc,
+                "available_at_utc": bar.available_at_utc,
+                "open": bar.open,
+                "high": bar.high,
+                "low": bar.low,
+                "close": bar.close,
+                "volume": bar.real_volume,
+                "source": "MetaTrader5",
+                "quality_flags": list(bar.quality_flags),
+            }
+            for bar in batch
+        ]
+        if dialect == "postgresql":
+            statement = pg_insert(MarketRecord).values(rows).on_conflict_do_nothing(
+                constraint="uq_market_record_revision"
+            )
+            result = session.execute(statement)
+            count = result.rowcount or 0
+        elif dialect == "sqlite":
+            statement = sqlite_insert(MarketRecord).values(rows).on_conflict_do_nothing(
+                index_elements=["record_key", "revision_no"]
+            )
+            result = session.execute(statement)
+            count = result.rowcount or 0
+        else:
+            repository = MarketRepository(session)
+            count = 0
+            for values in rows:
+                try:
+                    repository.append_revision(MarketRecord(**values))
+                    count += 1
+                except DuplicateRecord:
+                    continue
+        inserted += count
+        duplicates += len(batch) - count
     return PersistenceResult(inserted=inserted, duplicates=duplicates)
 
 
