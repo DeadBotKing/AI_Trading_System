@@ -26,6 +26,7 @@ from app.domain.enums import Timeframe
 class PersistenceResult:
     inserted: int
     duplicates: int
+    rejected: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,7 @@ class HistoryIngestionReport:
     returned_bars: int
     inserted_bars: int
     duplicate_bars: int
+    rejected_bars: int
     oldest_open_time_utc: datetime | None
     newest_open_time_utc: datetime | None
     limit_reached: bool
@@ -143,9 +145,16 @@ def persist_bars(
         raise ValueError("batch_size must be between 1 and 10000")
     inserted = 0
     duplicates = 0
+    rejected = 0
+    persistable = []
+    for bar in bars:
+        if bar.high < bar.low:
+            rejected += 1
+        else:
+            persistable.append(bar)
     dialect = session.get_bind().dialect.name
-    for offset in range(0, len(bars), batch_size):
-        batch = bars[offset : offset + batch_size]
+    for offset in range(0, len(persistable), batch_size):
+        batch = persistable[offset : offset + batch_size]
         rows = [
             {
                 "record_key": (
@@ -193,7 +202,9 @@ def persist_bars(
                     continue
         inserted += count
         duplicates += len(batch) - count
-    return PersistenceResult(inserted=inserted, duplicates=duplicates)
+    return PersistenceResult(
+        inserted=inserted, duplicates=duplicates, rejected=rejected
+    )
 
 
 def ingest_available_history(
@@ -225,6 +236,7 @@ def ingest_available_history(
         returned_bars=len(batch.bars),
         inserted_bars=persistence.inserted,
         duplicate_bars=persistence.duplicates,
+        rejected_bars=persistence.rejected,
         oldest_open_time_utc=batch.oldest_open_time_utc,
         newest_open_time_utc=batch.newest_open_time_utc,
         limit_reached=batch.limit_reached,
@@ -285,4 +297,5 @@ def persist_quote(
     return PersistenceResult(
         inserted=inserted,
         duplicates=1 - inserted,
+        rejected=0,
     )
