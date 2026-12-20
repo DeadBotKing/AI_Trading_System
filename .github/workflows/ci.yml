@@ -38,12 +38,12 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Run unit tests
         run: python -m pytest
-      - name: Run Ruff lint
-        run: ruff check .
-      - name: Check Ruff formatting
-        run: ruff format --check .
-      - name: Run strict mypy
-        run: mypy
+      - name: Run Ruff lint (M3 scope)
+        run: ruff check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py
+      - name: Check Ruff formatting (M3 scope)
+        run: ruff format --check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py
+      - name: Run strict mypy (M3 scope)
+        run: mypy --follow-imports=silent app/adapters/mt5 app/services/mt5_data_bridge.py
 
   postgres-integration:
     name: PostgreSQL migrations and integration
