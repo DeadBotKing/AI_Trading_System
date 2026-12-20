@@ -1,0 +1,40 @@
+"""PostgreSQL-backed implementation of the M1 checkpoint storage port."""
+from datetime import timezone
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+from app.data.models import CycleCheckpointRecord
+from app.orchestration.state_machine import Checkpoint, CheckpointConflict, CheckpointStore
+
+class PostgresCheckpointStore(CheckpointStore):
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def load(self, correlation_id: str) -> Checkpoint | None:
+        row = self._session.get(CycleCheckpointRecord, correlation_id)
+        if row is None:
+            return None
+        return Checkpoint(correlation_id=row.correlation_id, state=row.state, version=row.version,
+                          last_event=row.last_event, updated_at_utc=row.updated_at_utc, reason=row.reason)
+
+    def save(self, checkpoint: Checkpoint, expected_version: int) -> None:
+        values = {"state": checkpoint.state.value, "version": checkpoint.version,
+                  "last_event": checkpoint.last_event.value,
+                  "updated_at_utc": checkpoint.updated_at_utc.astimezone(timezone.utc),
+                  "reason": checkpoint.reason}
+        if expected_version == -1:
+            row = CycleCheckpointRecord(correlation_id=checkpoint.correlation_id, **values)
+            self._session.add(row)
+            try:
+                self._session.flush()
+            except Exception as exc:
+                self._session.rollback()
+                raise CheckpointConflict("checkpoint already exists or insert failed") from exc
+            return
+        result = self._session.execute(
+            update(CycleCheckpointRecord).where(
+                CycleCheckpointRecord.correlation_id == checkpoint.correlation_id,
+                CycleCheckpointRecord.version == expected_version,
+            ).values(**values)
+        )
+        if result.rowcount != 1:
+            raise CheckpointConflict("checkpoint compare-and-swap failed")
