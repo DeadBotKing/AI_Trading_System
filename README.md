@@ -71,7 +71,7 @@ Copy `.env.example` to `.env` only for local configuration. Do not put secrets i
 
 ## Current implementation status
 
-M0 repository foundation is implemented and its Windows CI matrix passed on Python 3.11–3.13. M1 and M2 code are implemented. The M2 Windows unit tests passed on Python 3.11–3.13 and its PostgreSQL migration/trigger job passed in run 50678524598; Ruff lint failed on repository-wide import-order and line-length issues, so the quality gate is not green yet. M3 read-only MT5 adapter, broker metadata/bar persistence helpers and authenticated loopback GET API are implemented with mock tests; M3 CI validation and real target-Windows MT5 validation are pending. No order submission or live trading path is implemented.
+M0–M2 foundations are implemented; PostgreSQL migration/trigger CI has passed. M3 now includes a read-only MT5 adapter, exact DEMO identity verification, broker contract metadata, quotes, ranged bars, maximum-available-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, and an authenticated loopback-only GET API. M3's expanded CI checks are being run. Real broker/terminal validation must still be completed on the target Windows 11 PC. The adapter exposes no order submission or modification method.
 
 ## Master Supervisor and interim operating mode
 
@@ -81,3 +81,25 @@ The system includes a cross-cutting Master Supervisor above the ten agents. Unti
 ## PostgreSQL persistence (M2)
 
 PostgreSQL is mandatory for v1; Redis and TimescaleDB are not required. Configure `DATABASE_URL` locally (never commit credentials), install dependencies with `python -m pip install -e ".[dev]"`, then apply schema migrations using `alembic upgrade head`. See `docs/DATA_AND_DATABASE.md` for the M2 schema, point-in-time rules and backup precautions. Do not apply migrations to an existing database without a verified backup.
+
+
+## MT5 read-only bridge (M3)
+
+Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install MetaTrader5`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password there.
+
+Run the connection and symbol check:
+
+```powershell
+python -m scripts.mt5_readonly_doctor
+python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 1000000
+```
+
+Before history synchronization, configure PostgreSQL and apply migrations with `alembic upgrade head`. Then import the maximum history currently exposed by MT5 for the configured symbols/timeframes:
+
+```powershell
+python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 1000000
+```
+
+The report records returned/inserted/duplicate bars, oldest/newest timestamps, quality-flagged bars, gap candidates and whether a terminal/request limit was reached. Gap candidates can represent weekends or broker trading sessions; they are not automatically classified as missing data. If the limit is reached, raise the terminal's **Max. bars in chart** setting and rerun. The adapter never fabricates history or silently supplements another data provider.
+
+To run the optional local API, set a random `MT5_READ_API_TOKEN` of at least 32 characters and run `python -m scripts.mt5_read_api`. The server rejects non-loopback binds and accepts only authenticated GET requests. It has no order endpoint.
