@@ -202,7 +202,7 @@ def ingest_available_history(
     symbol: str,
     timeframe: Timeframe,
     *,
-    max_bars: int = 1_000_000,
+    max_bars: int = 2_000_000,
 ) -> HistoryIngestionReport:
     """Fetch and persist the maximum bounded history exposed by the connected terminal.
 
@@ -251,21 +251,38 @@ def persist_quote(
         if quote_is_stale(quote, now_utc=received_at, max_age=max_age)
         else []
     )
-    key = f"mt5:{quote.instrument}:tick:{quote.observed_at_utc.isoformat()}"
-    record = MarketRecord(
-        record_key=key,
-        revision_no=1,
-        record_kind="tick",
-        instrument=quote.instrument,
-        event_time_utc=quote.observed_at_utc,
-        available_at_utc=received_at,
-        bid=quote.bid,
-        ask=quote.ask,
-        source=quote.source,
-        quality_flags=flags,
+    values = {
+        "record_key": f"mt5:{quote.instrument}:tick:{quote.observed_at_utc.isoformat()}",
+        "revision_no": 1,
+        "record_kind": "tick",
+        "instrument": quote.instrument,
+        "event_time_utc": quote.observed_at_utc,
+        "available_at_utc": received_at,
+        "bid": quote.bid,
+        "ask": quote.ask,
+        "source": quote.source,
+        "quality_flags": flags,
+    }
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        statement = pg_insert(MarketRecord).values(values).on_conflict_do_nothing(
+            constraint="uq_market_record_revision"
+        )
+        result = session.execute(statement)
+        inserted = result.rowcount or 0
+    elif dialect == "sqlite":
+        statement = sqlite_insert(MarketRecord).values(values).on_conflict_do_nothing(
+            index_elements=["record_key", "revision_no"]
+        )
+        result = session.execute(statement)
+        inserted = result.rowcount or 0
+    else:
+        try:
+            MarketRepository(session).append_revision(MarketRecord(**values))
+            inserted = 1
+        except DuplicateRecord:
+            inserted = 0
+    return PersistenceResult(
+        inserted=inserted,
+        duplicates=1 - inserted,
     )
-    try:
-        MarketRepository(session).append_revision(record)
-        return PersistenceResult(inserted=1, duplicates=0)
-    except DuplicateRecord:
-        return PersistenceResult(inserted=0, duplicates=1)
