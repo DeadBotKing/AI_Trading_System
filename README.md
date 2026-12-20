@@ -103,3 +103,12 @@ python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M
 The command records a latest quote snapshot per symbol, then reports returned/inserted/duplicate/rejected bars, oldest/newest timestamps, quality-flagged bars, gap candidates and whether a terminal/request limit was reached. Gap candidates can represent weekends or broker trading sessions; they are not automatically classified as missing data. If the limit is reached, raise the terminal's **Max. bars in chart** setting and rerun. The adapter never fabricates history or silently supplements another data provider.
 
 To run the optional local API, set a random `MT5_READ_API_TOKEN` of at least 32 characters and run `python -m scripts.mt5_read_api`. The server rejects non-loopback binds and accepts only authenticated GET requests. It has no order endpoint.
+
+
+Export previously ingested bars to CSV without reconnecting to MT5:
+
+```powershell
+python -m scripts.mt5_history_export --symbol EURUSD --timeframe M5 --output exports\eurusd_m5.csv
+```
+
+The exporter streams rows from PostgreSQL, preserves UTC timestamps, real/tick volume, spread and quality flags, and refuses to overwrite an existing file unless `--overwrite` is supplied.
