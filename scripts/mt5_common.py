@@ -43,6 +43,9 @@ def build_read_only_client() -> Mt5ReadOnlyClient:
     mode = os.getenv("TRADING_MODE", "demo").strip().lower()
     if mode != "demo":
         raise ValueError("M3 supports DEMO account reads only")
+    expected_mode = os.getenv("MT5_EXPECTED_ACCOUNT_MODE", "demo").strip().lower()
+    if expected_mode != "demo":
+        raise ValueError("MT5_EXPECTED_ACCOUNT_MODE must be demo")
     login_text = os.getenv("MT5_DEMO_LOGIN", "").strip()
     server = os.getenv("MT5_DEMO_SERVER", "").strip()
     if not login_text.isdigit() or int(login_text) <= 0:
