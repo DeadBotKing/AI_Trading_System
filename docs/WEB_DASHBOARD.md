@@ -53,3 +53,9 @@ Responsive layout, clear units/timezones, explicit stale-data warnings, readable
 - Bind the API/dashboard to loopback (`127.0.0.1`) by default. LAN access is disabled by default and must require an explicit operator configuration change.
 - If LAN access is explicitly enabled in a future configuration, document and enforce appropriate authentication, transport protection, firewall/network restrictions and session controls. Do not expose the dashboard/API directly to the public internet in v1.
 - Protect sessions and mutating actions; implement CSRF protection where applicable, server-side authorization and audit logging. Secrets must not be placed in browser code.
+
+## 8. Master Supervisor and manual-analysis journal screens
+
+Add a **Supervisor** workspace showing pre-outcome reviews separately from post-outcome assessments, immutable decision packets, evidence-backed findings, recurring fault categories, sample counts/uncertainty, Agent 9 recommendations, Agent 10 candidate evaluations, operator approvals and rollback history. Add a **Manual Analysis Journal** view linking operator-supplied MT5 snapshots, ChatGPT analysis, operator action and later outcome. Filter by symbol, timeframe, agent, model/strategy version, date and market regime.
+
+The screens are read-only for findings. Candidate promotion is a separately authorized backend command with explicit confirmation and exact candidate-hash binding. The UI must never expose an order-placement action for ChatGPT or the supervisor. Existing Agent 8/Agent 7 gates remain mandatory. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
