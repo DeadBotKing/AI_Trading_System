@@ -1,0 +1,107 @@
+"""Import the maximum available MT5 bar history into PostgreSQL, read-only at broker side."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from dataclasses import asdict
+from datetime import datetime
+from enum import Enum
+from typing import Any
+
+from app.data.db import build_engine, build_session_factory, session_scope
+from app.domain.enums import Timeframe
+from app.services.mt5_data_bridge import ingest_available_history
+from scripts.mt5_common import build_read_only_client, load_local_env
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, Enum):
+        return value.value
+    raise TypeError(f"unsupported JSON value: {type(value).__name__}")
+
+
+def main() -> int:
+    load_local_env()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--symbols",
+        default=os.getenv("MT5_SYMBOLS", os.getenv("ENABLED_INSTRUMENTS", "EURUSD,XAUUSD,BTCUSD")),
+    )
+    parser.add_argument(
+        "--timeframes",
+        default=os.getenv("MT5_TIMEFRAMES", "M1,M5,M15,M30,H1,H4,D1,W1"),
+    )
+    parser.add_argument(
+        "--max-bars",
+        type=int,
+        default=int(os.getenv("MT5_MAX_HISTORY_BARS", "1000000")),
+    )
+    args = parser.parse_args()
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        parser.error("DATABASE_URL must be configured in local .env")
+    symbols = tuple(item.strip() for item in args.symbols.split(",") if item.strip())
+    timeframes = tuple(
+        Timeframe(item.strip().upper())
+        for item in args.timeframes.split(",")
+        if item.strip()
+    )
+    if not symbols or not timeframes:
+        parser.error("At least one symbol and timeframe are required")
+
+    engine = build_engine(database_url)
+    sessions = build_session_factory(engine)
+    client = build_read_only_client()
+    failures: list[dict[str, str]] = []
+    reports: list[dict[str, Any]] = []
+    try:
+        client.connect()
+        available_symbols = set(client.symbols())
+        for symbol in symbols:
+            if symbol not in available_symbols:
+                failures.append({"symbol": symbol, "error": "symbol_not_found_in_terminal"})
+                continue
+            for timeframe in timeframes:
+                try:
+                    with session_scope(sessions) as session:
+                        report = ingest_available_history(
+                            session,
+                            client,
+                            symbol,
+                            timeframe,
+                            max_bars=args.max_bars,
+                        )
+                    reports.append(asdict(report))
+                    print(
+                        json.dumps(
+                            {"completed": asdict(report)},
+                            default=_json_default,
+                        )
+                    )
+                except Exception as exc:
+                    failures.append(
+                        {
+                            "symbol": symbol,
+                            "timeframe": timeframe.value,
+                            "error": str(exc),
+                        }
+                    )
+                    print(json.dumps({"failed": failures[-1]}))
+        summary = {
+            "status": "completed" if not failures else "completed_with_errors",
+            "completed_pairs": len(reports),
+            "failed_pairs": len(failures),
+            "failures": failures,
+        }
+        print(json.dumps(summary, indent=2))
+        return 0 if not failures else 1
+    finally:
+        client.close()
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
