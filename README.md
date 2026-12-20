@@ -30,6 +30,7 @@ This repository contains specifications, not a guarantee of profitability. The s
 10. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
 11. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
 12. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
+12. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
 
 ## Non-negotiable engineering principles
 
@@ -45,6 +46,11 @@ This repository contains specifications, not a guarantee of profitability. The s
 ## Status
 
 Documentation baseline only. Implementation has not yet been generated or validated.
+
+## Master Supervisor and interim operating mode
+
+The system includes a cross-cutting Master Supervisor above the ten agents, with immutable pre/post-outcome reviews, evidence-backed diagnostics and human-gated improvement recommendations. Until the full system is complete, the operator can supply MT5 desktop snapshots to ChatGPT for analysis and manually execute any demo trade. ChatGPT and the supervisor do not submit orders. See the dedicated specification.
+
 
 ## Master Supervisor and interim operating mode
 
