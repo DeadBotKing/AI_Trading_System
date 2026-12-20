@@ -8,14 +8,14 @@ import pytest
 from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
-from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.domain.contracts import MarketQuote
+from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.mt5_data_bridge import (
     find_bar_gap_candidates,
     ingest_available_history,
     persist_bars,
-    persist_symbol_metadata,
     persist_quote,
+    persist_symbol_metadata,
     quote_is_stale,
 )
 from sqlalchemy import create_engine, select
