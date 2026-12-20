@@ -26,7 +26,9 @@ def test_queue_enqueue_is_idempotent_and_claimable() -> None:
         assert claimed.attempts == 1
         repo.complete(claimed.id)
         session.commit()
-        assert session.scalar(select(DurableJob).where(DurableJob.id == first.id)).status == "complete"
+        completed = session.scalar(select(DurableJob).where(DurableJob.id == first.id))
+        assert completed is not None
+        assert completed.status == "complete"
 
 def test_uow_commits_on_success_and_rolls_back_on_error() -> None:
     sessions = factory()
