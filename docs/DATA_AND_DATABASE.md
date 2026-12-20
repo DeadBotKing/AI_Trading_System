@@ -69,3 +69,28 @@ Every experiment and report must reference immutable market-data snapshot IDs, n
 Add append-only, versioned records for `decision_snapshots`, `supervisor_reviews`, `supervisor_findings`, `supervisor_recommendations`, `supervisor_candidate_evaluations`, `manual_analyst_sessions`, `manual_analyst_outcomes` and `supervisor_approvals`. Decision snapshots and pre-outcome reviews must be immutable and hashed before outcome reveal. Post-outcome assessments append later evidence without rewriting the original packet. Store as-of boundaries, source snapshot IDs, agent/model/prompt/strategy/configuration versions, evidence references, review stage, confidence, sample size and content hashes. Human approvals bind to an exact candidate hash and retain rollback references.
 
 The supervisor receives read-only, capability-scoped evidence; it cannot write active strategies, risk limits, orders or registry aliases. Preserve strict separation between pre-outcome inputs and post-outcome labels. Do not store broker credentials or unnecessary account identifiers. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
+
+
+## 9. M2 implementation record (2026-12-21)
+
+M2 introduces the first executable persistence layer:
+- Native PostgreSQL with psycopg 3 is mandatory; TimescaleDB and Redis remain unnecessary for v1.
+- Alembic revision `0001_m2` creates the initial domain schema. Migrations require `DATABASE_URL`; do not run them against a production database without a verified backup.
+- SQLAlchemy repositories and `SqlAlchemyUnitOfWork` isolate persistence from agent logic.
+- `cycle_checkpoints` implements M1's versioned checkpoint storage contract. The in-memory checkpoint adapter remains test-only.
+- `durable_jobs` provides idempotent enqueue and transaction-scoped worker claiming with `FOR UPDATE SKIP LOCKED`.
+- Market records and news article revisions are append-only and carry separate event/publication and availability/ingestion timestamps.
+- `PointInTimeDataService` exposes the latest revision that was both event-visible and available by the supplied UTC `as_of_utc`. It is read-only and is the intended historical-data boundary for later backtesting.
+- `dataset_snapshots` store a canonical query specification and member manifest with SHA-256; database triggers reject updates/deletes for selected immutable records.
+- Full-text news retention remains governed by source licensing; records may retain references and content hashes instead.
+
+### Local migration commands (PowerShell)
+
+```powershell
+python -m pip install -e ".[dev]"
+$env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/ai_trading_system"
+alembic upgrade head
+alembic current
+```
+
+Replace the connection values locally; never commit credentials. Before applying a migration to an existing installation, take and verify a PostgreSQL backup. PostgreSQL setup, backup/restore and Windows target-machine behavior are not validated by CI alone.
