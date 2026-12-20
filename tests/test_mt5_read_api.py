@@ -30,6 +30,30 @@ class ApiFakeMt5:
             "Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0}
         )()
 
+    def symbol_info(self, symbol: str) -> object:
+        return type(
+            "SymbolInfo",
+            (),
+            {
+                "name": symbol,
+                "description": "EUR/USD",
+                "currency_base": "EUR",
+                "currency_profit": "USD",
+                "currency_margin": "USD",
+                "trade_contract_size": 100000.0,
+                "point": 0.00001,
+                "digits": 5,
+                "trade_tick_size": 0.00001,
+                "trade_tick_value": 1.0,
+                "volume_min": 0.01,
+                "volume_max": 100.0,
+                "volume_step": 0.01,
+                "trade_stops_level": 10,
+                "trade_freeze_level": 0,
+                "trade_mode": 4,
+            },
+        )()
+
     def copy_rates_from_pos(
         self, symbol: str, timeframe: int, start_pos: int, count: int
     ) -> tuple[object, ...]:
@@ -116,6 +140,31 @@ def test_history_coverage_endpoint_reports_terminal_bounds() -> None:
         assert payload["returned_bars"] == 0
         assert payload["terminal_max_bars"] == 1000
         assert payload["limit_reached"] is False
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        mt5.close()
+
+
+
+def test_symbol_metadata_endpoint_returns_broker_contract_fields() -> None:
+    token = "m" * 40
+    mt5 = client()
+    server = create_read_only_server(mt5, access_token=token, port=0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    request = Request(
+        f"{base}/v1/symbol/metadata?symbol=EURUSD",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read())
+        assert payload["symbol"] == "EURUSD"
+        assert payload["contract_size"] == "100000.0"
+        assert payload["volume_step"] == "0.01"
     finally:
         server.shutdown()
         server.server_close()
