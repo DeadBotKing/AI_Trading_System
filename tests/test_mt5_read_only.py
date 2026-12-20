@@ -319,3 +319,17 @@ def test_history_ingestion_persists_all_bars_and_reports_coverage() -> None:
         assert len(session.scalars(select(MarketRecord)).all()) == 2
     client.close()
     engine.dispose()
+
+
+def test_read_only_data_remains_available_when_execution_kill_switch_is_active() -> None:
+    guarded = DemoOnlyConfig(
+        trading_mode=TradeMode.DEMO,
+        live_trading_enabled=False,
+        kill_switch_active=True,
+        expected_demo_login=123456,
+        expected_demo_server="Broker-Demo",
+    )
+    client = Mt5ReadOnlyClient(guarded, mt5_module=FakeMt5())
+    client.connect()
+    assert client.symbols() == ("EURUSD", "XAUUSD")
+    client.close()
