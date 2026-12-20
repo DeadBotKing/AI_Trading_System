@@ -1,8 +1,11 @@
 """Persistence and quality helpers for the read-only MT5 data bridge."""
 from __future__ import annotations
 
+import csv
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -298,4 +301,106 @@ def persist_quote(
         inserted=inserted,
         duplicates=1 - inserted,
         rejected=0,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CsvExportReport:
+    output_path: str
+    rows_exported: int
+    oldest_open_time_utc: datetime | None
+    newest_open_time_utc: datetime | None
+
+
+def export_bars_csv(
+    session: Session,
+    instrument: str,
+    timeframe: Timeframe,
+    output_path: str | Path,
+    *,
+    start_utc: datetime | None = None,
+    end_utc: datetime | None = None,
+    overwrite: bool = False,
+) -> CsvExportReport:
+    """Stream persisted bars to an atomic CSV export without loading the full result set."""
+    if not instrument.strip():
+        raise ValueError("instrument must not be empty")
+    for name, value in (("start_utc", start_utc), ("end_utc", end_utc)):
+        if value is not None and (
+            value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value)
+        ):
+            raise ValueError(f"{name} must be UTC-aware")
+    if start_utc is not None and end_utc is not None and start_utc >= end_utc:
+        raise ValueError("start_utc must be earlier than end_utc")
+    destination = Path(output_path)
+    if destination.exists() and not overwrite:
+        raise FileExistsError(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    statement = (
+        select(MarketRecord)
+        .where(
+            MarketRecord.record_kind == "bar",
+            MarketRecord.instrument == instrument,
+            MarketRecord.timeframe == timeframe.value,
+        )
+        .order_by(MarketRecord.event_time_utc, MarketRecord.revision_no)
+    )
+    if start_utc is not None:
+        statement = statement.where(MarketRecord.event_time_utc >= start_utc)
+    if end_utc is not None:
+        statement = statement.where(MarketRecord.event_time_utc <= end_utc)
+    fields = (
+        "instrument",
+        "timeframe",
+        "event_time_utc",
+        "available_at_utc",
+        "open",
+        "high",
+        "low",
+        "close",
+        "real_volume",
+        "tick_volume",
+        "spread_points",
+        "source",
+        "quality_flags",
+    )
+    rows_exported = 0
+    oldest: datetime | None = None
+    newest: datetime | None = None
+    try:
+        with temporary.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            for record in session.scalars(statement).yield_per(1000):
+                event_time = record.event_time_utc
+                oldest = oldest or event_time
+                newest = event_time
+                writer.writerow(
+                    {
+                        "instrument": record.instrument,
+                        "timeframe": record.timeframe,
+                        "event_time_utc": event_time.isoformat(),
+                        "available_at_utc": record.available_at_utc.isoformat(),
+                        "open": str(record.open) if record.open is not None else "",
+                        "high": str(record.high) if record.high is not None else "",
+                        "low": str(record.low) if record.low is not None else "",
+                        "close": str(record.close) if record.close is not None else "",
+                        "real_volume": str(record.volume) if record.volume is not None else "",
+                        "tick_volume": record.tick_volume,
+                        "spread_points": record.spread_points,
+                        "source": record.source,
+                        "quality_flags": json.dumps(record.quality_flags or []),
+                    }
+                )
+                rows_exported += 1
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return CsvExportReport(
+        output_path=str(destination),
+        rows_exported=rows_exported,
+        oldest_open_time_utc=oldest,
+        newest_open_time_utc=newest,
     )
