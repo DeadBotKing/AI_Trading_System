@@ -28,7 +28,11 @@ def main() -> int:
         choices=[item.value for item in Timeframe],
         default="H1",
     )
-    parser.add_argument("--max-bars", type=int, default=100_000)
+    parser.add_argument(
+        "--max-bars",
+        type=int,
+        default=int(os.getenv("MT5_MAX_HISTORY_BARS", "2000000")),
+    )
     args = parser.parse_args()
 
     client = build_read_only_client()
