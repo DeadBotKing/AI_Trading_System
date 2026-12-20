@@ -351,6 +351,8 @@ def export_bars_csv(
     if end_utc is not None:
         statement = statement.where(MarketRecord.event_time_utc <= end_utc)
     fields = (
+        "record_key",
+        "revision_no",
         "instrument",
         "timeframe",
         "event_time_utc",
@@ -387,6 +389,8 @@ def export_bars_csv(
                 newest = event_time
                 writer.writerow(
                     {
+                        "record_key": record.record_key,
+                        "revision_no": record.revision_no,
                         "instrument": record.instrument,
                         "timeframe": record.timeframe,
                         "event_time_utc": event_time.isoformat(),
