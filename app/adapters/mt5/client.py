@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from importlib import import_module
 from typing import Any
@@ -306,7 +306,7 @@ class Mt5ReadOnlyClient:
         epoch_seconds = (
             float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
         )
-        observed = datetime.fromtimestamp(epoch_seconds, tz=timezone.utc)
+        observed = datetime.fromtimestamp(epoch_seconds, tz=UTC)
         return MarketQuote(
             instrument=symbol,
             bid=_required_decimal(_value(tick, "bid"), "bid"),
@@ -327,12 +327,12 @@ class Mt5ReadOnlyClient:
     def _normalize_bars(
         self, symbol: str, timeframe: Timeframe, rows: Any
     ) -> tuple[Mt5Bar, ...]:
-        available_at = datetime.now(timezone.utc)
+        available_at = datetime.now(UTC)
         output: list[Mt5Bar] = []
         for row in rows:
             try:
                 open_time = datetime.fromtimestamp(
-                    int(_value(row, "time")), tz=timezone.utc
+                    int(_value(row, "time")), tz=UTC
                 )
             except (OverflowError, OSError, TypeError, ValueError) as exc:
                 raise Mt5ReadError("MT5 returned an invalid bar timestamp") from exc
@@ -388,7 +388,7 @@ class Mt5ReadOnlyClient:
         if not symbol.strip():
             raise ValueError("symbol must not be empty")
         for name, value in (("start_utc", start_utc), ("end_utc", end_utc)):
-            if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+            if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value):
                 raise ValueError(f"{name} must be UTC-aware")
         if start_utc >= end_utc:
             raise ValueError("start_utc must be earlier than end_utc")
