@@ -80,9 +80,9 @@ Backup/restore and incremental update procedures must include immutable decision
 3. In the project venv, install the MT5 Python package: `python -m pip install MetaTrader5`.
 4. Copy `.env.example` to `.env`. Set `MT5_DEMO_LOGIN` and `MT5_DEMO_SERVER` to the exact values shown by the terminal. Set `MT5_TERMINAL_PATH` only if automatic terminal discovery is not correct. Keep `TRADING_MODE=demo` and `LIVE_TRADING_ENABLED=false`.
 5. Run `python -m scripts.mt5_readonly_doctor`. It must report `demo_identity_verified=true` and the expected broker symbols. A mismatch or unknown account mode is a hard failure.
-6. Run a small history probe first: `python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 100000`. Confirm the oldest/newest timestamps and terminal limit.
+6. Run a small history probe first: `python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 200000`. Confirm the oldest/newest timestamps and terminal limit.
 7. Apply PostgreSQL migrations after taking a verified backup: `alembic upgrade head`.
-8. Run the full history import: `python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 1000000`. Review the report and database row counts before repeating a large import.
+8. Run the full history import: `python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 2000000`. Review the report and database row counts before repeating a large import.
 9. For the local read API, generate a token using `python -c "import secrets; print(secrets.token_urlsafe(48))"`, store it only in local `.env` as `MT5_READ_API_TOKEN`, then run `python -m scripts.mt5_read_api`. It binds to loopback only.
 
 **Pass criteria:** exact configured demo login/server verified; symbol discovery matches the terminal; quote and bar timestamps are UTC; history coverage is recorded per symbol/timeframe; repeated synchronization adds no duplicate rows; API rejects missing/invalid bearer tokens and all write methods; no external network bind is possible.
