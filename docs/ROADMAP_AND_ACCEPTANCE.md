@@ -97,7 +97,7 @@ This map supersedes the earlier M9/M10 numbering where noted; it does not grant 
 |---|---|---|
 | M0 | Repository foundation | Existing M0 acceptance; currently the only implementation milestone authorized. |
 | M1 | Domain contracts and safety core | Typed contracts, FSM/checkpoint storage contract, demo-only guard and fail-closed tests. Production PostgreSQL persistence is M2. |
-| M2 | PostgreSQL persistence and point-in-time data | Migrations, immutable snapshots, as-of enforcement and leakage tests. |
+| M2 | PostgreSQL persistence and point-in-time data | SQLAlchemy/Alembic schema, repositories/UoW, durable jobs, append-only snapshots/revisions, market/news as-of enforcement and leakage tests. |
 | M3 | MT5 read-only integration and data bridge | Demo identity, broker symbol/contract discovery, quotes/bars/history, read-only API/export, stale/gap tests; no order submission. |
 | M4 | Agents 1–4 | Market/news ingestion and analysis contracts/tests. |
 | M5 | Agents 5–6 | Forecast baselines, calibration reporting, proposals and NO_TRADE. |
@@ -127,4 +127,4 @@ This map supersedes the earlier M9/M10 numbering where noted; it does not grant 
 - Supervisor self-evaluation covers diagnostic quality, calibration, false positives/negatives, reproducibility, resource cost and out-of-sample impact.
 - Supervisor failure does not bypass or weaken Agent 8/Agent 7 safety gates.
 
-M0 and M1 are authorized. M2–M11 require separate operator authorization at their respective boundaries.
+M0, M1 and M2 are authorized. M3–M11 require separate operator authorization at their respective boundaries.
