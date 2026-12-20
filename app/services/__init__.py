@@ -1,1 +1,1 @@
-"""Application services (implemented in later milestones)."""
+"""Application-level services."""

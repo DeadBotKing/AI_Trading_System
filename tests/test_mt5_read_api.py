@@ -1,0 +1,91 @@
+"""HTTP contract tests for the authenticated loopback-only MT5 API."""
+from datetime import datetime, timezone
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import pytest
+
+from app.adapters.mt5.client import Mt5ReadOnlyClient
+from app.adapters.mt5.read_api import create_read_only_server
+from app.core.safety import DemoOnlyConfig
+from app.domain.enums import TradeMode
+
+
+class ApiFakeMt5:
+    ACCOUNT_TRADE_MODE_DEMO = 0
+
+    def initialize(self) -> bool:
+        return True
+
+    def shutdown(self) -> None:
+        return None
+
+    def terminal_info(self) -> object:
+        return type("Terminal", (), {"connected": True})()
+
+    def account_info(self) -> object:
+        return type(
+            "Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0}
+        )()
+
+    def last_error(self) -> tuple[int, str]:
+        return (0, "ok")
+
+    def symbols_get(self) -> tuple[object, ...]:
+        return (type("Symbol", (), {"name": "EURUSD"})(),)
+
+
+def client() -> Mt5ReadOnlyClient:
+    cfg = DemoOnlyConfig(
+        trading_mode=TradeMode.DEMO,
+        live_trading_enabled=False,
+        kill_switch_active=False,
+        expected_demo_login=123456,
+        expected_demo_server="Broker-Demo",
+    )
+    result = Mt5ReadOnlyClient(cfg, mt5_module=ApiFakeMt5())
+    result.connect()
+    return result
+
+
+def test_read_api_requires_bearer_token_and_serves_get_only() -> None:
+    token = "t" * 40
+    mt5 = client()
+    server = create_read_only_server(mt5, access_token=token, port=0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with pytest.raises(HTTPError) as unauthorized:
+            urlopen(f"{base}/v1/symbols", timeout=3)
+        assert unauthorized.value.code == 401
+        request = Request(
+            f"{base}/v1/symbols", headers={"Authorization": f"Bearer {token}"}
+        )
+        with urlopen(request, timeout=3) as response:
+            assert response.status == 200
+            assert b"EURUSD" in response.read()
+        post = Request(
+            f"{base}/v1/symbols",
+            data=b"{}",
+            headers={"Authorization": f"Bearer {token}"},
+            method="POST",
+        )
+        with pytest.raises(HTTPError) as forbidden:
+            urlopen(post, timeout=3)
+        assert forbidden.value.code == 405
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        mt5.close()
+
+
+def test_read_api_rejects_non_loopback_bind_and_weak_token() -> None:
+    mt5 = client()
+    with pytest.raises(ValueError):
+        create_read_only_server(mt5, access_token="t" * 40, host="0.0.0.0")
+    with pytest.raises(ValueError):
+        create_read_only_server(mt5, access_token="short")
+    mt5.close()

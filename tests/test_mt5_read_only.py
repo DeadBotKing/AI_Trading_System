@@ -1,0 +1,241 @@
+"""Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from app.adapters.mt5.client import Mt5ReadOnlyClient
+from app.core.safety import DemoOnlyConfig, SafetyViolation
+from app.data.models import Base, Instrument, MarketRecord
+from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
+from app.services.mt5_data_bridge import (
+    find_bar_gap_candidates,
+    persist_bars,
+    persist_symbol_metadata,
+    quote_is_stale,
+)
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+
+class FakeMt5:
+    ACCOUNT_TRADE_MODE_DEMO = 0
+    ACCOUNT_TRADE_MODE_CONTEST = 1
+    ACCOUNT_TRADE_MODE_REAL = 2
+    TIMEFRAME_M5 = 5
+
+    def __init__(self, *, login: int = 123456, trade_mode: int = 0) -> None:
+        self.login = login
+        self.trade_mode = trade_mode
+        self.shutdown_called = False
+
+    def initialize(self, **kwargs: object) -> bool:
+        return True
+
+    def shutdown(self) -> None:
+        self.shutdown_called = True
+
+    def terminal_info(self) -> object:
+        return SimpleNamespace(connected=True)
+
+    def account_info(self) -> object:
+        return SimpleNamespace(
+            login=self.login, server="Broker-Demo", trade_mode=self.trade_mode
+        )
+
+    def last_error(self) -> tuple[int, str]:
+        return (0, "ok")
+
+    def symbols_get(self) -> tuple[object, ...]:
+        return (SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="EURUSD"))
+
+    def symbol_info(self, symbol: str) -> object:
+        return SimpleNamespace(
+            name=symbol,
+            description="fixture",
+            currency_base="EUR",
+            currency_profit="USD",
+            currency_margin="USD",
+            trade_contract_size=100000.0,
+            point=0.00001,
+            digits=5,
+            trade_tick_size=0.00001,
+            trade_tick_value=1.0,
+            volume_min=0.01,
+            volume_max=100.0,
+            volume_step=0.01,
+            trade_stops_level=10,
+            trade_freeze_level=0,
+            trade_mode=4,
+        )
+
+    def symbol_info_tick(self, symbol: str) -> object:
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        return SimpleNamespace(time_msc=now_ms, bid=1.1, ask=1.1002)
+
+    def copy_rates_range(
+        self, symbol: str, timeframe: int, start: datetime, end: datetime
+    ) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                time=int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()),
+                open=1.1,
+                high=1.2,
+                low=1.0,
+                close=1.15,
+                tick_volume=100,
+                spread=2,
+                real_volume=0,
+            ),
+        )
+
+
+def config() -> DemoOnlyConfig:
+    return DemoOnlyConfig(
+        trading_mode=TradeMode.DEMO,
+        live_trading_enabled=False,
+        kill_switch_active=False,
+        expected_demo_login=123456,
+        expected_demo_server="Broker-Demo",
+    )
+
+
+def test_client_connects_only_to_exact_demo_account() -> None:
+    module = FakeMt5()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    snapshot = client.connect()
+    assert snapshot.trade_mode is AccountTradeMode.DEMO
+    assert client.symbols() == ("EURUSD", "XAUUSD")
+    client.close()
+    assert module.shutdown_called
+
+
+@pytest.mark.parametrize(
+    ("login", "trade_mode"),
+    [(999999, 0), (123456, 2), (123456, 1)],
+)
+def test_client_rejects_mismatched_or_non_demo_account(
+    login: int, trade_mode: int
+) -> None:
+    module = FakeMt5(login=login, trade_mode=trade_mode)
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    with pytest.raises(SafetyViolation):
+        client.connect()
+    assert module.shutdown_called
+
+
+def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    quote = client.quote("EURUSD")
+    bars = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    assert quote.ask > quote.bid
+    assert quote.observed_at_utc.tzinfo == timezone.utc
+    assert len(bars) == 1
+    assert bars[0].close == Decimal("1.15")
+    assert bars[0].quality_flags == ()
+    assert bars[0].available_at_utc.tzinfo == timezone.utc
+    client.close()
+
+
+def test_client_exposes_no_order_submission_method() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    assert not hasattr(client, "order_send")
+    assert not hasattr(client, "order_check")
+
+
+def test_bar_range_requires_utc_and_positive_order() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with pytest.raises(ValueError):
+        client.bars(
+            "EURUSD",
+            Timeframe.M5,
+            datetime(2026, 1, 1),
+            datetime(2026, 1, 2, tzinfo=timezone.utc),
+        )
+    with pytest.raises(ValueError):
+        client.bars(
+            "EURUSD",
+            Timeframe.M5,
+            datetime(2026, 1, 2, tzinfo=timezone.utc),
+            datetime(2026, 1, 1, tzinfo=timezone.utc),
+        )
+    client.close()
+
+
+def test_data_bridge_persists_broker_metadata_and_idempotent_bars() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    bars = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    with Session(engine) as session:
+        instrument = persist_symbol_metadata(session, metadata)
+        first = persist_bars(session, bars)
+        second = persist_bars(session, bars)
+        session.commit()
+        assert instrument.asset_class == "unknown"
+        assert instrument.contract_spec["contract_size"] == "100000.0"
+        assert first.inserted == 1 and first.duplicates == 0
+        assert second.inserted == 0 and second.duplicates == 1
+        assert len(session.scalars(select(MarketRecord)).all()) == 1
+        assert len(session.scalars(select(Instrument)).all()) == 1
+    client.close()
+    engine.dispose()
+
+
+def test_stale_and_future_quotes_are_not_marked_fresh() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    quote = client.quote("EURUSD")
+    now = quote.observed_at_utc + timedelta(seconds=30)
+    assert quote_is_stale(quote, now_utc=now, max_age=timedelta(seconds=5))
+    assert quote_is_stale(
+        quote, now_utc=quote.observed_at_utc - timedelta(seconds=1)
+    )
+    assert not quote_is_stale(
+        quote, now_utc=quote.observed_at_utc + timedelta(seconds=1)
+    )
+    client.close()
+
+
+def test_gap_candidates_are_reported_without_claiming_session_adjustment() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    first = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )[0]
+    second = type(first)(
+        instrument=first.instrument,
+        timeframe=first.timeframe,
+        open_time_utc=first.open_time_utc + timedelta(minutes=20),
+        available_at_utc=first.available_at_utc,
+        open=first.open,
+        high=first.high,
+        low=first.low,
+        close=first.close,
+        tick_volume=first.tick_volume,
+        spread_points=first.spread_points,
+        real_volume=first.real_volume,
+        quality_flags=first.quality_flags,
+    )
+    gaps = find_bar_gap_candidates([first, second], expected_interval=timedelta(minutes=5))
+    assert len(gaps) == 1
+    assert gaps[0].missing_intervals == 3
+    client.close()
