@@ -171,7 +171,7 @@ class Mt5ReadOnlyClient:
         return snapshot
 
     def connect(self) -> AccountSnapshot:
-        """Initialize the terminal and fail closed unless the exact configured demo account matches."""
+        """Initialize and verify the configured demo account."""
         module = self._module()
         initialized = (
             module.initialize(path=self._terminal_path)

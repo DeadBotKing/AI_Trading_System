@@ -51,7 +51,7 @@ def find_bar_gap_candidates(
         raise ValueError("expected_interval must be positive")
     ordered = sorted(bars, key=lambda item: item.open_time_utc)
     gaps: list[BarGapCandidate] = []
-    for previous, current in zip(ordered, ordered[1:]):
+    for previous, current in zip(ordered, ordered[1:], strict=False):
         delta = current.open_time_utc - previous.open_time_utc
         if delta > expected_interval:
             missing = max(1, int(delta / expected_interval) - 1)
