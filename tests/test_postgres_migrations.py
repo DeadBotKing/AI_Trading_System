@@ -4,7 +4,6 @@ import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
-from app.data.models import MarketRecord
 
 pytestmark = pytest.mark.skipif(not os.getenv("DATABASE_URL"),
                                 reason="requires PostgreSQL DATABASE_URL")
@@ -17,6 +16,7 @@ def test_migration_created_expected_domain_tables() -> None:
         "trading_events", "research_artifacts", "evaluation_runs", "frozen_predictions",
         "dataset_snapshots", "cycle_checkpoints", "durable_jobs", "audit_events", "supervisor_records"}
     assert expected.issubset(names)
+    engine.dispose()
 
 def test_market_records_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -33,3 +33,4 @@ def test_market_records_are_append_only() -> None:
         session.rollback()
         result = session.execute(text("SELECT source FROM market_records WHERE record_key='trigger-test'")).scalar_one()
         assert result == "ci"
+    engine.dispose()
