@@ -78,6 +78,7 @@ class DatasetSnapshot(Base):
     as_of_utc: Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
     created_at_utc: Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
     query_spec: Mapped[dict[str,Any]]=mapped_column(JsonDocument,nullable=False)
+    member_manifest: Mapped[list[dict[str,Any]]]=mapped_column(JsonDocument,nullable=False,default=list)
 class FeatureSet(Base):
     __tablename__="feature_sets"
     id: Mapped[int]=mapped_column(BigIntId,primary_key=True)
@@ -143,6 +144,7 @@ class EvaluationRun(Base):
     payload: Mapped[dict[str,Any]]=mapped_column(JsonDocument,nullable=False)
 class FrozenPrediction(Base):
     __tablename__="frozen_predictions"
+    __table_args__=(UniqueConstraint("evaluation_run_id","prediction_hash",name="uq_frozen_prediction_run_hash"),)
     id: Mapped[int]=mapped_column(BigIntId,primary_key=True)
     evaluation_run_id: Mapped[int]=mapped_column(ForeignKey("evaluation_runs.id"),nullable=False)
     prediction_hash: Mapped[str]=mapped_column(String(64),nullable=False)
@@ -177,6 +179,7 @@ class AuditEvent(Base):
     payload: Mapped[dict[str,Any]]=mapped_column(JsonDocument,nullable=False)
 class SupervisorRecord(Base):
     __tablename__="supervisor_records"
+    __table_args__=(UniqueConstraint("record_kind","decision_snapshot_hash","stage","content_hash",name="uq_supervisor_record_stage_hash"),)
     id: Mapped[int]=mapped_column(BigIntId,primary_key=True)
     record_kind: Mapped[str]=mapped_column(String(32),nullable=False)
     decision_snapshot_hash: Mapped[str]=mapped_column(String(64),nullable=False)
