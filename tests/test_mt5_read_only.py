@@ -11,6 +11,7 @@ from app.data.models import Base, Instrument, MarketRecord
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.mt5_data_bridge import (
     find_bar_gap_candidates,
+    ingest_available_history,
     persist_bars,
     persist_symbol_metadata,
     quote_is_stale,
@@ -37,7 +38,7 @@ class FakeMt5:
         self.shutdown_called = True
 
     def terminal_info(self) -> object:
-        return SimpleNamespace(connected=True)
+        return SimpleNamespace(connected=True, maxbars=1000)
 
     def account_info(self) -> object:
         return SimpleNamespace(
@@ -239,3 +240,53 @@ def test_gap_candidates_are_reported_without_claiming_session_adjustment() -> No
     assert len(gaps) == 1
     assert gaps[0].missing_intervals == 3
     client.close()
+
+
+def test_available_history_returns_sorted_maximum_terminal_snapshot() -> None:
+    module = FakeMt5()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=2)
+    assert len(batch.bars) == 2
+    assert batch.bars[0].open_time_utc < batch.bars[1].open_time_utc
+    assert batch.requested_max_bars == 2
+    assert batch.terminal_max_bars == 1000
+    assert batch.limit_reached is True
+    assert batch.oldest_open_time_utc == batch.bars[0].open_time_utc
+    assert batch.newest_open_time_utc == batch.bars[-1].open_time_utc
+    client.close()
+
+
+def test_available_history_rejects_invalid_limit_and_missing_api() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with pytest.raises(ValueError):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=0)
+    client.close()
+
+
+def test_history_ingestion_persists_all_bars_and_reports_coverage() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with Session(engine) as session:
+        report = ingest_available_history(
+            session, client, "EURUSD", Timeframe.M5, max_bars=10
+        )
+        session.commit()
+        assert report.returned_bars == 2
+        assert report.inserted_bars == 2
+        assert report.duplicate_bars == 0
+        assert report.oldest_open_time_utc is not None
+        assert report.newest_open_time_utc is not None
+        assert report.limit_reached is False
+        again = ingest_available_history(
+            session, client, "EURUSD", Timeframe.M5, max_bars=10
+        )
+        session.commit()
+        assert again.inserted_bars == 0
+        assert again.duplicate_bars == 2
+        assert len(session.scalars(select(MarketRecord)).all()) == 2
+    client.close()
+    engine.dispose()
