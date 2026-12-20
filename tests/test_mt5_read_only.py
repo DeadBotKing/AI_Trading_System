@@ -1,5 +1,5 @@
 """Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -8,6 +8,9 @@ import pytest
 from app.adapters.mt5.client import Mt5ReadOnlyClient
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.mt5_data_bridge import (
     find_bar_gap_candidates,
@@ -16,8 +19,6 @@ from app.services.mt5_data_bridge import (
     persist_symbol_metadata,
     quote_is_stale,
 )
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 
 
 class FakeMt5:
@@ -72,14 +73,14 @@ class FakeMt5:
         )
 
     def symbol_info_tick(self, symbol: str) -> object:
-        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
         return SimpleNamespace(time_msc=now_ms, bid=1.1, ask=1.1002)
 
     def copy_rates_from_pos(
         self, symbol: str, timeframe: int, start_pos: int, count: int
     ) -> tuple[object, ...]:
-        later = int(datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc).timestamp())
-        earlier = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
+        later = int(datetime(2026, 1, 1, 0, 5, tzinfo=UTC).timestamp())
+        earlier = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp())
         rows = (
             SimpleNamespace(
                 time=later,
@@ -109,7 +110,7 @@ class FakeMt5:
     ) -> tuple[object, ...]:
         return (
             SimpleNamespace(
-                time=int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()),
+                time=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
                 open=1.1,
                 high=1.2,
                 low=1.0,
@@ -162,15 +163,15 @@ def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
     bars = client.bars(
         "EURUSD",
         Timeframe.M5,
-        datetime(2026, 1, 1, tzinfo=timezone.utc),
-        datetime(2026, 1, 2, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
     )
     assert quote.ask > quote.bid
-    assert quote.observed_at_utc.tzinfo == timezone.utc
+    assert quote.observed_at_utc.tzinfo == UTC
     assert len(bars) == 1
     assert bars[0].close == Decimal("1.15")
     assert bars[0].quality_flags == ()
-    assert bars[0].available_at_utc.tzinfo == timezone.utc
+    assert bars[0].available_at_utc.tzinfo == UTC
     client.close()
 
 
@@ -188,14 +189,14 @@ def test_bar_range_requires_utc_and_positive_order() -> None:
             "EURUSD",
             Timeframe.M5,
             datetime(2026, 1, 1),
-            datetime(2026, 1, 2, tzinfo=timezone.utc),
+            datetime(2026, 1, 2, tzinfo=UTC),
         )
     with pytest.raises(ValueError):
         client.bars(
             "EURUSD",
             Timeframe.M5,
-            datetime(2026, 1, 2, tzinfo=timezone.utc),
-            datetime(2026, 1, 1, tzinfo=timezone.utc),
+            datetime(2026, 1, 2, tzinfo=UTC),
+            datetime(2026, 1, 1, tzinfo=UTC),
         )
     client.close()
 
@@ -209,8 +210,8 @@ def test_data_bridge_persists_broker_metadata_and_idempotent_bars() -> None:
     bars = client.bars(
         "EURUSD",
         Timeframe.M5,
-        datetime(2026, 1, 1, tzinfo=timezone.utc),
-        datetime(2026, 1, 2, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
     )
     with Session(engine) as session:
         instrument = persist_symbol_metadata(session, metadata)
@@ -248,8 +249,8 @@ def test_gap_candidates_are_reported_without_claiming_session_adjustment() -> No
     first = client.bars(
         "EURUSD",
         Timeframe.M5,
-        datetime(2026, 1, 1, tzinfo=timezone.utc),
-        datetime(2026, 1, 2, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
     )[0]
     second = type(first)(
         instrument=first.instrument,
