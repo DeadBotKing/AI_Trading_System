@@ -1,12 +1,12 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v2.0 — M0 VERIFIED; M1/M2 IMPLEMENTED; M2 UNIT TESTS PASS, QUALITY CHECKS PENDING; M3 IMPLEMENTED, VALIDATION PENDING**
+**Status:** DRAFT **v2.1 — M0 VERIFIED; M1/M2 IMPLEMENTED; M3 HISTORY INGESTION AND READ-ONLY API IMPLEMENTED; CI + TARGET-WINDOWS VALIDATION IN PROGRESS**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-21
 **Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 repository scaffolding and CI are verified. M1 adds domain contracts, deterministic FSM and fail-closed demo safety primitives. M2 adds PostgreSQL persistence, migrations, repositories/UoW, durable jobs, immutable snapshots, point-in-time market/news queries and data-quality checks. Its Windows unit tests and PostgreSQL migration job now pass; Ruff and mypy quality gates remain pending. M3 adds a mock-tested, read-only MT5 adapter, broker metadata/bar persistence helpers, and a token-authenticated loopback GET API; target-terminal validation remains pending.
 
-> **Rules observed while producing this document:**
+> **Historical-context note:** Part A and the original review notes below describe the repository snapshot inspected on 2026-12-17. They are historical findings, not the current repository state. Current delivery and validation status is recorded in §B.29.\n\n> **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
 > - M0 foundation code and tests have now been added on the implementation branch. No trading behavior, broker connection, agent behavior or execution capability is implemented or claimed.
 > - All 10 agents are retained at full scope. The architecture is not simplified into a single trading bot.
@@ -1062,3 +1062,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 **Boundaries**
 - M3 is read-only. Agent 7 order execution remains outside this milestone and separately gated at M8.
 - M4–M11 remain separately gated. No later milestone is authorized by this record.
+
+
+## B.29 M3 completion work — maximum MT5 history and operator tooling (2026-12-21)
+
+### Additional implementation delivered
+- Added `HistoryBatch` and `available_history()`, using MT5 `copy_rates_from_pos` with a bounded maximum request. The terminal's `maxbars` setting is recorded when available. Returned bars are normalized to UTC/Decimal, sorted chronologically, and duplicate open timestamps fail closed.
+- Added explicit numeric validation, negative volume/spread quality flags, OHLC findings, and history limit reporting. The request cap is configurable up to 2,000,000 bars.
+- Added `ingest_available_history()` to persist broker metadata and all returned bars. PostgreSQL/SQLite persistence uses bounded conflict-safe inserts; existing bars are never overwritten and duplicates are counted.
+- Added a coverage report with requested/terminal limits, row counts, oldest/newest timestamps, quality-flag count, and candidate gaps.
+- Added authenticated `GET /v1/history/coverage` to the loopback API.
+- Added Windows operator scripts: `mt5_readonly_doctor`, `mt5_history_sync`, and `mt5_read_api`; added local-only configuration keys to `.env.example`.
+- Read-only observation remains available while the execution kill switch is active; the full safety guard remains mandatory for any future execution component. The MT5 read adapter exposes no order API.
+
+### Operator workflow
+- Install the MT5 Python package in the Windows venv.
+- Log in manually to the configured DEMO terminal; configure exact demo login/server in local `.env`.
+- Increase MT5 **Max. bars in chart** to the largest supported setting, then run the doctor and per-symbol/timeframe history sync.
+- Apply PostgreSQL migrations only after a verified backup. Sync commits each symbol/timeframe separately and is safe to rerun.
+
+### Validation status
+- Automated mock tests now cover maximum-history ordering/cap detection, repeated idempotent history ingestion, kill-switch/read-only separation and history coverage API.
+- Latest CI run before this update had passing full pytest and PostgreSQL migration jobs but failed repository-wide Ruff checks because pre-existing M0–M2 files contain import-order, line-length and modernization diagnostics. Those unrelated style diagnostics are tracked as legacy debt; M3 now receives focused lint/format/type gates in CI.
+- Real MT5 terminal/broker history depth, terminal max-bars behavior and Windows 11/PostgreSQL target setup remain **NOT VALIDATED ON TARGET WINDOWS** until the operator runs the documented commands.
+- No live account, order submission, order modification or automated trading cycle was added.
