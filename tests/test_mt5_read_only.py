@@ -424,3 +424,47 @@ def test_bar_persistence_keeps_tick_volume_and_spread() -> None:
         assert records[0].spread_points == 1
     client.close()
     engine.dispose()
+
+
+
+def test_history_normalizer_supports_numpy_structured_record_shape() -> None:
+    class StructuredRow:
+        def __init__(self) -> None:
+            self.dtype = SimpleNamespace(
+                names=(
+                    "time",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "tick_volume",
+                    "spread",
+                    "real_volume",
+                )
+            )
+            self.values = {
+                "time": int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                "open": 1.0,
+                "high": 1.1,
+                "low": 0.9,
+                "close": 1.05,
+                "tick_volume": 10,
+                "spread": 2,
+                "real_volume": 0.0,
+            }
+
+        def __getitem__(self, key: str) -> object:
+            return self.values[key]
+
+    class StructuredRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            return (StructuredRow(),)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=StructuredRows())
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    assert len(batch.bars) == 1
+    assert batch.bars[0].tick_volume == 10
+    client.close()
