@@ -10,7 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = { text = "Proprietary project; see repository policy." }
 authors = [{ name = "AI Trading System Contributors" }]
-dependencies = []
+dependencies = [
+  "pydantic==2.12.5",
+]
 
 [project.optional-dependencies]
 dev = [
