@@ -46,3 +46,6 @@ models/downloaded/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local MT5 CSV exports
+exports/
