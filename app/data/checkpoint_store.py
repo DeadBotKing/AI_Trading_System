@@ -1,6 +1,7 @@
 """PostgreSQL-backed implementation of the M1 checkpoint storage port."""
 from datetime import timezone
-from sqlalchemy import select, update
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.data.models import CycleCheckpointRecord
 from app.orchestration.state_machine import Checkpoint, CheckpointConflict, CheckpointStore
@@ -22,13 +23,13 @@ class PostgresCheckpointStore(CheckpointStore):
                   "updated_at_utc": checkpoint.updated_at_utc.astimezone(timezone.utc),
                   "reason": checkpoint.reason}
         if expected_version == -1:
-            row = CycleCheckpointRecord(correlation_id=checkpoint.correlation_id, **values)
-            self._session.add(row)
             try:
-                self._session.flush()
-            except Exception as exc:
-                self._session.rollback()
-                raise CheckpointConflict("checkpoint already exists or insert failed") from exc
+                with self._session.begin_nested():
+                    self._session.add(CycleCheckpointRecord(
+                        correlation_id=checkpoint.correlation_id, **values))
+                    self._session.flush()
+            except IntegrityError as exc:
+                raise CheckpointConflict("checkpoint already exists") from exc
             return
         result = self._session.execute(
             update(CycleCheckpointRecord).where(
