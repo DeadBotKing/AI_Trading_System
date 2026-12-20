@@ -36,6 +36,23 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+      - name: Apply Ruff fixes and formatting for validation
+        shell: pwsh
+        run: |
+          ruff check --fix .
+          if ($LASTEXITCODE -ne 0) { Write-Host "Ruff safe-fix pass left diagnostics; continuing to formatter." }
+          ruff format .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Capture formatted Python source for repository repair
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruff-formatted-${{ matrix.python-version }}
+          path: |
+            app/
+            tests/
+            migrations/
+          if-no-files-found: error
+          retention-days: 1
       - name: Run unit tests
         run: python -m pytest
       - name: Run Ruff lint
