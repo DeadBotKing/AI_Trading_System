@@ -98,7 +98,7 @@ def create_read_only_server(
                 elif parsed.path == "/v1/history/coverage":
                     symbol = query["symbol"][0]
                     timeframe = Timeframe(query["timeframe"][0])
-                    max_bars = int(query.get("max_bars", ["1000000"])[0])
+                    max_bars = int(query.get("max_bars", ["2000000"])[0])
                     batch = client.available_history(
                         symbol, timeframe, max_bars=max_bars
                     )
