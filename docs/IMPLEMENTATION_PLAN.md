@@ -1,14 +1,14 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.6 — MASTER SUPERVISOR AND INTERIM ASSISTED MODE SPECIFIED** — **M0 AUTHORIZED; M1+ REQUIRE SEPARATE AUTHORIZATION**
+**Status:** DRAFT **v1.7 — M0 FOUNDATION IMPLEMENTED; CI VALIDATION PENDING** — **M0 AUTHORIZED; M1+ REQUIRE SEPARATE AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-20
-**Revision scope:** propagates operator-approved decisions D1–D9 into the relevant baseline specifications, reconciles stale decision/status text, and records the cross-document consistency audit. Documentation-only change; **no implementation code.**
+**Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 is limited to repository scaffolding, developer tooling and CI; no trading behavior is implemented.
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
-> - No code has been written. No system behavior has been implemented, integrated, or "validated."
+> - M0 foundation code and tests have now been added on the implementation branch. No trading behavior, broker connection, agent behavior or execution capability is implemented or claimed.
 > - All 10 agents are retained at full scope. The architecture is not simplified into a single trading bot.
 > - Nothing in this document claims a test result, broker connection, backtest outcome, or integration that has not actually been executed. Compatibility statements are marked as *documented expectations* to be verified on the target Windows 11 machine.
 > - MT5, Windows services, and GPU inference **cannot** be exercised from this build environment. All such items are scheduled as operator-run target-machine validations.
@@ -973,3 +973,25 @@ M0 repository foundation; M1 contracts/safety; M2 persistence/point-in-time data
 
 ### Authorization boundary
 This is a documentation/product-scope update. It does **not** authorize implementation beyond M0. The previously recorded M0 authorization remains unchanged. M1–M11 require separate operator authorization at the relevant milestone gates. No live-trading capability is authorized; v1 remains demo-only.
+
+
+## B.25 M0 implementation record — repository foundation
+
+**Implementation branch:** `docs/master-supervisor-and-assisted-trading` (same review branch as the approved documentation update). **Scope:** M0 only. This record does not authorize M1.
+
+### Delivered in M0
+- Added `pyproject.toml` with package metadata, Python 3.11–3.13 support declaration, setuptools build configuration, and pinned development tools (pytest, Ruff and mypy).
+- Added the initial `app/` package tree for core, orchestration, all ten agent namespaces, domain, services, MT5/news/LLM adapters, data, backtesting and dashboard. These are package boundaries only; no trading logic is implemented.
+- Added smoke tests for package imports, metadata and demo-only environment defaults.
+- Added Windows GitHub Actions CI matrix for Python 3.11, 3.12 and 3.13. It runs pytest, Ruff lint, Ruff formatting check and strict mypy.
+- Corrected README navigation/status and public-repository safety wording; removed obsolete `REDIS_URL` from `.env.example`; expanded Python build/test ignores.
+
+### Local verification performed in the available Python 3.13.5 environment
+- `python -m pytest -q`: **5 passed**.
+- `python -m compileall -q app tests`: exit code 0.
+- `python -m pip install --no-deps --no-build-isolation -e .`: editable package build/install succeeded.
+- Ruff and mypy were not installed in the local execution environment; their checks are delegated to the new Windows GitHub Actions matrix and must be confirmed from its run results before M0 is marked complete.
+- No Windows target-machine test, MT5 integration, database integration, broker connection or trading test was performed or claimed.
+
+### Authorization and next gate
+M0 is not complete until the GitHub Actions matrix succeeds on all configured Python versions and the resulting report is reviewed. Fix any CI failures before requesting M0 acceptance. Do not start M1 until the operator explicitly authorizes it. v1 remains demo-only.
