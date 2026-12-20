@@ -37,7 +37,7 @@ def main() -> int:
     parser.add_argument(
         "--max-bars",
         type=int,
-        default=int(os.getenv("MT5_MAX_HISTORY_BARS", "1000000")),
+        default=int(os.getenv("MT5_MAX_HISTORY_BARS", "2000000")),
     )
     args = parser.parse_args()
     database_url = os.getenv("DATABASE_URL", "").strip()
