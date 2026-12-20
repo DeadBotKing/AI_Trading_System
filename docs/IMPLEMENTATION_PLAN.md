@@ -1,10 +1,10 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.8 — M0 CI VERIFIED; M1 IMPLEMENTED, VALIDATION PENDING**
+**Status:** DRAFT **v1.9 — M0 CI VERIFIED; M1 + M2 IMPLEMENTED, VALIDATION PENDING**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-20
-**Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 repository scaffolding and CI are verified. M1 adds domain contracts, deterministic FSM and fail-closed demo safety primitives; no MT5 or order-submission integration is implemented.
+**Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 repository scaffolding and CI are verified. M1 adds domain contracts, deterministic FSM and fail-closed demo safety primitives. M2 adds PostgreSQL persistence, migrations, repositories/UoW, durable jobs, immutable snapshots, point-in-time market/news queries and data-quality checks; M2 validation is pending.
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
@@ -1019,3 +1019,22 @@ Code and automated tests have been added to the repository. Local execution and 
 
 ### Authorization boundary
 M1 does not authorize M2 persistence, MT5 integration, agent behavior, risk sizing/token issuance, order execution, dashboard work or live trading. M2 and later milestones remain subject to their own operator gates. v1 remains demo-only.
+
+
+## B.27 Operator authorization and implementation record — M2 (2026-12-21)
+
+The operator explicitly authorized M2 implementation on 2026-12-21.
+
+**Delivered scope**
+- SQLAlchemy 2.x engine/session setup using psycopg 3; Alembic migration environment and initial PostgreSQL schema.
+- Initial relational schema covering instruments, market data, news and revisions, analytics/features, forecasts, decisions, risk, trading events, research/evaluation, operations/checkpoints/jobs/audit, and supervisory records.
+- PostgreSQL checkpoint adapter implementing the M1 checkpoint storage contract with compare-and-swap updates.
+- Repository interfaces and transaction-scoped Unit of Work; PostgreSQL durable job queue with idempotent enqueue and row-lock/SKIP LOCKED claim semantics.
+- Append-only market/news revisions, immutable dataset snapshot manifests with SHA-256 verification, and database triggers preventing UPDATE/DELETE on selected historical/supervisory tables.
+- PointInTimeDataService applies both event/publication time and availability/ingestion time filters and selects only the latest revision available at the requested UTC as-of boundary.
+- Explicit data-quality findings for OHLC and availability timestamp issues; no silent repair.
+- SQLite-backed unit fixtures plus a dedicated PostgreSQL 17 migration/trigger CI job.
+
+**Validation status:** M2 implementation and test code are committed. Local execution and GitHub Actions validation are pending; no M2 pass result is claimed.
+
+**Boundaries:** no MT5 adapter, broker connection, agent runtime, trading execution, risk-token issuance, API/dashboard or live-trading path was added. M3 and later remain separately gated. PostgreSQL target-PC installation, backup/restore and Windows operations remain operator validation tasks.
