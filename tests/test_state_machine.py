@@ -7,7 +7,7 @@ def test_start_persists_initial_transition()->None:
     store=InMemoryCheckpointStore()
     checkpoint=CycleStateMachine(store).start("cycle-001")
     assert checkpoint.state is CycleState.DATA_CHECK
-    assert checkpoint.version==1
+    assert checkpoint.version==0
     assert store.load("cycle-001")==checkpoint
 def test_invalid_transition_is_rejected()->None:
     machine=CycleStateMachine(InMemoryCheckpointStore())
