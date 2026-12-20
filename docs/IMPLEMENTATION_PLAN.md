@@ -1074,7 +1074,8 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Added authenticated `GET /v1/history/coverage` and `GET /v1/symbol/metadata` to the loopback API.
 - Added append-only quote snapshot persistence with stale/future timestamp handling; history sync stores one quote per symbol before bar ingestion.
 - Added M3 migration `0002_m3_bar_fields` for MT5 tick-volume and spread fields so bar provenance is preserved.
-- Added Windows operator scripts: `mt5_readonly_doctor`, `mt5_history_sync`, and `mt5_read_api`; added local-only configuration keys to `.env.example`.
+- Added Windows operator scripts: `mt5_readonly_doctor`, `mt5_history_sync`, `mt5_history_export`, and `mt5_read_api`; added local-only configuration keys to `.env.example`.
+- Added streaming, atomic CSV export from PostgreSQL with UTC timestamps, real/tick volume, spread and quality flags; existing output files are protected unless overwrite is explicitly enabled.
 - Read-only observation remains available while the execution kill switch is active; the full safety guard remains mandatory for any future execution component. The MT5 read adapter exposes no order API.
 
 ### Operator workflow
