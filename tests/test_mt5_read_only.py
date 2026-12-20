@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.adapters.mt5.client import Mt5ReadOnlyClient
+from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from sqlalchemy import create_engine, select
@@ -333,4 +333,35 @@ def test_read_only_data_remains_available_when_execution_kill_switch_is_active()
     client = Mt5ReadOnlyClient(guarded, mt5_module=FakeMt5())
     client.connect()
     assert client.symbols() == ("EURUSD", "XAUUSD")
+    client.close()
+
+
+
+def test_available_history_rejects_duplicate_bar_timestamps() -> None:
+    class DuplicateRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            row = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)[0]
+            return (row, row)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=DuplicateRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="duplicate bar open timestamps"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    client.close()
+
+
+def test_available_history_rejects_non_finite_prices() -> None:
+    class NonFiniteRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            row = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)[0]
+            return (SimpleNamespace(**{**vars(row), "high": float("nan")}),)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=NonFiniteRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="non-finite"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
     client.close()
