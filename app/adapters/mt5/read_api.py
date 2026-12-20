@@ -91,6 +91,8 @@ def create_read_only_server(
                     payload = client.account_snapshot()
                 elif parsed.path == "/v1/symbols":
                     payload = {"symbols": client.symbols()}
+                elif parsed.path == "/v1/symbol/metadata":
+                    payload = client.symbol_metadata(query["symbol"][0])
                 elif parsed.path == "/v1/quote":
                     payload = client.quote(query["symbol"][0])
                 elif parsed.path == "/v1/history/coverage":

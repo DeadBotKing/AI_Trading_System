@@ -16,6 +16,8 @@ def test_migration_created_expected_domain_tables() -> None:
         "trading_events", "research_artifacts", "evaluation_runs", "frozen_predictions",
         "dataset_snapshots", "cycle_checkpoints", "durable_jobs", "audit_events", "supervisor_records"}
     assert expected.issubset(names)
+    columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
+    assert {"tick_volume", "spread_points"}.issubset(columns)
     engine.dispose()
 
 def test_market_records_are_append_only() -> None:

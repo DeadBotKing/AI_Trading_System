@@ -39,6 +39,8 @@ class MarketRecord(Base):
     low: Mapped[Decimal|None]=mapped_column(Numeric(24,10))
     close: Mapped[Decimal|None]=mapped_column(Numeric(24,10))
     volume: Mapped[Decimal|None]=mapped_column(Numeric(28,10))
+    tick_volume: Mapped[int|None]=mapped_column(BigInteger)
+    spread_points: Mapped[int|None]=mapped_column(Integer)
     source: Mapped[str]=mapped_column(String(128),nullable=False)
     quality_flags: Mapped[list[str]]=mapped_column(JsonDocument,nullable=False,default=list)
 class NewsSource(Base):

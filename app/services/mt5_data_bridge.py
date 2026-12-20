@@ -163,6 +163,8 @@ def persist_bars(
                 "low": bar.low,
                 "close": bar.close,
                 "volume": bar.real_volume,
+                "tick_volume": bar.tick_volume,
+                "spread_points": bar.spread_points,
                 "source": "MetaTrader5",
                 "quality_flags": list(bar.quality_flags),
             }
@@ -229,3 +231,41 @@ def ingest_available_history(
         quality_flagged_bars=sum(bool(bar.quality_flags) for bar in batch.bars),
         gap_candidates=gaps,
     )
+
+
+def persist_quote(
+    session: Session,
+    quote: MarketQuote,
+    *,
+    received_at_utc: datetime | None = None,
+    max_age: timedelta = timedelta(seconds=10),
+) -> PersistenceResult:
+    """Append one quote snapshot, preserving stale status and rejecting future event times."""
+    received_at = received_at_utc or datetime.now(UTC)
+    if received_at.tzinfo is None or received_at.utcoffset() != UTC.utcoffset(received_at):
+        raise ValueError("received_at_utc must be UTC-aware")
+    if quote.observed_at_utc > received_at:
+        raise ValueError("future-dated quotes cannot be persisted")
+    flags = (
+        ["STALE_QUOTE"]
+        if quote_is_stale(quote, now_utc=received_at, max_age=max_age)
+        else []
+    )
+    key = f"mt5:{quote.instrument}:tick:{quote.observed_at_utc.isoformat()}"
+    record = MarketRecord(
+        record_key=key,
+        revision_no=1,
+        record_kind="tick",
+        instrument=quote.instrument,
+        event_time_utc=quote.observed_at_utc,
+        available_at_utc=received_at,
+        bid=quote.bid,
+        ask=quote.ask,
+        source=quote.source,
+        quality_flags=flags,
+    )
+    try:
+        MarketRepository(session).append_revision(record)
+        return PersistenceResult(inserted=1, duplicates=0)
+    except DuplicateRecord:
+        return PersistenceResult(inserted=0, duplicates=1)

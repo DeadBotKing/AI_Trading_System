@@ -9,11 +9,13 @@ from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
+from app.domain.contracts import MarketQuote
 from app.services.mt5_data_bridge import (
     find_bar_gap_candidates,
     ingest_available_history,
     persist_bars,
     persist_symbol_metadata,
+    persist_quote,
     quote_is_stale,
 )
 from sqlalchemy import create_engine, select
@@ -364,3 +366,61 @@ def test_available_history_rejects_non_finite_prices() -> None:
     with pytest.raises(Mt5ReadError, match="non-finite"):
         client.available_history("EURUSD", Timeframe.M5, max_bars=10)
     client.close()
+
+
+
+def test_quote_snapshots_are_append_only_and_stale_quotes_are_flagged() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    quote = MarketQuote(
+        instrument="EURUSD",
+        bid=Decimal("1.1000"),
+        ask=Decimal("1.1002"),
+        observed_at_utc=datetime(2026, 1, 1, tzinfo=UTC),
+        source="MetaTrader5",
+    )
+    received = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+    with Session(engine) as session:
+        first = persist_quote(
+            session, quote, received_at_utc=received, max_age=timedelta(seconds=5)
+        )
+        second = persist_quote(
+            session, quote, received_at_utc=received, max_age=timedelta(seconds=5)
+        )
+        session.commit()
+        record = session.scalar(
+            select(MarketRecord).where(MarketRecord.record_kind == "tick")
+        )
+        assert first.inserted == 1 and first.duplicates == 0
+        assert second.inserted == 0 and second.duplicates == 1
+        assert record is not None
+        assert record.bid == Decimal("1.1000")
+        assert record.ask == Decimal("1.1002")
+        assert record.quality_flags == ["STALE_QUOTE"]
+    with Session(engine) as session:
+        future_quote = MarketQuote(
+            instrument="EURUSD",
+            bid=Decimal("1.1000"),
+            ask=Decimal("1.1002"),
+            observed_at_utc=received + timedelta(seconds=1),
+            source="MetaTrader5",
+        )
+        with pytest.raises(ValueError, match="future-dated"):
+            persist_quote(session, future_quote, received_at_utc=received)
+    engine.dispose()
+
+
+def test_bar_persistence_keeps_tick_volume_and_spread() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bars = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars
+    with Session(engine) as session:
+        persist_bars(session, bars)
+        session.commit()
+        records = session.scalars(select(MarketRecord)).all()
+        assert records[0].tick_volume == 90
+        assert records[0].spread_points == 1
+    client.close()
+    engine.dispose()

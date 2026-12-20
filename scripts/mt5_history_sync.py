@@ -11,7 +11,7 @@ from typing import Any
 
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
-from app.services.mt5_data_bridge import ingest_available_history
+from app.services.mt5_data_bridge import ingest_available_history, persist_quote
 from scripts.mt5_common import build_read_only_client, load_local_env
 
 
@@ -64,6 +64,27 @@ def main() -> int:
             if symbol not in available_symbols:
                 failures.append({"symbol": symbol, "error": "symbol_not_found_in_terminal"})
                 continue
+            try:
+                quote = client.quote(symbol)
+                with session_scope(sessions) as session:
+                    quote_result = persist_quote(session, quote)
+                print(
+                    json.dumps(
+                        {
+                            "quote": {
+                                "symbol": symbol,
+                                "observed_at_utc": quote.observed_at_utc,
+                                "inserted": quote_result.inserted,
+                                "duplicates": quote_result.duplicates,
+                            }
+                        },
+                        default=_json_default,
+                    )
+                )
+            except Exception as exc:
+                failures.append(
+                    {"symbol": symbol, "error": f"quote_snapshot_failed: {exc}"}
+                )
             for timeframe in timeframes:
                 try:
                     with session_scope(sessions) as session:
