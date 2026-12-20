@@ -91,13 +91,13 @@ Run the connection and symbol check:
 
 ```powershell
 python -m scripts.mt5_readonly_doctor
-python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 1000000
+python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 2000000
 ```
 
 Before history synchronization, configure PostgreSQL and apply migrations with `alembic upgrade head`. Then import the maximum history currently exposed by MT5 for the configured symbols/timeframes:
 
 ```powershell
-python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 1000000
+python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 2000000
 ```
 
 The report records returned/inserted/duplicate bars, oldest/newest timestamps, quality-flagged bars, gap candidates and whether a terminal/request limit was reached. Gap candidates can represent weekends or broker trading sessions; they are not automatically classified as missing data. If the limit is reached, raise the terminal's **Max. bars in chart** setting and rerun. The adapter never fabricates history or silently supplements another data provider.
