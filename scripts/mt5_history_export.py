@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -66,7 +67,7 @@ def main() -> int:
                 end_utc=end_utc,
                 overwrite=args.overwrite,
             )
-        print(json.dumps(report.__dict__, indent=2, default=_json_default))
+        print(json.dumps(asdict(report), indent=2, default=_json_default))
         return 0
     finally:
         engine.dispose()
