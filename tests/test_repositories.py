@@ -1,15 +1,31 @@
 """Repository, queue and unit-of-work transaction tests."""
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
+
 from app.data.models import Base, DurableJob
 from app.data.repositories import DurableJobRepository
 from app.data.unit_of_work import SqlAlchemyUnitOfWork
 
+
 def factory() -> sessionmaker[Session]:
     engine = create_engine("sqlite://")
+
+    # SQLite's legacy transaction mode does not BEGIN before SAVEPOINT.
+    # A released savepoint can therefore survive Session.rollback(). Make
+    # transaction boundaries explicit so nested repository savepoints behave
+    # like the PostgreSQL transaction semantics exercised in production.
+    @event.listens_for(engine, "connect")
+    def _disable_driver_transaction_control(dbapi_connection, _connection_record) -> None:
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine, "begin")
+    def _begin_transaction(connection) -> None:
+        connection.exec_driver_sql("BEGIN")
+
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
+
 
 def test_queue_enqueue_is_idempotent_and_claimable() -> None:
     sessions = factory()
@@ -28,6 +44,7 @@ def test_queue_enqueue_is_idempotent_and_claimable() -> None:
         completed = session.scalar(select(DurableJob).where(DurableJob.id == first.id))
         assert completed is not None
         assert completed.status == "complete"
+
 
 def test_uow_commits_on_success_and_rolls_back_on_error() -> None:
     sessions = factory()
