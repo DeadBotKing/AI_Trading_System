@@ -63,8 +63,10 @@ class CycleStateMachine:
     def start(self,correlation_id: str)->Checkpoint:
         if self._store.load(correlation_id) is not None:
             raise CheckpointConflict("cycle correlation_id already exists")
-        initial=Checkpoint.initial(correlation_id)
-        return self.transition(initial,CycleState.DATA_CHECK,CheckpointEvent.START_CYCLE,expected_version=-1)
+        checkpoint=Checkpoint(correlation_id=correlation_id,state=CycleState.DATA_CHECK,version=0,
+            last_event=CheckpointEvent.START_CYCLE,updated_at_utc=datetime.now(timezone.utc))
+        self._store.save(checkpoint,expected_version=-1)
+        return checkpoint
     def transition(self,current: Checkpoint,target: CycleState,event: CheckpointEvent,*,
                    expected_version: int|None=None,reason: str|None=None)->Checkpoint:
         required=_ALLOWED.get(current.state,{}).get(target)
