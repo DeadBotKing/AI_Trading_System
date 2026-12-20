@@ -16,11 +16,11 @@ def factory() -> sessionmaker[Session]:
     # transaction boundaries explicit so nested repository savepoints behave
     # like the PostgreSQL transaction semantics exercised in production.
     @event.listens_for(engine, "connect")
-    def _disable_driver_transaction_control(dbapi_connection, _connection_record) -> None:
+    def _disable_driver_transaction_control(\n        dbapi_connection: Any, _connection_record: Any\n    ) -> None:
         dbapi_connection.isolation_level = None
 
     @event.listens_for(engine, "begin")
-    def _begin_transaction(connection) -> None:
+    def _begin_transaction(connection: Connection) -> None:
         connection.exec_driver_sql("BEGIN")
 
     Base.metadata.create_all(engine)

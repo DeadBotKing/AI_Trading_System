@@ -71,7 +71,7 @@ Copy `.env.example` to `.env` only for local configuration. Do not put secrets i
 
 ## Current implementation status
 
-M0 repository foundation is implemented and its Windows CI matrix passed on Python 3.11–3.13. M1 domain contracts and fail-closed safety primitives are implemented; M1 validation is pending. PostgreSQL persistence, MT5 integration, agent behavior and order execution are not yet implemented.
+M0 repository foundation is implemented and its Windows CI matrix passed on Python 3.11–3.13. M1 and M2 code are implemented. The M2 Windows unit tests passed on Python 3.11–3.13 and its PostgreSQL migration/trigger job passed in run 50678524598; Ruff lint failed on repository-wide import-order and line-length issues, so the quality gate is not green yet. M3 read-only MT5 adapter, broker metadata/bar persistence helpers and authenticated loopback GET API are implemented with mock tests; M3 CI validation and real target-Windows MT5 validation are pending. No order submission or live trading path is implemented.
 
 ## Master Supervisor and interim operating mode
 
