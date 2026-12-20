@@ -1,5 +1,4 @@
 """HTTP contract tests for the authenticated loopback-only MT5 API."""
-from datetime import datetime, timezone
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
