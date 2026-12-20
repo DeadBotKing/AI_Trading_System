@@ -1,0 +1,86 @@
+"""Leakage tests for market and news as-of visibility."""
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from app.data.models import Base, MarketRecord, NewsArticleRevision, NewsSource
+from app.data.point_in_time import InvalidAsOf, PointInTimeDataService
+
+def dt(minutes: int) -> datetime:
+    return datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=minutes)
+
+def make_session() -> Session:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    return Session(engine)
+
+def test_market_data_respects_event_and_availability_time() -> None:
+    with make_session() as session:
+        session.add_all([
+            MarketRecord(record_key="bar-1", revision_no=1, record_kind="bar", instrument="EURUSD",
+                timeframe="M5", event_time_utc=dt(0), available_at_utc=dt(1),
+                open="1.0", high="1.2", low="0.9", close="1.1", source="fixture"),
+            MarketRecord(record_key="bar-2", revision_no=1, record_kind="bar", instrument="EURUSD",
+                timeframe="M5", event_time_utc=dt(2), available_at_utc=dt(5),
+                open="1.1", high="1.3", low="1.0", close="1.2", source="fixture"),
+        ])
+        session.commit()
+        visible = PointInTimeDataService(session).market_records(as_of_utc=dt(3), instrument="EURUSD")
+        assert [row.record_key for row in visible] == ["bar-1"]
+
+def test_market_correction_does_not_rewrite_prior_view() -> None:
+    with make_session() as session:
+        session.add_all([
+            MarketRecord(record_key="tick-1", revision_no=1, record_kind="tick", instrument="XAUUSD",
+                event_time_utc=dt(0), available_at_utc=dt(1), bid="2000", ask="2001", source="fixture"),
+            MarketRecord(record_key="tick-1", revision_no=2, record_kind="tick", instrument="XAUUSD",
+                event_time_utc=dt(0), available_at_utc=dt(5), bid="2000", ask="2002", source="corrected"),
+        ])
+        session.commit()
+        service = PointInTimeDataService(session)
+        old = service.market_records(as_of_utc=dt(3), instrument="XAUUSD")
+        new = service.market_records(as_of_utc=dt(6), instrument="XAUUSD")
+        assert old[0].revision_no == 1
+        assert new[0].revision_no == 2
+
+def test_news_requires_publication_and_ingestion_before_as_of() -> None:
+    with make_session() as session:
+        source = NewsSource(source_key="fixture", provider="test")
+        session.add(source)
+        session.flush()
+        session.add_all([
+            NewsArticleRevision(article_key="early", revision_no=1, source_id=source.id,
+                published_at_utc=dt(0), ingested_at_utc=dt(1), content_hash="a"*64),
+            NewsArticleRevision(article_key="late-ingest", revision_no=1, source_id=source.id,
+                published_at_utc=dt(0), ingested_at_utc=dt(5), content_hash="b"*64),
+            NewsArticleRevision(article_key="future-pub", revision_no=1, source_id=source.id,
+                published_at_utc=dt(5), ingested_at_utc=dt(6), content_hash="c"*64),
+        ])
+        session.commit()
+        rows = PointInTimeDataService(session).news_articles(as_of_utc=dt(3))
+        assert [row.article_key for row in rows] == ["early"]
+
+def test_news_correction_is_visible_only_after_ingestion() -> None:
+    with make_session() as session:
+        source = NewsSource(source_key="fixture", provider="test")
+        session.add(source)
+        session.flush()
+        session.add_all([
+            NewsArticleRevision(article_key="story", revision_no=1, source_id=source.id,
+                published_at_utc=dt(0), ingested_at_utc=dt(1), content_hash="a"*64),
+            NewsArticleRevision(article_key="story", revision_no=2, source_id=source.id,
+                published_at_utc=dt(0), ingested_at_utc=dt(5), corrected_at_utc=dt(5), content_hash="d"*64),
+        ])
+        session.commit()
+        service = PointInTimeDataService(session)
+        assert service.news_articles(as_of_utc=dt(3))[0].revision_no == 1
+        assert service.news_articles(as_of_utc=dt(6))[0].revision_no == 2
+
+def test_naive_as_of_is_rejected() -> None:
+    with make_session() as session:
+        try:
+            PointInTimeDataService(session).market_records(
+                as_of_utc=datetime(2026, 1, 1), instrument="EURUSD")
+        except InvalidAsOf:
+            pass
+        else:
+            raise AssertionError("naive as_of must fail closed")
