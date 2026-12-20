@@ -6,7 +6,6 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
-
 from app.adapters.mt5.client import Mt5ReadOnlyClient
 from app.adapters.mt5.read_api import create_read_only_server
 from app.core.safety import DemoOnlyConfig
