@@ -94,3 +94,23 @@ alembic current
 ```
 
 Replace the connection values locally; never commit credentials. Before applying a migration to an existing installation, take and verify a PostgreSQL backup. PostgreSQL setup, backup/restore and Windows target-machine behavior are not validated by CI alone.
+
+
+## 10. M3 MT5 history ingestion
+
+The read-only MT5 adapter uses `copy_rates_from_pos` with a bounded maximum request (default 1,000,000 bars; hard ceiling 2,000,000) to retrieve the oldest-to-newest history exposed by the running terminal for each symbol/timeframe. It also reads the terminal's `maxbars` value when available. `HistoryBatch.limit_reached` is a warning that the request or terminal cap may have truncated the sample; it is not proof that the broker has no older data.
+
+The `ingest_available_history` service persists broker contract metadata and all returned bars. Market bars use deterministic broker/symbol/timeframe/open-time keys and append-only insert semantics. PostgreSQL and SQLite use bounded `ON CONFLICT DO NOTHING` batches; duplicate rows are counted, never updated. The caller owns the database transaction and commits each symbol/timeframe separately.
+
+The ingestion report includes:
+- requested and terminal maximum bar limits;
+- returned, inserted and duplicate bar counts;
+- oldest and newest UTC bar-open timestamps;
+- count of bars carrying quality flags;
+- candidate gaps based on the timeframe interval.
+
+Gap candidates are deliberately not auto-filled or automatically called errors because weekends, holidays, sessions and broker-specific trading schedules can create legitimate gaps. The M3 service does not infer a market calendar.
+
+### Maximum-history limitation
+
+MT5 Python history is limited by the history currently exposed by the terminal and its **Max. bars in chart** setting. Set that option to the largest supported value/Unlimited in MT5, restart the terminal if needed, and rerun the doctor/history sync. If the returned count reaches either the configured request cap or terminal limit, the report marks `limit_reached=true`. No external price source is merged into MT5 data.
