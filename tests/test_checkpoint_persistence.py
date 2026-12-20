@@ -1,5 +1,4 @@
 """Persistence adapter contract tests for the M1 checkpoint port."""
-from datetime import datetime, timezone
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.data.checkpoint_store import PostgresCheckpointStore
