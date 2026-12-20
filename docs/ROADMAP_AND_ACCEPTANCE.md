@@ -88,3 +88,43 @@ Before v1 release, verify on the target Windows 11 machine:
 
 - MT5 discovery records actual maximum available history per instrument/timeframe.
 - Target is at least three years; if less exists, tests use maximum usable broker history and report sample constraints without fabricating or silently merging data.
+
+## Revised milestone map — supervisory layer and interim mode
+
+This map supersedes the earlier M9/M10 numbering where noted; it does not grant implementation authorization.
+
+| Milestone | Scope | Key acceptance gate |
+|---|---|---|
+| M0 | Repository foundation | Existing M0 acceptance; currently the only implementation milestone authorized. |
+| M1 | Domain contracts and safety core | Typed contracts, persisted FSM, demo-only guard and fail-closed tests. |
+| M2 | PostgreSQL persistence and point-in-time data | Migrations, immutable snapshots, as-of enforcement and leakage tests. |
+| M3 | MT5 read-only integration and data bridge | Demo identity, broker symbol/contract discovery, quotes/bars/history, read-only API/export, stale/gap tests; no order submission. |
+| M4 | Agents 1–4 | Market/news ingestion and analysis contracts/tests. |
+| M5 | Agents 5–6 | Forecast baselines, calibration reporting, proposals and NO_TRADE. |
+| M6 | Agents 9–10 research/evaluation | Sequential reveal, frozen predictions, cost-aware simulation, sealed holdout and reproducibility. |
+| M7 | Agent 8 risk engine | Deterministic sizing/limits and payload-bound single-use approval tests. |
+| M8 | Agent 7 demo execution | Demo-only order validation, idempotency, reconciliation, protective stops and emergency controls. |
+| M9 | Master Supervisor | Immutable pre/post outcome reviews, fault taxonomy, evidence-backed recommendations, self-evaluation, read-only permissions and human-gated promotion. |
+| M10 | API and local web dashboard | Supervisor workspace, manual-analysis journal, agent/audit screens, authenticated loopback controls. |
+| M11 | Windows packaging and commissioning | Installer/updater, backup/restore, safe maintenance, rollback and target-machine acceptance. |
+
+### Interim Operator-Assisted Analysis acceptance (operational workflow)
+
+- Operator can provide a timestamped MT5 desktop snapshot/export for a requested symbol/timeframe.
+- Analysis separates observed facts, assumptions, scenarios, invalidation and uncertainty; it can return NO_TRADE.
+- Current quote/spread and broker constraints are rechecked by the operator before any manual demo order.
+- ChatGPT never submits an order or claims continuous monitoring/direct MT5 access.
+- Analysis input/output and later outcome can be journaled and linked without credentials or unnecessary account identifiers.
+- When M3 read-only bridge exists, it uses authenticated local read-only access first; no public exposure and no order endpoint for ChatGPT.
+
+### Master Supervisor acceptance (M9)
+
+- Pre-outcome packet and review are frozen/hashed before future outcome reveal; post-outcome review is a separate append-only record.
+- Supervisor has read-only evidence permissions and no order, risk-token, active-registry or risk-limit write permissions.
+- It reports evidence, sample size, uncertainty, likely owner and alternative explanations; it does not label a component faulty from one trade.
+- Agent 9 creates candidate artifacts only; Agent 10 evaluates them with point-in-time controls and an inaccessible final holdout.
+- Promotion requires explicit operator approval bound to the exact candidate hash and a rollback reference.
+- Supervisor self-evaluation covers diagnostic quality, calibration, false positives/negatives, reproducibility, resource cost and out-of-sample impact.
+- Supervisor failure does not bypass or weaken Agent 8/Agent 7 safety gates.
+
+The previous M0 authorization remains limited to M0. M1–M11 require separate operator authorization at their respective boundaries.
