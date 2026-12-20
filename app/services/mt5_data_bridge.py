@@ -374,6 +374,15 @@ def export_bars_csv(
             writer.writeheader()
             for record in session.scalars(statement).yield_per(1000):
                 event_time = record.event_time_utc
+                if event_time.tzinfo is None:
+                    event_time = event_time.replace(tzinfo=UTC)
+                else:
+                    event_time = event_time.astimezone(UTC)
+                available_at = record.available_at_utc
+                if available_at.tzinfo is None:
+                    available_at = available_at.replace(tzinfo=UTC)
+                else:
+                    available_at = available_at.astimezone(UTC)
                 oldest = oldest or event_time
                 newest = event_time
                 writer.writerow(
@@ -381,7 +390,7 @@ def export_bars_csv(
                         "instrument": record.instrument,
                         "timeframe": record.timeframe,
                         "event_time_utc": event_time.isoformat(),
-                        "available_at_utc": record.available_at_utc.isoformat(),
+                        "available_at_utc": available_at.isoformat(),
                         "open": str(record.open) if record.open is not None else "",
                         "high": str(record.high) if record.high is not None else "",
                         "low": str(record.low) if record.low is not None else "",
