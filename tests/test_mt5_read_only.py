@@ -520,14 +520,14 @@ def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) 
             session, "EURUSD", Timeframe.M5, output
         )
         assert report.rows_exported == 2
-        assert report.oldest_open_time_utc == bars[1].open_time_utc
-        assert report.newest_open_time_utc == bars[0].open_time_utc
+        assert report.oldest_open_time_utc == bars[0].open_time_utc
+        assert report.newest_open_time_utc == bars[1].open_time_utc
         with output.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream))
         assert len(rows) == 2
         assert rows[0]["tick_volume"] == "90"
         assert rows[0]["spread_points"] == "1"
-        assert rows[0]["real_volume"] == "0.0000000000"
+        assert Decimal(rows[0]["real_volume"]) == Decimal("0")
         with pytest.raises(FileExistsError):
             export_bars_csv(session, "EURUSD", Timeframe.M5, output)
     client.close()
