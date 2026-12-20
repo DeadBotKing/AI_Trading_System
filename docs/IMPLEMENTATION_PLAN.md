@@ -1071,7 +1071,9 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Added explicit numeric validation, negative volume/spread quality flags, OHLC findings, and history limit reporting. The request cap is configurable up to 2,000,000 bars.
 - Added `ingest_available_history()` to persist broker metadata and all returned bars. PostgreSQL/SQLite persistence uses bounded conflict-safe inserts; existing bars are never overwritten and duplicates are counted.
 - Added a coverage report with requested/terminal limits, row counts, oldest/newest timestamps, quality-flag count, and candidate gaps.
-- Added authenticated `GET /v1/history/coverage` to the loopback API.
+- Added authenticated `GET /v1/history/coverage` and `GET /v1/symbol/metadata` to the loopback API.
+- Added append-only quote snapshot persistence with stale/future timestamp handling; history sync stores one quote per symbol before bar ingestion.
+- Added M3 migration `0002_m3_bar_fields` for MT5 tick-volume and spread fields so bar provenance is preserved.
 - Added Windows operator scripts: `mt5_readonly_doctor`, `mt5_history_sync`, and `mt5_read_api`; added local-only configuration keys to `.env.example`.
 - Read-only observation remains available while the execution kill switch is active; the full safety guard remains mandatory for any future execution component. The MT5 read adapter exposes no order API.
 
