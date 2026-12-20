@@ -63,3 +63,9 @@ Every experiment and report must reference immutable market-data snapshot IDs, n
 - Implement the durable job/event queue using PostgreSQL and use an in-process scheduler. Redis is not a v1 dependency and must not be required by installation, runtime health checks, tests or documentation.
 - TimescaleDB is optional. Consider it only after identifying a concrete workload need and verifying a reliable Windows deployment/upgrade path; the system must operate on PostgreSQL without it.
 - Keep data access behind repository/service interfaces; agent business logic must not depend on database-specific details. Use versioned migrations and tested backup/restore procedures.
+
+## 8. Supervisory and interim-analysis data domains
+
+Add append-only, versioned records for `decision_snapshots`, `supervisor_reviews`, `supervisor_findings`, `supervisor_recommendations`, `supervisor_candidate_evaluations`, `manual_analyst_sessions`, `manual_analyst_outcomes` and `supervisor_approvals`. Decision snapshots and pre-outcome reviews must be immutable and hashed before outcome reveal. Post-outcome assessments append later evidence without rewriting the original packet. Store as-of boundaries, source snapshot IDs, agent/model/prompt/strategy/configuration versions, evidence references, review stage, confidence, sample size and content hashes. Human approvals bind to an exact candidate hash and retain rollback references.
+
+The supervisor receives read-only, capability-scoped evidence; it cannot write active strategies, risk limits, orders or registry aliases. Preserve strict separation between pre-outcome inputs and post-outcome labels. Do not store broker credentials or unnecessary account identifiers. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
