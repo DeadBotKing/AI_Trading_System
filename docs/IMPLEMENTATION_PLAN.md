@@ -1,10 +1,10 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.7 — M0 FOUNDATION IMPLEMENTED; CI VALIDATION PENDING** — **M0 AUTHORIZED; M1+ REQUIRE SEPARATE AUTHORIZATION**
+**Status:** DRAFT **v1.8 — M0 CI VERIFIED; M1 IMPLEMENTED, VALIDATION PENDING**
 **Author role:** Principal Software Architect / Lead Engineer
 **Original review date:** 2026-12-17 · **Revision date:** 2026-12-20
-**Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 is limited to repository scaffolding, developer tooling and CI; no trading behavior is implemented.
+**Revision scope:** records M0 implementation progress and verification evidence alongside approved D1–D9 and Master Supervisor requirements. M0 repository scaffolding and CI are verified. M1 adds domain contracts, deterministic FSM and fail-closed demo safety primitives; no MT5 or order-submission integration is implemented.
 
 > **Rules observed while producing this document:**
 > - No existing specification file has been modified. This is the only file changed, as required by `docs/ARENA_BUILD_INSTRUCTIONS.md` §1.3.
@@ -930,7 +930,7 @@ The updates above are documentation-only. They do not constitute implementation,
 
 The approved decisions D1–D9 are now propagated into the relevant baseline specifications. The previously identified D2 Redis conflict and D8 update-specification gap have been reconciled at the documentation level. No architectural redesign of the ten-agent system is indicated by this review.
 
-**No application code, tests, integrations, installers or updater had been implemented as of this audit.** The operator subsequently authorized M0 under section B.23; implementation may now begin within that scope only.
+**No application code, tests, integrations, installers or updater had been implemented as of this audit.** The operator authorized M0 under section B.23 and subsequently authorized M1 on 2026-12-20 under section B.26. Implementation must remain within the currently authorized milestone.
 ---
 *End of document. Status: DRAFT v1.5 — approved decisions propagated, documentation audit reconciled, and M0 authorized by the operator under B.23. M1+ remain unauthorized.*
 
@@ -994,4 +994,28 @@ This is a documentation/product-scope update. It does **not** authorize implemen
 - No Windows target-machine test, MT5 integration, database integration, broker connection or trading test was performed or claimed.
 
 ### Authorization and next gate
-M0 is not complete until the GitHub Actions matrix succeeds on all configured Python versions and the resulting report is reviewed. Fix any CI failures before requesting M0 acceptance. Do not start M1 until the operator explicitly authorizes it. v1 remains demo-only.
+M0 CI verification: GitHub Actions run 50671352113 completed successfully on Windows with Python 3.11, 3.12 and 3.13; pytest, Ruff lint, Ruff format check and strict mypy all passed. This does not replace target-machine, MT5 or database validation. M1 implementation and validation status are recorded in §B.26. v1 remains demo-only.
+
+
+## B.26 Operator authorization and implementation record — M1 (2026-12-20)
+
+The operator explicitly authorized implementation of M1 after M0 CI completed successfully.
+
+**Authorized scope:** domain contracts and safety core only.
+
+### M0 CI verification update
+GitHub Actions run [50671352113](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/50671352113) completed with conclusion **success**. All three Windows matrix jobs (Python 3.11, 3.12 and 3.13) completed installation, pytest, Ruff lint, Ruff formatting and strict mypy successfully. This verifies the configured CI workflow for the M0 commit; it does not establish target-PC, MT5, PostgreSQL or broker integration.
+
+### M1 delivered code
+- Versioned immutable Pydantic contracts for agent envelopes, market quotes, trade decisions and risk-decision records; strict rejection of unknown fields, non-UTC timestamps, crossed quotes and inconsistent/missing protective levels.
+- Shared enums for all ten agents, Master Supervisor, interim operator-assisted analyst, decision actions, timeframes, trade modes and cycle states.
+- Deterministic cycle FSM with explicit permitted transitions, correlation IDs, monotonic checkpoint versions and optimistic concurrency checks.
+- Checkpoint storage protocol plus a thread-safe in-memory adapter for unit tests only. **Production PostgreSQL checkpoint persistence is deliberately deferred to M2**; the in-memory adapter is not production durability.
+- Demo-only safety guard requiring explicit demo mode, live trading disabled, inactive kill switch, connected terminal, positively identified DEMO account and exact configured demo login/server match.
+- No MT5 package import, broker connection, order-submission method, live-trading path, database driver or production database adapter was added.
+
+### M1 validation status
+Code and automated tests have been added to the repository. Local execution and GitHub Actions validation are pending; no M1 test result is claimed.
+
+### Authorization boundary
+M1 does not authorize M2 persistence, MT5 integration, agent behavior, risk sizing/token issuance, order execution, dashboard work or live trading. M2 and later milestones remain subject to their own operator gates. v1 remains demo-only.
