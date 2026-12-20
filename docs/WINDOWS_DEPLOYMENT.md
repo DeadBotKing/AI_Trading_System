@@ -71,3 +71,20 @@ PostgreSQL is the required database and durable-queue backend. Use a PostgreSQL-
 ## 10. Supervisor and manual-analysis data preservation
 
 Backup/restore and incremental update procedures must include immutable decision snapshots, supervisor reviews/findings/recommendations, candidate evaluation reports, human approval records and the manual ChatGPT analysis journal. Keep these records in persistent application data, not the replaceable application directory. Restore tests must verify linkage between analysis inputs, frozen decisions, later outcomes and versioned artifacts.
+
+
+## 11. M3 — MT5 demo read-only commissioning
+
+1. Install MetaTrader 5 and open the terminal. Log in manually to the intended demo account. Do not put the broker password in `.env`.
+2. In MT5, open **Tools → Options → Charts** and set **Max. bars in chart** to the largest supported value/Unlimited. Restart MT5 if the setting requires it.
+3. In the project venv, install the MT5 Python package: `python -m pip install MetaTrader5`.
+4. Copy `.env.example` to `.env`. Set `MT5_DEMO_LOGIN` and `MT5_DEMO_SERVER` to the exact values shown by the terminal. Set `MT5_TERMINAL_PATH` only if automatic terminal discovery is not correct. Keep `TRADING_MODE=demo` and `LIVE_TRADING_ENABLED=false`.
+5. Run `python -m scripts.mt5_readonly_doctor`. It must report `demo_identity_verified=true` and the expected broker symbols. A mismatch or unknown account mode is a hard failure.
+6. Run a small history probe first: `python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 100000`. Confirm the oldest/newest timestamps and terminal limit.
+7. Apply PostgreSQL migrations after taking a verified backup: `alembic upgrade head`.
+8. Run the full history import: `python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 1000000`. Review the report and database row counts before repeating a large import.
+9. For the local read API, generate a token using `python -c "import secrets; print(secrets.token_urlsafe(48))"`, store it only in local `.env` as `MT5_READ_API_TOKEN`, then run `python -m scripts.mt5_read_api`. It binds to loopback only.
+
+**Pass criteria:** exact configured demo login/server verified; symbol discovery matches the terminal; quote and bar timestamps are UTC; history coverage is recorded per symbol/timeframe; repeated synchronization adds no duplicate rows; API rejects missing/invalid bearer tokens and all write methods; no external network bind is possible.
+
+**Not covered by M3:** placing, modifying or closing orders; reading positions as an execution precondition; real-money account access; unattended monitoring; Windows installer/update commissioning. Do not treat successful mock/CI tests as proof of real broker connectivity.
