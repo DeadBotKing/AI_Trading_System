@@ -83,7 +83,7 @@ Backup/restore and incremental update procedures must include immutable decision
 6. Run a small history probe first: `python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 200000`. Confirm the oldest/newest timestamps and terminal limit.
 7. Apply PostgreSQL migrations after taking a verified backup: `alembic upgrade head`.
 8. Run the full history import: `python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 2000000`. Review the report and database row counts before repeating a large import.
-9. For the local read API, generate a token using `python -c "import secrets; print(secrets.token_urlsafe(48))"`, store it only in local `.env` as `MT5_READ_API_TOKEN`, then run `python -m scripts.mt5_read_api`. It binds to loopback only.
+9. Export a verified database history slice when needed: `python -m scripts.mt5_history_export --symbol EURUSD --timeframe M5 --output exports\\eurusd_m5.csv`. Existing files are protected unless `--overwrite` is supplied.\n10. For the local read API, generate a token using `python -c "import secrets; print(secrets.token_urlsafe(48))"`, store it only in local `.env` as `MT5_READ_API_TOKEN`, then run `python -m scripts.mt5_read_api`. It binds to loopback only.
 
 **Pass criteria:** exact configured demo login/server verified; symbol discovery matches the terminal; quote and bar timestamps are UTC; history coverage is recorded per symbol/timeframe; repeated synchronization adds no duplicate rows; API rejects missing/invalid bearer tokens and all write methods; no external network bind is possible.
 
