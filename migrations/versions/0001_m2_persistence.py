@@ -27,6 +27,7 @@ def upgrade() -> None:
       low NUMERIC(24,10), close NUMERIC(24,10), volume NUMERIC(28,10),
       source VARCHAR(128) NOT NULL, quality_flags JSONB NOT NULL DEFAULT '[]'::jsonb,
       CONSTRAINT uq_market_record_revision UNIQUE(record_key,revision_no),
+      CONSTRAINT ck_market_record_kind CHECK (record_kind IN ('tick','bar')),
       CONSTRAINT ck_market_available_after_event CHECK (available_at_utc >= event_time_utc),
       CONSTRAINT ck_market_quote_spread CHECK (bid IS NULL OR ask IS NULL OR ask >= bid),
       CONSTRAINT ck_market_bar_range CHECK (high IS NULL OR low IS NULL OR high >= low)
