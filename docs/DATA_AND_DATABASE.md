@@ -114,3 +114,8 @@ Gap candidates are deliberately not auto-filled or automatically called errors b
 ### Maximum-history limitation
 
 MT5 Python history is limited by the history currently exposed by the terminal and its **Max. bars in chart** setting. Set that option to the largest supported value/Unlimited in MT5, restart the terminal if needed, and rerun the doctor/history sync. If the returned count reaches either the configured request cap or terminal limit, the report marks `limit_reached=true`. No external price source is merged into MT5 data.
+
+
+### CSV export
+
+`export_bars_csv` streams persisted bars in chronological order to an atomic CSV file; it does not load the full query result into memory. The export preserves event/availability timestamps, OHLC, real volume, tick volume, spread points, source and quality flags. Existing files are not overwritten unless the operator explicitly opts in. CSV export reads PostgreSQL only and does not require an active MT5 terminal.
