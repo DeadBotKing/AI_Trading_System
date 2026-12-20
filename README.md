@@ -4,17 +4,21 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 
 ## Version 1 scope
 
-- Instruments: `EURUSD`, `XAUUSD`, `BTCUSD` (broker symbol names must be configurable).
+- Instruments: `EURUSD`, `XAUUSD`, `BTCUSD` (broker symbol names are configurable).
 - Trading terminal: MetaTrader 5.
 - Execution: automated **demo-account only** in v1.
-- AI inference: local models; no cloud LLM dependency for trading decisions.
+- AI inference: local models; no cloud LLM dependency in the trading decision path.
 - UI: local web dashboard, initially served at `http://127.0.0.1:<configured-port>`.
 - Host: Windows 11.
 - Research and evaluation: leakage-free walk-forward testing with point-in-time data access.
 
-## Important safety boundary
+## Non-negotiable safety boundary
 
-This repository contains specifications, not a guarantee of profitability. The system must never connect to a live account in v1. Live trading must be disabled in code, configuration, UI, and tests. No credentials, API keys, broker passwords, account numbers, or personal data may be committed. Keep this repository private before adding sensitive implementation details or operational configuration.
+- Live-money trading is prohibited in v1 and must be disabled in code, configuration, UI and tests.
+- Only Agent 7 may submit orders; Agent 8's deterministic risk approval is mandatory.
+- No credentials, API keys, broker passwords, account numbers or personal data may be committed.
+- This repository is intentionally public by operator decision. Treat all repository contents as public.
+- Never expose MT5 or database ports to public networks.
 
 ## Documents
 
@@ -30,28 +34,45 @@ This repository contains specifications, not a guarantee of profitability. The s
 10. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
 11. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
 12. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
-12. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
+13. [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 
-## Non-negotiable engineering principles
+## Engineering principles
 
 - Safety before performance; fail closed.
 - No look-ahead bias or data leakage.
-- No order without a valid risk approval and protective stop loss.
-- Agent 7 is the only component permitted to submit orders.
-- Agent 9 may propose and validate changes but cannot silently modify active strategies.
-- Agent 10 owns independent evaluation and must preserve an untouched final test set.
+- No order without valid risk approval and a protective stop loss.
+- Agent 9 proposes changes; Agent 10 independently evaluates them; promotion requires operator approval.
 - Every model, strategy, configuration, decision and order must be versioned and auditable.
 - No unimplemented feature may be represented as complete.
 
-## Status
+## Development setup
 
-Documentation baseline only. Implementation has not yet been generated or validated.
+The supported development baseline is Python 3.11–3.13 on Windows 11.
+
+Create and activate a virtual environment, then install the project with development tools:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Run quality checks:
+
+```powershell
+python -m pytest
+ruff check .
+ruff format --check .
+mypy
+```
+
+Copy `.env.example` to `.env` only for local configuration. Do not put secrets in tracked files.
+
+## Current implementation status
+
+M0 repository foundation is under implementation. No trading logic, MT5 connection, database integration, agent behavior or order execution is included in M0.
 
 ## Master Supervisor and interim operating mode
 
-The system includes a cross-cutting Master Supervisor above the ten agents, with immutable pre/post-outcome reviews, evidence-backed diagnostics and human-gated improvement recommendations. Until the full system is complete, the operator can supply MT5 desktop snapshots to ChatGPT for analysis and manually execute any demo trade. ChatGPT and the supervisor do not submit orders. See the dedicated specification.
-
-
-## Master Supervisor and interim operating mode
-
-The system includes a cross-cutting Master Supervisor above the ten agents, with immutable pre/post-outcome reviews, evidence-backed diagnostics and human-gated improvement recommendations. Until the full system is complete, the operator can supply MT5 desktop snapshots to ChatGPT for analysis and manually execute any demo trade. ChatGPT and the supervisor do not submit orders. See the dedicated specification.
+The system includes a cross-cutting Master Supervisor above the ten agents. Until the full system is complete, the operator can supply timestamped MT5 desktop snapshots/exports to ChatGPT for analysis and manually execute any demo trade. ChatGPT and the supervisor do not submit orders or continuously monitor markets.
