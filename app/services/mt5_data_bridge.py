@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Sequence
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -70,8 +70,8 @@ def quote_is_stale(
     max_age: timedelta = timedelta(seconds=10),
 ) -> bool:
     """Return true for old or future-dated quotes; never silently refresh timestamps."""
-    now = now_utc or datetime.now(timezone.utc)
-    if now.tzinfo is None or now.utcoffset() != timezone.utc.utcoffset(now):
+    now = now_utc or datetime.now(UTC)
+    if now.tzinfo is None or now.utcoffset() != UTC.utcoffset(now):
         raise ValueError("now_utc must be UTC-aware")
     if max_age <= timedelta(0):
         raise ValueError("max_age must be positive")
@@ -108,7 +108,7 @@ def persist_symbol_metadata(
     now_utc: datetime | None = None,
 ) -> Instrument:
     """Store the broker-discovered current contract specification, without guessing asset class."""
-    now = now_utc or datetime.now(timezone.utc)
+    now = now_utc or datetime.now(UTC)
     row = session.scalar(
         select(Instrument).where(Instrument.internal_symbol == metadata.symbol)
     )
