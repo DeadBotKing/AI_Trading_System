@@ -26,14 +26,21 @@ def test_market_records_are_append_only() -> None:
         now = "2026-01-01T00:00:00+00:00"
         session.execute(text("""INSERT INTO market_records
             (record_key,revision_no,record_kind,instrument,event_time_utc,available_at_utc,
-             source,quality_flags) VALUES
-             ('trigger-test',1,'tick','EURUSD',:now,:now,'ci','[]')"""),
+             source,quality_flags,tick_volume,spread_points) VALUES
+             ('trigger-test',1,'tick','EURUSD',:now,:now,'ci','[]',25,3)"""),
             {"now": now})
         session.commit()
         with pytest.raises(DBAPIError):
             session.execute(text("UPDATE market_records SET source='mutated' WHERE record_key='trigger-test'"))
             session.commit()
         session.rollback()
-        result = session.execute(text("SELECT source FROM market_records WHERE record_key='trigger-test'")).scalar_one()
-        assert result == "ci"
+        result = session.execute(
+            text(
+                "SELECT source,tick_volume,spread_points FROM market_records "
+                "WHERE record_key='trigger-test'"
+            )
+        ).one()
+        assert result.source == "ci"
+        assert result.tick_volume == 25
+        assert result.spread_points == 3
     engine.dispose()
