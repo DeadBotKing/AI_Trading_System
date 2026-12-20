@@ -29,6 +29,9 @@ class Mt5ReadError(RuntimeError):
 def _value(record: object, key: str, default: Any = None) -> Any:
     if isinstance(record, Mapping):
         return record.get(key, default)
+    field_names = getattr(getattr(record, "dtype", None), "names", None)
+    if field_names is not None and key in field_names:
+        return record[key]  # type: ignore[index]
     return getattr(record, key, default)
 
 
