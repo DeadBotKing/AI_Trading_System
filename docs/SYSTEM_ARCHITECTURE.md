@@ -115,3 +115,9 @@ Use Python 3.11 or a currently supported compatible version after validating Met
 - CPU-only inference is the baseline. GPU acceleration is optional, detected and compatibility-checked at runtime; failure must not compromise deterministic risk/order-safety services.
 - Dashboard authentication is username/password, bound to loopback by default. LAN access remains disabled unless explicitly configured and secured.
 - Deployment is an installable Windows 11 application with persistent data/configuration separated from application files and a controlled updater/rollback path. See `WINDOWS_DEPLOYMENT.md`.
+
+## 9. Supervisory intelligence layer
+
+Add a separate Master Supervisor service above the ten-agent layer. It consumes immutable decision snapshots and audit events through read-only, point-in-time-scoped interfaces. It issues advisory pre-outcome reviews and separately appends post-outcome assessments. It may create findings and recommendations but cannot submit orders, issue risk tokens, alter active registry aliases or promote candidates. Agent 9 authors candidate changes; Agent 10 independently evaluates them; the operator approves promotion. Keep the supervisor outside the execution critical path: it must not weaken or replace Agent 8/Agent 7 controls.
+
+The interim operator-assisted mode uses the same canonical decision/evidence/outcome contracts. MT5 desktop runs on the operator's Windows machine; ChatGPT analysis is initiated by the operator from supplied snapshots. A future read-only MT5 bridge is exposed through an authenticated local adapter, not by exposing MT5 or localhost to the public internet. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
