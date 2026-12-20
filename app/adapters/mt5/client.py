@@ -6,7 +6,7 @@ require MetaTrader 5. This module deliberately exposes no order methods.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from importlib import import_module
@@ -204,7 +204,10 @@ class Mt5ReadOnlyClient:
                 _value(account, "trade_mode") if account is not None else None
             ),
         )
-        DemoOnlyGuard.validate(self._config, snapshot)
+        # A kill switch blocks execution, not observation. This adapter has no
+        # order methods; the separate execution adapter must enforce the full guard.
+        read_only_config = replace(self._config, kill_switch_active=False)
+        DemoOnlyGuard.validate(read_only_config, snapshot)
         return snapshot
 
     def connect(self) -> AccountSnapshot:
