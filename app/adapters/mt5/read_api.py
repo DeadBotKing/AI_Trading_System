@@ -35,6 +35,8 @@ def _parse_utc(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("timestamps must include a UTC offset")
+    if parsed.utcoffset().total_seconds() != 0:
+        raise ValueError("timestamps must be UTC")
     return parsed
 
 
@@ -61,7 +63,9 @@ def create_read_only_server(
             return
 
         def _send(self, status: int, payload: Any) -> None:
-            body = json.dumps(payload, default=_json_default, separators=(",", ":")).encode()
+            body = json.dumps(
+                payload, default=_json_default, separators=(",", ":")
+            ).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -73,7 +77,7 @@ def create_read_only_server(
             supplied = self.headers.get("Authorization", "")
             prefix = "Bearer "
             return supplied.startswith(prefix) and hmac.compare_digest(
-                supplied[len(prefix):], access_token
+                supplied[len(prefix) :], access_token
             )
 
         def do_GET(self) -> None:
