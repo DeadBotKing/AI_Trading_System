@@ -1,9 +1,19 @@
 """PostgreSQL-only migration and append-only trigger smoke tests."""
 import os
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+
+from app.adapters.mt5.client import Mt5Bar
+from app.data.models import MarketRecord
+from app.domain.contracts import MarketQuote
+from app.domain.enums import Timeframe
+from app.services.mt5_data_bridge import persist_bars, persist_quote
 
 pytestmark = pytest.mark.skipif(not os.getenv("DATABASE_URL"),
                                 reason="requires PostgreSQL DATABASE_URL")
@@ -43,4 +53,58 @@ def test_market_records_are_append_only() -> None:
         assert result.source == "ci"
         assert result.tick_volume == 25
         assert result.spread_points == 3
+    engine.dispose()
+
+
+
+def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    symbol = f"CI{uuid4().hex[:12]}"
+    now = datetime.now(UTC)
+    bar = Mt5Bar(
+        instrument=symbol,
+        timeframe=Timeframe.M5,
+        open_time_utc=now - timedelta(minutes=5),
+        available_at_utc=now,
+        open=Decimal("1.10000"),
+        high=Decimal("1.10100"),
+        low=Decimal("1.09900"),
+        close=Decimal("1.10050"),
+        tick_volume=123,
+        spread_points=4,
+        real_volume=Decimal("2.5"),
+        quality_flags=(),
+    )
+    quote = MarketQuote(
+        instrument=symbol,
+        bid=Decimal("1.10040"),
+        ask=Decimal("1.10060"),
+        observed_at_utc=now - timedelta(seconds=1),
+        source="MetaTrader5",
+    )
+    with Session(engine) as session:
+        first_bar = persist_bars(session, [bar])
+        second_bar = persist_bars(session, [bar])
+        first_quote = persist_quote(session, quote, received_at_utc=now)
+        second_quote = persist_quote(session, quote, received_at_utc=now)
+        session.commit()
+        stored_bar = session.scalar(
+            select(MarketRecord).where(MarketRecord.record_key.startswith(f"mt5:{symbol}:M5:"))
+        )
+        stored_quote = session.scalar(
+            select(MarketRecord).where(MarketRecord.record_key == (
+                f"mt5:{symbol}:tick:{quote.observed_at_utc.isoformat()}"
+            ))
+        )
+        assert first_bar.inserted == 1
+        assert second_bar.duplicates == 1
+        assert first_quote.inserted == 1
+        assert second_quote.duplicates == 1
+        assert stored_bar is not None
+        assert stored_bar.tick_volume == 123
+        assert stored_bar.spread_points == 4
+        assert stored_bar.volume == Decimal("2.5000000000")
+        assert stored_quote is not None
+        assert stored_quote.bid == Decimal("1.1004000000")
+        assert stored_quote.ask == Decimal("1.1006000000")
     engine.dispose()
