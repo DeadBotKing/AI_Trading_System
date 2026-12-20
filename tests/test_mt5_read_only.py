@@ -11,6 +11,7 @@ from app.data.models import Base, Instrument, MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.mt5_data_bridge import (
+    export_bars_csv,
     find_bar_gap_candidates,
     ingest_available_history,
     persist_bars,
@@ -498,5 +499,36 @@ def test_bar_persistence_rejects_impossible_high_low_range() -> None:
         assert result.duplicates == 0
         assert result.rejected == 1
         assert session.scalars(select(MarketRecord)).all() == []
+    client.close()
+    engine.dispose()
+
+
+
+def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) -> None:
+    import csv
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bars = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars
+    output = tmp_path / "exports" / "eurusd_m5.csv"
+    with Session(engine) as session:
+        persist_bars(session, bars)
+        session.commit()
+        report = export_bars_csv(
+            session, "EURUSD", Timeframe.M5, output
+        )
+        assert report.rows_exported == 2
+        assert report.oldest_open_time_utc == bars[1].open_time_utc
+        assert report.newest_open_time_utc == bars[0].open_time_utc
+        with output.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == 2
+        assert rows[0]["tick_volume"] == "90"
+        assert rows[0]["spread_points"] == "1"
+        assert rows[0]["real_volume"] == "0.0000000000"
+        with pytest.raises(FileExistsError):
+            export_bars_csv(session, "EURUSD", Timeframe.M5, output)
     client.close()
     engine.dispose()
