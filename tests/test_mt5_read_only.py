@@ -468,3 +468,35 @@ def test_history_normalizer_supports_numpy_structured_record_shape() -> None:
     assert len(batch.bars) == 1
     assert batch.bars[0].tick_volume == 10
     client.close()
+
+
+
+def test_bar_persistence_rejects_impossible_high_low_range() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    valid = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    invalid = type(valid)(
+        instrument=valid.instrument,
+        timeframe=valid.timeframe,
+        open_time_utc=valid.open_time_utc + timedelta(minutes=5),
+        available_at_utc=valid.available_at_utc,
+        open=valid.open,
+        high=Decimal("0.8"),
+        low=Decimal("1.0"),
+        close=valid.close,
+        tick_volume=valid.tick_volume,
+        spread_points=valid.spread_points,
+        real_volume=valid.real_volume,
+        quality_flags=("OHLC_HIGH_INVALID", "OHLC_LOW_INVALID"),
+    )
+    with Session(engine) as session:
+        result = persist_bars(session, [invalid])
+        session.commit()
+        assert result.inserted == 0
+        assert result.duplicates == 0
+        assert result.rejected == 1
+        assert session.scalars(select(MarketRecord)).all() == []
+    client.close()
+    engine.dispose()
