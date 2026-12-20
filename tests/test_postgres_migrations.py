@@ -24,7 +24,8 @@ def test_market_records_are_append_only() -> None:
         now = "2026-01-01T00:00:00+00:00"
         session.execute(text("""INSERT INTO market_records
             (record_key,revision_no,record_kind,instrument,event_time_utc,available_at_utc,
-             source,quality_flags) VALUES ('trigger-test',1,'tick','EURUSD',:now,:now,'ci','[]')"""),
+             source,quality_flags) VALUES
+             ('trigger-test',1,'tick','EURUSD',:now,:now,'ci','[]')"""),
             {"now": now})
         session.commit()
         with pytest.raises(DBAPIError):
