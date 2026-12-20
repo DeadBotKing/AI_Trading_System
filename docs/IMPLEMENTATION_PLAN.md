@@ -1,9 +1,9 @@
 # AI Trading System — Technical Review & Engineering Implementation Plan
 
 **Document:** `docs/IMPLEMENTATION_PLAN.md`
-**Status:** DRAFT **v1.5 — D1–D9 PROPAGATED TO BASELINE SPECIFICATIONS; AUDIT RECONCILED** — **AWAITING M0 AUTHORIZATION**
+**Status:** DRAFT **v1.6 — MASTER SUPERVISOR AND INTERIM ASSISTED MODE SPECIFIED** — **M0 AUTHORIZED; M1+ REQUIRE SEPARATE AUTHORIZATION**
 **Author role:** Principal Software Architect / Lead Engineer
-**Original review date:** 2026-12-17 · **Revision date:** 2026-12-18
+**Original review date:** 2026-12-17 · **Revision date:** 2026-12-20
 **Revision scope:** propagates operator-approved decisions D1–D9 into the relevant baseline specifications, reconciles stale decision/status text, and records the cross-document consistency audit. Documentation-only change; **no implementation code.**
 
 > **Rules observed while producing this document:**
@@ -951,3 +951,25 @@ Arena may now inspect the latest default-branch state and implement only the M0 
 - stop and request clarification if M0 reveals a conflict with approved specifications.
 
 This authorization does not waive review of Arena's M0 output and does not authorize later milestones.
+
+
+## B.24 Master Supervisor and interim operator-assisted mode — operator direction (2026-12-20)
+
+The operator approved adding the Master Supervisor as a cross-cutting supervisory service above the ten agents (not Agent 11), and establishing an interim ChatGPT-assisted workflow while the application is being completed. The normative contract is in `docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md`.
+
+### Supervisory lifecycle
+1. Freeze/hash the decision packet and point-in-time evidence before future outcomes are available.
+2. Produce an advisory pre-outcome review after Agent 6 and before Agent 8. It cannot approve/reject risk or bypass mandatory safety services.
+3. Append a separate post-outcome assessment after the outcome becomes observable.
+4. Diagnose recurring faults with evidence, sample size, uncertainty and alternative explanations; do not infer defects from one loss.
+5. Send reproducible improvement briefs to Agent 9. Agent 9 creates versioned candidates only; Agent 10 evaluates them with leakage-free walk-forward controls and sealed holdout.
+6. The operator explicitly approves or declines promotion of an exact candidate hash. Preserve rollback.
+
+### Interim operating workflow
+Until the automated system is complete, MT5 desktop runs on the operator's Windows computer. The operator supplies timestamped chart/data exports or screenshots to ChatGPT; ChatGPT returns structured analysis and may recommend NO_TRADE. The operator independently verifies live quotes and broker constraints and manually places/manages demo orders. Analysis inputs, outputs, prompt/model identity where available, operator actions and eventual outcomes are journaled using the same canonical contracts. This workflow is user-triggered and does not imply direct localhost/MT5 access or continuous background monitoring.
+
+### Revised milestone sequence
+M0 repository foundation; M1 contracts/safety; M2 persistence/point-in-time data; M3 MT5 read-only bridge; M4 Agents 1–4; M5 Agents 5–6; M6 Agents 9–10; M7 Agent 8; M8 Agent 7 demo execution; M9 Master Supervisor; M10 API/dashboard; M11 Windows packaging/commissioning. This supersedes earlier M9/M10 numbering. Interim manual operation can begin without waiting for application code. M3 bridge is read-only. The supervisor is outside the order execution critical path and has no authority over active strategies, risk limits, prompts, models, registry aliases or orders.
+
+### Authorization boundary
+This is a documentation/product-scope update. It does **not** authorize implementation beyond M0. The previously recorded M0 authorization remains unchanged. M1–M11 require separate operator authorization at the relevant milestone gates. No live-trading capability is authorized; v1 remains demo-only.
