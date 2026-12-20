@@ -1,8 +1,8 @@
 """Persistence and quality helpers for the read-only MT5 data bridge."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
