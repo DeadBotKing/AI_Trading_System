@@ -1,5 +1,4 @@
 """Repository, queue and unit-of-work transaction tests."""
-from datetime import datetime, timezone
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
