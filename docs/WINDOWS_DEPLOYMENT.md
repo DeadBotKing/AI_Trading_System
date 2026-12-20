@@ -67,3 +67,7 @@ The v1 product is an installable Windows 11 application. The updater is a first-
 ## 9. PostgreSQL-only v1 infrastructure
 
 PostgreSQL is the required database and durable-queue backend. Use a PostgreSQL-backed job queue plus an in-process scheduler. Redis is not installed, configured, health-checked or required by v1. TimescaleDB is optional and must not block installation or operation.
+
+## 10. Supervisor and manual-analysis data preservation
+
+Backup/restore and incremental update procedures must include immutable decision snapshots, supervisor reviews/findings/recommendations, candidate evaluation reports, human approval records and the manual ChatGPT analysis journal. Keep these records in persistent application data, not the replaceable application directory. Restore tests must verify linkage between analysis inputs, frozen decisions, later outcomes and versioned artifacts.
