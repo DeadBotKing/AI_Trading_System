@@ -131,3 +131,11 @@ The following decisions supplement and, where applicable, supersede earlier alte
 - **Delivery and updates:** ship as an installable Windows 11 application with incremental, failure-safe updates. Preserve user data/configuration/secrets; back up before schema migration; verify packages; support recovery/rollback; update only in a safe maintenance state.
 
 These are planning requirements. They do not by themselves authorize implementation or live trading.
+
+## 12. Master Supervisor and operator-assisted interim mode
+
+The product includes a cross-cutting **Master Supervisor** above (but not counted among) the ten logical agents. It freezes pre-outcome decision packets, performs advisory pre-trade quality review, performs separate post-outcome diagnosis, identifies recurring agent faults, and sends evidence-backed candidate requests to Agent 9 for independent Agent 10 evaluation. It has no order, risk-approval, active-configuration or promotion authority. Agent 8 remains the deterministic risk authority; Agent 7 remains the sole MT5 order submitter; human approval is mandatory for candidate promotion.
+
+Until the full system is complete, the supported operating mode is **Operator-Assisted Analysis**: MT5 runs on the operator's Windows computer; the operator supplies timestamped chart/data snapshots to ChatGPT; ChatGPT returns structured analysis and NO_TRADE where appropriate; the operator independently verifies conditions and manually places/manages any demo order. Analysis inputs, outputs and later outcomes are journaled using the same canonical schemas as agent decisions. This is user-triggered, not continuous background monitoring, and does not imply direct access to localhost or MT5.
+
+See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md). These requirements do not expand the existing M0-only implementation authorization.
