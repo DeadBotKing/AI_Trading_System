@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import os
-import secrets
-
 from app.adapters.mt5.read_api import create_read_only_server
 from scripts.mt5_common import build_read_only_client, load_local_env
 
@@ -15,7 +13,6 @@ def main() -> int:
         raise SystemExit(
             "Set MT5_READ_API_TOKEN in local .env to a random token of at least 32 characters. "
             f"Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\" "
-            f"(example only: {secrets.token_urlsafe(4)})"
         )
     host = os.getenv("MT5_READ_API_HOST", "127.0.0.1")
     port = int(os.getenv("MT5_READ_API_PORT", "8765"))
