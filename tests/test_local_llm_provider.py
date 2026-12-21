@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.error import URLError
 
 import pytest
 from app.adapters.llm.openai_compatible import LocalModelError, OpenAICompatibleNewsProvider
@@ -86,3 +87,22 @@ def test_provider_rejects_non_object_model_output(
 
     with pytest.raises(LocalModelError, match="JSON object"):
         provider.analyze(title="Title", text="Body", schema={})
+
+
+def test_provider_reports_unavailable_local_endpoint_without_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unavailable_urlopen(request: Any, timeout: float) -> _FakeResponse:
+        raise URLError("connection refused")
+
+    monkeypatch.setattr(
+        "app.adapters.llm.openai_compatible.urlopen",
+        unavailable_urlopen,
+    )
+    provider = OpenAICompatibleNewsProvider(
+        base_url="http://127.0.0.1:8888/v1",
+        model="local-test",
+    )
+
+    with pytest.raises(LocalModelError, match="endpoint is unavailable"):
+        provider.analyze(title="Headline", text="Article body.", schema={})
