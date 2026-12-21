@@ -19,6 +19,7 @@ from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 
 FORECAST_SCHEMA_VERSION = "local-scenarios-v1"
 
+
 class ScenarioForecast(BaseModel):
     """Validated, non-executable three-scenario price outlook."""
 
@@ -92,8 +93,7 @@ class LocalScenarioForecaster:
         schema["properties"]["model_version"] = {"type": "string"}
         result: Mapping[str, Any] = self._provider.analyze(
             title=(
-                f"Conditional price scenarios for {features.instrument} "
-                f"{features.timeframe.value}"
+                f"Conditional price scenarios for {features.instrument} {features.timeframe.value}"
             ),
             text=json.dumps(context, ensure_ascii=False, sort_keys=True),
             schema=schema,
