@@ -406,8 +406,10 @@ class Mt5ReadOnlyClient:
         if start_utc >= end_utc:
             raise ValueError("start_utc must be earlier than end_utc")
         try:
+            broker_start = utc_to_broker_time(start_utc, self._broker_timezone).replace(tzinfo=UTC)
+            broker_end = utc_to_broker_time(end_utc, self._broker_timezone).replace(tzinfo=UTC)
             rows = self._module().copy_rates_range(
-                symbol, self._timeframe_constant(timeframe), start_utc, end_utc
+                symbol, self._timeframe_constant(timeframe), broker_start, broker_end
             )
         except Exception as exc:
             raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})") from exc
