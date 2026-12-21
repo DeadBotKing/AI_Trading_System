@@ -7,7 +7,8 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet\nfrom app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
+from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
 from scripts.mt5_common import load_local_env
@@ -56,7 +57,9 @@ def _interpret(values: dict[str, object]) -> list[str]:
     return notes
 
 
-def _build_report(\n    results: list[tuple[str, Timeframe, QuantFeatureSet | Exception]], generated_at: datetime\n) -> str:
+def _build_report(
+    results: list[tuple[str, Timeframe, QuantFeatureSet | Exception]], generated_at: datetime
+) -> str:
     lines = [
         "# گزارش تحلیل کمی بازار",
         "",
