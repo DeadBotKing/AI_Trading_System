@@ -13,7 +13,10 @@ from zoneinfo import ZoneInfo
 DEFAULT_BROKER_TIMEZONE = "Europe/Athens"
 
 
-def broker_epoch_to_utc(epoch_seconds: int | float, timezone_name: str = DEFAULT_BROKER_TIMEZONE) -> datetime:
+def broker_epoch_to_utc(
+    epoch_seconds: int | float,
+    timezone_name: str = DEFAULT_BROKER_TIMEZONE,
+) -> datetime:
     """Interpret epoch's displayed components as broker wall time and return UTC.
 
     Ambiguous/nonexistent DST wall times fail closed; guessing a fold could
