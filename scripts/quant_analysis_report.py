@@ -37,9 +37,13 @@ def _interpret(values: dict[str, object]) -> list[str]:
     rsi = values.get("rsi_14")
     if rsi is not None and not isinstance(rsi, str):
         if rsi >= 70:
-            notes.append("RSI در محدوده بالاست؛ احتمال اشباع خرید باید بررسی شود.")
+            notes.append("RSI در محدوده اشباع خرید است؛ احتمال اصلاح قیمت باید بررسی شود.")
+        elif rsi >= 65:
+            notes.append("RSI به محدوده اشباع خرید نزدیک است؛ مومنتوم صعودی را با احتیاط ارزیابی کنید.")
         elif rsi <= 30:
-            notes.append("RSI در محدوده پایین است؛ احتمال اشباع فروش باید بررسی شود.")
+            notes.append("RSI در محدوده اشباع فروش است؛ احتمال واکنش قیمت باید بررسی شود.")
+        elif rsi <= 35:
+            notes.append("RSI به محدوده اشباع فروش نزدیک است؛ فشار فروش بالاست، اما برگشت قیمت تأیید نشده است.")
         else:
             notes.append("RSI در محدوده میانی است و به‌تنهایی سیگنال اشباع نمی‌دهد.")
 
