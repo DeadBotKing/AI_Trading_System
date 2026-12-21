@@ -33,9 +33,9 @@ def test_provider_posts_to_local_chat_completions_and_parses_json(
         captured["timeout"] = timeout
         captured["payload"] = json.loads(request.data.decode("utf-8"))
         return _FakeResponse(
-            json.dumps(
-                {"choices": [{"message": {"content": '{"direction":"bullish"}'}}]}
-            ).encode("utf-8")
+            json.dumps({"choices": [{"message": {"content": '{"direction":"bullish"}'}}]}).encode(
+                "utf-8"
+            )
         )
 
     monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
