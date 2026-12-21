@@ -174,7 +174,6 @@ def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
     client.close()
 
 
-
 @pytest.mark.parametrize(
     ("broker_wall", "expected_utc"),
     [
