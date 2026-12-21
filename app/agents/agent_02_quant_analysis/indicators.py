@@ -10,7 +10,8 @@ from statistics import pstdev
 
 from app.domain.enums import Timeframe
 
-FEATURE_VERSION = "quant-v1"
+FEATURE_VERSION = "quant-v2"
+_ICHIMOKU_DISPLACEMENT = 26
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +91,82 @@ def _true_ranges(bars: Sequence[PriceBar]) -> list[Decimal]:
     return result
 
 
+def _ichimoku_midpoint(bars: Sequence[PriceBar], period: int) -> Decimal | None:
+    if len(bars) < period:
+        return None
+    window = bars[-period:]
+    highest = max(bar.high for bar in window)
+    lowest = min(bar.low for bar in window)
+    return (highest + lowest) / Decimal(2)
+
+
+def _ichimoku_features(
+    bars: Sequence[PriceBar],
+) -> dict[str, Decimal | str | None]:
+    """Return current Tenkan/Kijun and the cloud visible at the current bar.
+
+    Senkou values are displaced 26 bars forward on a chart. To compare the
+    current close with the cloud visible now, use values calculated 26 bars
+    earlier. No future bar or forward-filled value is accessed.
+    """
+    tenkan = _ichimoku_midpoint(bars, 9)
+    kijun = _ichimoku_midpoint(bars, 26)
+    span_a_history: list[Decimal] = []
+    span_b_history: list[Decimal] = []
+    for end in range(52, len(bars) + 1):
+        window = bars[:end]
+        tenkan_at_end = _ichimoku_midpoint(window, 9)
+        kijun_at_end = _ichimoku_midpoint(window, 26)
+        span_b_at_end = _ichimoku_midpoint(window, 52)
+        if tenkan_at_end is not None and kijun_at_end is not None:
+            span_a_history.append((tenkan_at_end + kijun_at_end) / Decimal(2))
+        if span_b_at_end is not None:
+            span_b_history.append(span_b_at_end)
+
+    span_a = (
+        span_a_history[-_ICHIMOKU_DISPLACEMENT]
+        if len(span_a_history) >= _ICHIMOKU_DISPLACEMENT
+        else None
+    )
+    span_b = (
+        span_b_history[-_ICHIMOKU_DISPLACEMENT]
+        if len(span_b_history) >= _ICHIMOKU_DISPLACEMENT
+        else None
+    )
+    close = bars[-1].close
+    cloud_top = max(span_a, span_b) if span_a is not None and span_b is not None else None
+    cloud_bottom = min(span_a, span_b) if span_a is not None and span_b is not None else None
+
+    price_vs_cloud: str | None = None
+    if cloud_top is not None and cloud_bottom is not None:
+        if close > cloud_top:
+            price_vs_cloud = "above"
+        elif close < cloud_bottom:
+            price_vs_cloud = "below"
+        else:
+            price_vs_cloud = "inside"
+
+    cloud_bias: str | None = None
+    if span_a is not None and span_b is not None:
+        cloud_bias = "bullish" if span_a > span_b else "bearish" if span_a < span_b else "flat"
+
+    tk_state: str | None = None
+    if tenkan is not None and kijun is not None:
+        tk_state = "bullish" if tenkan > kijun else "bearish" if tenkan < kijun else "neutral"
+
+    return {
+        "ichimoku_tenkan_sen": tenkan,
+        "ichimoku_kijun_sen": kijun,
+        "ichimoku_senkou_span_a_visible": span_a,
+        "ichimoku_senkou_span_b_visible": span_b,
+        "ichimoku_cloud_top": cloud_top,
+        "ichimoku_cloud_bottom": cloud_bottom,
+        "ichimoku_price_vs_cloud": price_vs_cloud,
+        "ichimoku_cloud_bias": cloud_bias,
+        "ichimoku_tk_state": tk_state,
+    }
+
+
 def calculate_features(
     *,
     instrument: str,
@@ -101,7 +178,8 @@ def calculate_features(
     """Calculate indicators using only the supplied chronological closed bars.
 
     The caller must obtain bars from PointInTimeDataService and exclude the
-    currently forming candle. Insufficient warm-up returns null values.
+    currently forming candle. Ichimoku's visible cloud is shifted correctly
+    using historical values; incomplete warm-up returns null values.
     """
     if not instrument.strip():
         raise ValueError("instrument must not be empty")
@@ -193,6 +271,7 @@ def calculate_features(
         "support_window": support,
         "resistance_window": resistance,
         "market_regime": regime,
+        **_ichimoku_features(normalized),
     }
     missing = tuple(name for name, value in values.items() if value is None)
     warnings = ("INSUFFICIENT_WARMUP:" + ",".join(missing),) if missing else ()
