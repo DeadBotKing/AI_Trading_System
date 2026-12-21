@@ -25,7 +25,7 @@ def _json_default(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, BaseModel):
         return value.model_dump(mode="json")
-    if is_dataclass(value):
+    if is_dataclass(value) and not isinstance(value, type):
         return asdict(value)
     if hasattr(value, "value"):
         return value.value
@@ -34,9 +34,10 @@ def _json_default(value: Any) -> Any:
 
 def _parse_utc(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
+    offset = parsed.utcoffset()
+    if parsed.tzinfo is None or offset is None:
         raise ValueError("timestamps must include a UTC offset")
-    if parsed.utcoffset().total_seconds() != 0:
+    if offset.total_seconds() != 0:
         raise ValueError("timestamps must be UTC")
     return parsed
 
@@ -86,6 +87,7 @@ def create_read_only_server(
             parsed = urlsplit(self.path)
             query = parse_qs(parsed.query)
             try:
+                payload: Any
                 if parsed.path == "/v1/account":
                     payload = client.account_snapshot()
                 elif parsed.path == "/v1/symbols":
