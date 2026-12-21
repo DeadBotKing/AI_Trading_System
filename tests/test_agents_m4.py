@@ -39,7 +39,7 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
         bars=bars,
         as_of_utc=bars[-1].open_time_utc,
     )
-    assert result.feature_version == "quant-v1"
+    assert result.feature_version == "quant-v2"
     assert result.sample_size == 60
     assert result.values["sma_20"] == Decimal("150.5")
     assert result.values["rsi_14"] == Decimal(100)
