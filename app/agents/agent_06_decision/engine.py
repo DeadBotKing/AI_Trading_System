@@ -139,7 +139,7 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
             neutral_count=len(neutral),
         )
 
-    reason = "all_timeframes_neutral" if len(neutral) == 3 else "insufficient_directional_confirmation"
+    reason = (\n        "all_timeframes_neutral"\n        if len(neutral) == 3\n        else "insufficient_directional_confirmation"\n    )
     return DecisionResult(
         instrument=instrument,
         as_of_utc=as_of_utc,
