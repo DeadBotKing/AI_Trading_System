@@ -68,7 +68,6 @@ def test_quant_service_rejects_naive_as_of_boundary() -> None:
             raise AssertionError("naive as-of timestamp must fail closed")
 
 
-
 def test_quant_service_supports_explicit_bar_close_replay() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
