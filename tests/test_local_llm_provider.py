@@ -63,6 +63,14 @@ def test_provider_rejects_non_loopback_endpoint() -> None:
         )
 
 
+def test_provider_rejects_hostname_that_only_starts_with_localhost() -> None:
+    with pytest.raises(ValueError, match="loopback"):
+        OpenAICompatibleNewsProvider(
+            base_url="http://localhost.attacker.example/v1",
+            model="remote-model",
+        )
+
+
 def test_provider_rejects_non_object_model_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
