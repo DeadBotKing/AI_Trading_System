@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from collections.abc import Sequence
 from statistics import pstdev
-from typing import Sequence
 
 from app.domain.enums import Timeframe
 
@@ -97,7 +97,7 @@ def calculate_features(
     instrument: str,
     timeframe: Timeframe,
     bars: Sequence[PriceBar],
-    as_of_utc: object,
+    as_of_utc: datetime,
     support_resistance_window: int = 20,
 ) -> QuantFeatureSet:
     """Calculate indicators using only the supplied chronological closed bars.
@@ -116,7 +116,11 @@ def calculate_features(
     times = [bar.open_time_utc for bar in bars]
     if times != sorted(times) or len(times) != len(set(times)):
         raise ValueError("bars must be strictly chronological without duplicates")
-    if any(timestamp.tzinfo is None or timestamp.utcoffset() != UTC.utcoffset(timestamp) for timestamp in times):
+    if any(
+        timestamp.tzinfo is None
+        or timestamp.utcoffset() != UTC.utcoffset(timestamp)
+        for timestamp in times
+    ):
         raise ValueError("bar timestamps must be UTC-aware")
     if any(timestamp > as_of_utc for timestamp in times):
         raise ValueError("future bars are not visible at the requested as-of time")
