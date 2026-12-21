@@ -39,6 +39,9 @@ class MarketQuote(ContractModel):
     ask: PositiveDecimal
     observed_at_utc: datetime
     source: str=Field(min_length=1,max_length=128)
+    source_time_epoch_ms: int|None=None
+    broker_timezone: str|None=None
+    broker_time: datetime|None=None
 
     @field_validator("observed_at_utc")
     @classmethod
