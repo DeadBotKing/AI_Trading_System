@@ -6,7 +6,6 @@ import json
 from typing import Any
 
 import pytest
-
 from app.adapters.llm.openai_compatible import LocalModelError, OpenAICompatibleNewsProvider
 
 
