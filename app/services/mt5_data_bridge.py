@@ -180,8 +180,8 @@ def persist_bars(
                 "quality_flags": list(bar.quality_flags),
                 "source_metadata": {
                     "source_time_epoch": bar.source_time_epoch,
-                    "broker_open_time": bar.broker_open_time.isoformat(),
-                    "broker_timezone": "Europe/Athens",
+                    "broker_open_time": bar.broker_open_time.isoformat() if bar.broker_open_time else None,
+                    "broker_timezone": bar.broker_timezone,
                 },
             }
             for bar in batch
