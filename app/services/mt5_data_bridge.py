@@ -183,11 +183,16 @@ def persist_bars(
             for bar in batch
         ]
         if dialect == "postgresql":
-            statement = pg_insert(MarketRecord).values(rows).on_conflict_do_nothing(
-                constraint="uq_market_record_revision"
+            statement = (
+                pg_insert(MarketRecord)
+                .values(rows)
+                .on_conflict_do_nothing(constraint="uq_market_record_revision")
+                .returning(MarketRecord.record_key)
             )
             result = session.execute(statement)
-            count = result.rowcount or 0
+            # psycopg may report rowcount=-1 for INSERT ... ON CONFLICT.
+            # RETURNING provides the exact number of rows actually inserted.
+            count = len(result.fetchall())
         elif dialect == "sqlite":
             statement = sqlite_insert(MarketRecord).values(rows).on_conflict_do_nothing(
                 index_elements=["record_key", "revision_no"]
@@ -280,11 +285,15 @@ def persist_quote(
     }
     dialect = session.get_bind().dialect.name
     if dialect == "postgresql":
-        statement = pg_insert(MarketRecord).values(values).on_conflict_do_nothing(
-            constraint="uq_market_record_revision"
+        statement = (
+            pg_insert(MarketRecord)
+            .values(values)
+            .on_conflict_do_nothing(constraint="uq_market_record_revision")
+            .returning(MarketRecord.record_key)
         )
         result = session.execute(statement)
-        inserted = result.rowcount or 0
+        # Use returned rows instead of rowcount, which can be -1 with psycopg.
+        inserted = len(result.fetchall())
     elif dialect == "sqlite":
         statement = sqlite_insert(MarketRecord).values(values).on_conflict_do_nothing(
             index_elements=["record_key", "revision_no"]

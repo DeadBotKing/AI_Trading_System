@@ -10,6 +10,9 @@ from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 from app.services.mt5_data_bridge import (
     export_bars_csv,
     find_bar_gap_candidates,
@@ -19,8 +22,6 @@ from app.services.mt5_data_bridge import (
     persist_symbol_metadata,
     quote_is_stale,
 )
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 
 
 class FakeMt5:
