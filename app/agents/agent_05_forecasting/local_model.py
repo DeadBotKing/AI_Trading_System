@@ -44,7 +44,7 @@ class ScenarioForecast(BaseModel):
     schema_version: str = FORECAST_SCHEMA_VERSION
 
     @model_validator(mode="after")
-    def validate_scenarios(self) -> "ScenarioForecast":
+    def validate_scenarios(self) -> ScenarioForecast:
         total = self.bullish_probability + self.bearish_probability + self.neutral_probability
         if abs(total - Decimal("1")) > Decimal("0.001"):
             raise ValueError("scenario probabilities must sum to 1")
@@ -91,7 +91,10 @@ class LocalScenarioForecaster:
         schema = ScenarioForecast.model_json_schema()
         schema["properties"]["model_version"] = {"type": "string"}
         result: Mapping[str, Any] = self._provider.analyze(
-            title=f"Conditional price scenarios for {features.instrument} {features.timeframe.value}",
+            title=(
+                f"Conditional price scenarios for {features.instrument} "
+                f"{features.timeframe.value}"
+            ),
             text=json.dumps(context, ensure_ascii=False, sort_keys=True),
             schema=schema,
         )
