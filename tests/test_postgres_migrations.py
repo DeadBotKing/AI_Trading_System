@@ -1,34 +1,53 @@
 """PostgreSQL-only migration and append-only trigger smoke tests."""
+
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, inspect, select, text
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
-
 from app.adapters.mt5.client import Mt5Bar
 from app.data.models import MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_bars, persist_quote
+from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
-pytestmark = pytest.mark.skipif(not os.getenv("DATABASE_URL"),
-                                reason="requires PostgreSQL DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not os.getenv("DATABASE_URL"), reason="requires PostgreSQL DATABASE_URL"
+)
+
 
 def test_migration_created_expected_domain_tables() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     names = set(inspect(engine).get_table_names())
-    expected = {"instruments", "market_records", "news_sources", "news_article_revisions",
-        "news_assessments", "feature_sets", "forecasts", "trade_proposals", "risk_decisions",
-        "trading_events", "research_artifacts", "evaluation_runs", "frozen_predictions",
-        "dataset_snapshots", "cycle_checkpoints", "durable_jobs", "audit_events", "supervisor_records"}
+    expected = {
+        "instruments",
+        "market_records",
+        "news_sources",
+        "news_article_revisions",
+        "news_assessments",
+        "feature_sets",
+        "forecasts",
+        "trade_proposals",
+        "risk_decisions",
+        "trading_events",
+        "research_artifacts",
+        "evaluation_runs",
+        "frozen_predictions",
+        "dataset_snapshots",
+        "cycle_checkpoints",
+        "durable_jobs",
+        "audit_events",
+        "supervisor_records",
+    }
     assert expected.issubset(names)
     columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
     assert {"tick_volume", "spread_points", "source_metadata"}.issubset(columns)
     engine.dispose()
+
 
 def test_market_records_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
@@ -67,7 +86,6 @@ def test_market_records_are_append_only() -> None:
     engine.dispose()
 
 
-
 def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     symbol = f"CI{uuid4().hex[:12]}"
@@ -103,9 +121,10 @@ def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
             select(MarketRecord).where(MarketRecord.record_key.startswith(f"mt5:{symbol}:M5:"))
         )
         stored_quote = session.scalar(
-            select(MarketRecord).where(MarketRecord.record_key == (
-                f"mt5:{symbol}:tick:{quote.observed_at_utc.isoformat()}"
-            ))
+            select(MarketRecord).where(
+                MarketRecord.record_key
+                == (f"mt5:{symbol}:tick:{quote.observed_at_utc.isoformat()}")
+            )
         )
         assert first_bar.inserted == 1
         assert second_bar.duplicates == 1

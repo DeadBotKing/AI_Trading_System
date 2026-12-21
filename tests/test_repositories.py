@@ -1,14 +1,14 @@
 """Repository, queue and unit-of-work transaction tests."""
+
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, event, select
-from sqlalchemy.engine import Connection
-from sqlalchemy.orm import Session, sessionmaker
-
 from app.data.models import Base, DurableJob
 from app.data.repositories import DurableJobRepository
 from app.data.unit_of_work import SqlAlchemyUnitOfWork
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session, sessionmaker
 
 
 def factory() -> sessionmaker[Session]:
@@ -19,9 +19,7 @@ def factory() -> sessionmaker[Session]:
     # transaction boundaries explicit so nested repository savepoints behave
     # like the PostgreSQL transaction semantics exercised in production.
     @event.listens_for(engine, "connect")
-    def _disable_driver_transaction_control(
-        dbapi_connection: Any, _connection_record: Any
-    ) -> None:
+    def _disable_driver_transaction_control(dbapi_connection: Any, _connection_record: Any) -> None:
         dbapi_connection.isolation_level = None
 
     @event.listens_for(engine, "begin")

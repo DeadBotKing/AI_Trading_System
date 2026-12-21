@@ -1,10 +1,11 @@
 """Export previously ingested MT5 bars from PostgreSQL to CSV."""
+
 from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict
 import os
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from typing import Any
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import export_bars_csv
+
 from scripts.mt5_common import load_local_env
 
 

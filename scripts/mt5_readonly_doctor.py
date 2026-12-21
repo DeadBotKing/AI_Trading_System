@@ -1,4 +1,5 @@
 """Verify the configured demo MT5 terminal without sending any trade requests."""
+
 from __future__ import annotations
 
 import argparse
@@ -9,6 +10,7 @@ from enum import Enum
 from typing import Any
 
 from app.domain.enums import Timeframe
+
 from scripts.mt5_common import build_read_only_client, load_local_env
 
 

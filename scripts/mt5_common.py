@@ -1,4 +1,5 @@
 """Shared local configuration for the read-only MT5 operator scripts."""
+
 from __future__ import annotations
 
 import os

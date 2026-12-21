@@ -1,4 +1,5 @@
 """Import the maximum available MT5 bar history into PostgreSQL, read-only at broker side."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,6 +13,7 @@ from typing import Any
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import ingest_available_history, persist_quote
+
 from scripts.mt5_common import build_read_only_client, load_local_env
 
 
@@ -45,9 +47,7 @@ def main() -> int:
         parser.error("DATABASE_URL must be configured in local .env")
     symbols = tuple(item.strip() for item in args.symbols.split(",") if item.strip())
     timeframes = tuple(
-        Timeframe(item.strip().upper())
-        for item in args.timeframes.split(",")
-        if item.strip()
+        Timeframe(item.strip().upper()) for item in args.timeframes.split(",") if item.strip()
     )
     if not symbols or not timeframes:
         parser.error("At least one symbol and timeframe are required")
@@ -82,9 +82,7 @@ def main() -> int:
                     )
                 )
             except Exception as exc:
-                failures.append(
-                    {"symbol": symbol, "error": f"quote_snapshot_failed: {exc}"}
-                )
+                failures.append({"symbol": symbol, "error": f"quote_snapshot_failed: {exc}"})
             for timeframe in timeframes:
                 try:
                     with session_scope(sessions) as session:

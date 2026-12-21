@@ -4,11 +4,11 @@ MT5's returned epoch is retained as source evidence. For brokers that encode
 server wall time in the epoch fields, reinterpret the UTC-shaped components in
 the configured IANA broker timezone before converting to canonical UTC.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
-
 
 DEFAULT_BROKER_TIMEZONE = "Europe/Athens"
 
@@ -44,7 +44,9 @@ def broker_epoch_to_utc(
     return selected.astimezone(UTC)
 
 
-def utc_to_broker_time(value_utc: datetime, timezone_name: str = DEFAULT_BROKER_TIMEZONE) -> datetime:
+def utc_to_broker_time(
+    value_utc: datetime, timezone_name: str = DEFAULT_BROKER_TIMEZONE
+) -> datetime:
     """Render a UTC-aware instant in broker local time."""
     if value_utc.tzinfo is None or value_utc.utcoffset() != UTC.utcoffset(value_utc):
         raise ValueError("value_utc must be UTC-aware")
