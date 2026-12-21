@@ -116,6 +116,7 @@ def test_agent_5_returns_neutral_when_components_conflict() -> None:
             price_vs_cloud="below",
             cloud_bias="bearish",
             tk_state="bearish",
+            chikou_state="bearish",
         )
     )
 
