@@ -84,9 +84,7 @@ def _true_ranges(bars: Sequence[PriceBar]) -> list[Decimal]:
     for bar in bars:
         candidates = [bar.high - bar.low]
         if previous_close is not None:
-            candidates.extend(
-                (abs(bar.high - previous_close), abs(bar.low - previous_close))
-            )
+            candidates.extend((abs(bar.high - previous_close), abs(bar.low - previous_close)))
         result.append(max(candidates))
         previous_close = bar.close
     return result
@@ -117,8 +115,7 @@ def calculate_features(
     if times != sorted(times) or len(times) != len(set(times)):
         raise ValueError("bars must be strictly chronological without duplicates")
     if any(
-        timestamp.tzinfo is None
-        or timestamp.utcoffset() != UTC.utcoffset(timestamp)
+        timestamp.tzinfo is None or timestamp.utcoffset() != UTC.utcoffset(timestamp)
         for timestamp in times
     ):
         raise ValueError("bar timestamps must be UTC-aware")
@@ -140,8 +137,7 @@ def calculate_features(
     closes = [bar.close for bar in normalized]
     ranges = _true_ranges(normalized)
     returns = [
-        float((right / left) - Decimal(1))
-        for left, right in zip(closes, closes[1:], strict=False)
+        float((right / left) - Decimal(1)) for left, right in zip(closes, closes[1:], strict=False)
     ]
     volatility = Decimal(str(pstdev(returns))) if len(returns) >= 2 else None
     sma20 = _sma(closes, 20)
@@ -159,9 +155,7 @@ def calculate_features(
                 macd_series.append(fast - slow)
         signal = _ema(macd_series, 9)
     rsi14 = _rsi(closes)
-    atr14 = (
-        sum(ranges[-14:], Decimal(0)) / Decimal(14) if len(ranges) >= 14 else None
-    )
+    atr14 = sum(ranges[-14:], Decimal(0)) / Decimal(14) if len(ranges) >= 14 else None
     bollinger_mid = _sma(closes, 20)
     bollinger_upper = None
     bollinger_lower = None

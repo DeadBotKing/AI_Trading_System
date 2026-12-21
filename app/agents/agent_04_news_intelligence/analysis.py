@@ -38,8 +38,7 @@ class NewsIntelligence(ContractModel):
 class NewsAnalysisProvider(Protocol):
     """Shared local-model adapter; providers return structured JSON-like data."""
 
-    def analyze(self, *, title: str, text: str, schema: Mapping[str, Any]) -> Mapping[str, Any]:
-        ...
+    def analyze(self, *, title: str, text: str, schema: Mapping[str, Any]) -> Mapping[str, Any]: ...
 
 
 class NewsIntelligenceAnalyzer:
