@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.agents.agent_05_forecasting.baseline import ForecastResult
 from app.agents.agent_06_decision.engine import DecisionResult
-from app.domain.enums import DecisionAction
 
 _SYSTEM_PROMPT = (
     "You are a cautious trading decision analyst. Explain the supplied "
@@ -46,9 +44,6 @@ class LocalDecisionExplainer:
         decision: DecisionResult,
         forecasts: Sequence[ForecastResult],
     ) -> DecisionNarrative:
-        if decision.action in (DecisionAction.BUY, DecisionAction.SELL):
-            # The action is already determined by the deterministic multi-timeframe engine.
-            pass
         context: dict[str, Any] = {
             "instrument": decision.instrument,
             "as_of_utc": decision.as_of_utc.isoformat() if decision.as_of_utc else None,
