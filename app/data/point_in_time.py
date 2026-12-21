@@ -1,11 +1,25 @@
 """Read-only, as-of-scoped market and news retrieval."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.data.models import MarketRecord, NewsArticleRevision
+
+MarketAvailabilityMode = Literal["observed", "bar_close_replay"]
+
+_TIMEFRAME_LENGTHS = {
+    "M1": timedelta(minutes=1),
+    "M5": timedelta(minutes=5),
+    "M15": timedelta(minutes=15),
+    "M30": timedelta(minutes=30),
+    "H1": timedelta(hours=1),
+    "H4": timedelta(hours=4),
+    "D1": timedelta(days=1),
+    "W1": timedelta(days=7),
+}
 
 
 class InvalidAsOf(ValueError):
@@ -18,24 +32,65 @@ def _validate_as_of(as_of_utc: datetime) -> None:
 
 
 class PointInTimeDataService:
-    """Expose only records both occurring and becoming available by as_of_utc."""
+    """Expose observed records or explicitly simulated closed-bar history."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
 
     def market_records(
-        self, *, as_of_utc: datetime, instrument: str, timeframe: str | None = None
+        self,
+        *,
+        as_of_utc: datetime,
+        instrument: str,
+        timeframe: str | None = None,
+        availability_mode: MarketAvailabilityMode = "observed",
+        replay_delay: timedelta = timedelta(seconds=2),
     ) -> list[MarketRecord]:
+        """Return market records visible under the selected availability policy.
+
+        Observed mode enforces the real ingestion timestamp and selects the
+        latest revision known by the boundary. Bar-close replay is a synthetic
+        historical-replay policy for OHLC bars: visibility begins at nominal
+        candle close plus replay_delay. It selects the first persisted revision
+        so later corrections are not silently substituted into replay. This
+        does not claim a downloaded snapshot reproduces the exact data a trader
+        historically saw.
+        """
         _validate_as_of(as_of_utc)
+        if availability_mode not in ("observed", "bar_close_replay"):
+            raise ValueError(f"unsupported market availability mode: {availability_mode!r}")
+
         filters = [
             MarketRecord.event_time_utc <= as_of_utc,
-            MarketRecord.available_at_utc <= as_of_utc,
             MarketRecord.instrument == instrument,
         ]
         if timeframe is not None:
             filters.append(MarketRecord.timeframe == timeframe)
-        latest_revision = (
-            select(MarketRecord.record_key, func.max(MarketRecord.revision_no).label("revision_no"))
+
+        if availability_mode == "observed":
+            filters.append(MarketRecord.available_at_utc <= as_of_utc)
+            revision_number = func.max(MarketRecord.revision_no)
+        else:
+            if timeframe is None:
+                raise ValueError("timeframe is required for bar_close_replay")
+            if replay_delay < timedelta(0):
+                raise ValueError("replay_delay must not be negative")
+            interval = _TIMEFRAME_LENGTHS.get(timeframe)
+            if interval is None:
+                raise ValueError(f"unsupported replay timeframe: {timeframe!r}")
+            filters.extend(
+                [
+                    MarketRecord.record_kind == "bar",
+                    MarketRecord.event_time_utc <= as_of_utc - interval - replay_delay,
+                ]
+            )
+            revision_number = func.min(MarketRecord.revision_no)
+
+        selected_revision = (
+            select(
+                MarketRecord.record_key,
+                revision_number.label("revision_no"),
+            )
             .where(*filters)
             .group_by(MarketRecord.record_key)
             .subquery()
@@ -43,14 +98,16 @@ class PointInTimeDataService:
         stmt = (
             select(MarketRecord)
             .join(
-                latest_revision,
-                (MarketRecord.record_key == latest_revision.c.record_key)
-                & (MarketRecord.revision_no == latest_revision.c.revision_no),
+                selected_revision,
+                (MarketRecord.record_key == selected_revision.c.record_key)
+                & (MarketRecord.revision_no == selected_revision.c.revision_no),
             )
             .where(MarketRecord.instrument == instrument)
         )
         if timeframe is not None:
             stmt = stmt.where(MarketRecord.timeframe == timeframe)
+        if availability_mode == "bar_close_replay":
+            stmt = stmt.where(MarketRecord.record_kind == "bar")
         return list(self._session.scalars(stmt.order_by(MarketRecord.event_time_utc)))
 
     def news_articles(
