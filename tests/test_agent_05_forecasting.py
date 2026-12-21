@@ -21,6 +21,7 @@ def _features(
     price_vs_cloud: str = "above",
     cloud_bias: str = "bullish",
     tk_state: str = "bullish",
+    chikou_state: str = "bullish",
     warnings: tuple[str, ...] = (),
 ) -> QuantFeatureSet:
     return QuantFeatureSet(
@@ -37,6 +38,7 @@ def _features(
             "ichimoku_price_vs_cloud": price_vs_cloud,
             "ichimoku_cloud_bias": cloud_bias,
             "ichimoku_tk_state": tk_state,
+            "ichimoku_chikou_state": chikou_state,
         },
         warnings=warnings,
     )
@@ -56,7 +58,12 @@ def test_agent_5_returns_up_when_four_components_agree() -> None:
 
 def test_agent_5_returns_up_with_three_votes_and_neutral_ichimoku() -> None:
     result = forecast_direction(
-        _features(price_vs_cloud="inside", cloud_bias="flat", tk_state="neutral")
+        _features(
+            price_vs_cloud="inside",
+            cloud_bias="flat",
+            tk_state="neutral",
+            chikou_state="neutral",
+        )
     )
 
     assert result.direction is ForecastDirection.UP
@@ -74,6 +81,7 @@ def test_agent_5_returns_down_when_bearish_components_agree() -> None:
             price_vs_cloud="below",
             cloud_bias="bearish",
             tk_state="bearish",
+            chikou_state="bearish",
         )
     )
 
