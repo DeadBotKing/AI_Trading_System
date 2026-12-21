@@ -2,11 +2,11 @@
 
 ## 1. Principle
 
-All LLM inference used by the application must run locally on the Windows 11 host. Internet access is permitted for approved market/news sources and model downloads, but trading decisions must not depend on a cloud LLM provider.
+All LLM inference used by the application must run locally on the Windows 11 host. Internet access is permitted for approved market/news sources and model downloads, but trading decisions must not depend on a paid or cloud LLM provider. The required v1 path is a locally hosted model served by Unsloth Desktop/Studio through its OpenAI-compatible API. The application must remain runtime-neutral behind its own provider interface; Ollama is not a required or assumed dependency.
 
 ## 2. Model-serving abstraction
 
-Implement a provider interface so Ollama is replaceable. The application must check model availability, model identifier/version, context limits, response latency and health. Use structured JSON outputs validated against Pydantic schemas. Invalid output is rejected and must never reach execution.
+Implement a provider interface independent of any model runtime. The initial adapter targets Unsloth's OpenAI-compatible local API, with configurable base URL, model identifier and timeout. The application must check endpoint/model availability, model identifier/version where exposed, context limits where exposed, response latency and health. Use structured JSON outputs validated against Pydantic schemas. Invalid output is rejected and must never reach execution. Do not add an Ollama dependency or provider configuration.
 
 ## 3. Model allocation
 
@@ -33,7 +33,7 @@ Never ask an LLM to calculate final position size or authorize its own order.
 
 Store model name, exact version/digest, quantization, runtime, prompt/schema version, evaluation results and artifact hash. A model update creates a new immutable version and must pass regression tests. Rollback must be supported.
 
-Fine-tuning is out of initial scope. Consider it only after collecting a clean, licensed, reviewed dataset and demonstrating that prompting or smaller task-specific models are insufficient.
+Unsloth is the selected local model runtime and supports both inference and fine-tuning workflows. Fine-tuning remains out of initial scope: first establish a reproducible inference baseline and evaluation set. Consider Unsloth LoRA/QLoRA fine-tuning only after collecting a clean, licensed, reviewed dataset and demonstrating that prompting or smaller task-specific models are insufficient. Fine-tuned candidates must pass Agent 10 evaluation and operator approval before use.
 
 ## 6. Resource controls
 
@@ -54,3 +54,11 @@ If the local model is unavailable or returns malformed/low-confidence output, ma
 ## 9. Shared local inference for independent agents (D9)
 
 All ten agents remain separate logical specialists with their own responsibilities, state, permissions, inputs/outputs and audit trail. They submit semantic tasks to a shared local model-serving/provider layer rather than loading ten independent model instances by default. Reuse a loaded model where supported; apply bounded queues, request priorities, timeouts, per-agent context/prompt boundaries and concurrency limits based on measured CPU/RAM. Orchestration does not imply all agents run simultaneously. Shared inference never grants shared authority: only Agent 7 submits MT5 orders, and deterministic Agent 8 approval remains mandatory.
+## 10. Unsloth and OpenBot integration decision
+
+- Unsloth Desktop/Studio is the local model runtime and model-management surface. The Python application talks to its local OpenAI-compatible API through an adapter; it does not embed or import Unsloth internals into agent business logic.
+- OpenBot is the operator-facing agent workspace. Connect the existing Python agents to OpenBot through AG-UI endpoints/adapters while retaining their prompts, permissions, state machine, database contracts and execution controls in this repository.
+- OpenBot is not the authoritative trading orchestrator. The persisted workflow state machine and deterministic risk/execution services in this repository remain authoritative. OpenBot approvals and UI interactions must not bypass Agent 8 risk approval or Agent 7's exclusive order-submission boundary.
+- OpenBot's application template is MIT-licensed. Its Intelligence service has separate licensing/terms; the personal local desktop path has a free local license, while production/team self-hosting may require a paid license. The v1 requirement is personal local use only; do not assume every OpenBot deployment mode is free.
+- Keep the core application usable if OpenBot is unavailable. OpenBot is a workspace integration, not a runtime dependency of market collection, backtesting, risk checks or MT5 demo safety.
+- No paid model API, paid agent service, cloud inference fallback or paid OpenBot production service is required for v1. Any future exception requires explicit operator approval.
