@@ -64,6 +64,21 @@ def test_agent_2_rejects_non_chronological_bars() -> None:
         )
 
 
+def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    bars = (
+        PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+        PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+    )
+    with pytest.raises(ValueError, match="future bars"):
+        calculate_features(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            bars=bars,
+            as_of_utc=now,
+        )
+
+
 def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
     config = NewsSourceConfig(
         source_key="fixture",
