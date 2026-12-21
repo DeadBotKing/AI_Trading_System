@@ -97,7 +97,10 @@ def _build_report(
                 "",
                 f"- **تصمیم Agent 06: {decision.action.value}**",
                 f"- دلیل: {', '.join(decision.reason_codes)}",
-                f"- تایم‌فریم‌های تأییدکننده: {', '.join(decision.supporting_timeframes) or 'ندارد'}",
+                (
+                    "- تایم‌فریم‌های تأییدکننده: "
+                    f"{', '.join(decision.supporting_timeframes) or 'ندارد'}"
+                ),
                 f"- تایم‌فریم‌های متعارض: {', '.join(decision.opposing_timeframes) or 'ندارد'}",
                 "",
                 "---",
@@ -204,7 +207,8 @@ def main() -> int:
         for symbol in symbols
     )
     print(f"Decisions generated: {decisions}")
-    print(f"Local scenario forecasts completed: {sum(len(items) for items in scenario_forecasts.values())}")
+    scenario_count = sum(len(items) for items in scenario_forecasts.values())
+    print(f"Local scenario forecasts completed: {scenario_count}")
     print(f"Local scenario forecasts failed: {len(scenario_errors)}")
     return 1 if errors or scenario_errors else 0
 
