@@ -34,21 +34,32 @@ def test_market_records_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     with Session(engine) as session:
         now = "2026-01-01T00:00:00+00:00"
-        session.execute(text("""INSERT INTO market_records
-            (record_key,revision_no,record_kind,instrument,event_time_utc,available_at_utc,
-             source,quality_flags,tick_volume,spread_points) VALUES
-             ('trigger-test',1,'tick','EURUSD',:now,:now,'ci','[]',25,3)"""),
-            {"now": now})
+        # market_records is append-only, so use a fresh key on every run rather
+        # than attempting to delete a fixture row after the test.
+        record_key = f"trigger-test:{uuid4().hex}"
+        session.execute(
+            text(
+                """INSERT INTO market_records
+                (record_key,revision_no,record_kind,instrument,event_time_utc,available_at_utc,
+                 source,quality_flags,tick_volume,spread_points) VALUES
+                 (:record_key,1,'tick','EURUSD',:now,:now,'ci','[]',25,3)"""
+            ),
+            {"now": now, "record_key": record_key},
+        )
         session.commit()
         with pytest.raises(DBAPIError):
-            session.execute(text("UPDATE market_records SET source='mutated' WHERE record_key='trigger-test'"))
+            session.execute(
+                text("UPDATE market_records SET source='mutated' WHERE record_key=:record_key"),
+                {"record_key": record_key},
+            )
             session.commit()
         session.rollback()
         result = session.execute(
             text(
                 "SELECT source,tick_volume,spread_points FROM market_records "
-                "WHERE record_key='trigger-test'"
-            )
+                "WHERE record_key=:record_key"
+            ),
+            {"record_key": record_key},
         ).one()
         assert result.source == "ci"
         assert result.tick_volume == 25
