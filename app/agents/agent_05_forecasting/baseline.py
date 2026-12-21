@@ -7,6 +7,7 @@ It consumes only a point-in-time QuantFeatureSet produced by Agent 2.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -26,7 +27,7 @@ class ForecastResult:
 
     instrument: str
     timeframe: str
-    as_of_utc: object
+    as_of_utc: datetime
     direction: ForecastDirection
     confidence_score: Decimal
     evidence: tuple[str, ...]
@@ -74,8 +75,11 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
     macd = values["macd"]
     macd_signal = values["macd_signal"]
     rsi = values["rsi_14"]
-    if not isinstance(regime, str) or not all(
-        isinstance(value, Decimal) for value in (macd, macd_signal, rsi)
+    if (
+        not isinstance(regime, str)
+        or not isinstance(macd, Decimal)
+        or not isinstance(macd_signal, Decimal)
+        or not isinstance(rsi, Decimal)
     ):
         return ForecastResult(
             instrument=features.instrument,
@@ -117,11 +121,11 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
         direction = ForecastDirection.NEUTRAL
         agreeing = max(up_votes, down_votes)
 
-    confidence = (
-        Decimal(agreeing) / Decimal(len(votes)) if votes else Decimal("0")
-    )
+    confidence = Decimal(agreeing) / Decimal(len(votes)) if votes else Decimal("0")
     evidence = tuple(
-        label for label, vote in votes if direction is ForecastDirection.NEUTRAL or vote is direction
+        label
+        for label, vote in votes
+        if direction is ForecastDirection.NEUTRAL or vote is direction
     )
     warnings = (
         ("signals_conflict_or_no_directional_consensus",)
