@@ -2,12 +2,11 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.models import Base, MarketRecord
 from app.domain.enums import Timeframe
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 
 def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
