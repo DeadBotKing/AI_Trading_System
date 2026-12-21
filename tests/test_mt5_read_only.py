@@ -279,7 +279,9 @@ def test_data_bridge_persists_broker_metadata_and_idempotent_bars() -> None:
         assert instrument.contract_spec["contract_size"] == "100000.0"
         assert first.inserted == 1 and first.duplicates == 0
         assert second.inserted == 0 and second.duplicates == 1
-        assert len(session.scalars(select(MarketRecord)).all()) == 1
+        stored = session.scalars(select(MarketRecord)).one()
+        assert stored.source_metadata["broker_timezone"] == "Europe/Athens"
+        assert isinstance(stored.source_metadata["source_time_epoch"], int)
         assert len(session.scalars(select(Instrument)).all()) == 1
     client.close()
     engine.dispose()
