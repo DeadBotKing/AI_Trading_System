@@ -41,7 +41,7 @@ class ApiFakeMt5:
                 "Rate",
                 (),
                 {
-                    "time": int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                    "time": int(datetime(2026, 1, 1, 2, tzinfo=UTC).timestamp()),
                     "open": 1.1,
                     "high": 1.2,
                     "low": 1.0,
