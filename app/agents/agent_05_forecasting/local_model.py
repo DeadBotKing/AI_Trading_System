@@ -18,14 +18,6 @@ from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 
 FORECAST_SCHEMA_VERSION = "local-scenarios-v1"
-_SYSTEM_PROMPT = (
-    "You are a cautious quantitative market analyst. Produce conditional "
-    "scenario analysis, not certainty or trading instructions. Use only the "
-    "provided point-in-time market data. Never invent a current price, indicator, "
-    "event, or evidence. Scenario probabilities are subjective model estimates, "
-    "not statistically calibrated probabilities. Respect the supplied JSON schema."
-)
-
 
 class ScenarioForecast(BaseModel):
     """Validated, non-executable three-scenario price outlook."""
