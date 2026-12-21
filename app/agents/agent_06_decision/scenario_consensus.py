@@ -58,9 +58,7 @@ def decide_with_scenarios(
     directions = [_scenario_direction(item) for item in scenario_forecasts]
     expected = technical_decision.action
     supporting = sum(direction is expected for direction in directions)
-    opposing = sum(
-        direction is not None and direction is not expected for direction in directions
-    )
+    opposing = sum(direction is not None and direction is not expected for direction in directions)
     if supporting < 2 or opposing:
         return _blocked(technical_decision, "scenario_confirmation_missing_or_conflicting")
     return technical_decision
