@@ -28,6 +28,7 @@ class OpenAICompatibleNewsProvider:
         model: str,
         api_key: str | None = None,
         timeout_seconds: float = 60.0,
+        system_prompt: str = "You are a cautious financial-news analyst. Follow the requested JSON schema.",
     ) -> None:
         normalized_url = base_url.strip().rstrip("/")
         parsed_url = urlsplit(normalized_url)
@@ -46,6 +47,9 @@ class OpenAICompatibleNewsProvider:
         self._model = model.strip()
         self._api_key = api_key.strip() if api_key and api_key.strip() else None
         self._timeout_seconds = timeout_seconds
+        if not system_prompt.strip():
+            raise ValueError("system_prompt must not be empty")
+        self._system_prompt = system_prompt.strip()
 
     def analyze(
         self,
@@ -72,8 +76,7 @@ class OpenAICompatibleNewsProvider:
                     {
                         "role": "system",
                         "content": (
-                            "You are a cautious financial-news analyst. "
-                            "Follow the requested JSON schema."
+                            self._system_prompt
                         ),
                     },
                     {"role": "user", "content": prompt},
