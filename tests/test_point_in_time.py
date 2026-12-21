@@ -175,3 +175,88 @@ def test_naive_as_of_is_rejected() -> None:
             pass
         else:
             raise AssertionError("naive as_of must fail closed")
+
+
+
+def test_bar_close_replay_uses_synthetic_close_time_and_first_revision() -> None:
+    with make_session() as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key="replay-bar",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=dt(0),
+                    available_at_utc=dt(20),
+                    open="1.0",
+                    high="1.2",
+                    low="0.9",
+                    close="1.1",
+                    source="MetaTrader5",
+                ),
+                MarketRecord(
+                    record_key="replay-bar",
+                    revision_no=2,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=dt(0),
+                    available_at_utc=dt(30),
+                    open="1.0",
+                    high="1.3",
+                    low="0.9",
+                    close="1.2",
+                    source="later-correction",
+                ),
+            ]
+        )
+        session.commit()
+        service = PointInTimeDataService(session)
+
+        before_available = service.market_records(
+            as_of_utc=dt(5) + timedelta(seconds=1),
+            instrument="EURUSD",
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        after_replay_close = service.market_records(
+            as_of_utc=dt(5) + timedelta(seconds=2),
+            instrument="EURUSD",
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+
+        assert before_available == []
+        assert len(after_replay_close) == 1
+        assert after_replay_close[0].revision_no == 1
+        assert after_replay_close[0].available_at_utc == dt(20)
+
+
+def test_bar_close_replay_requires_timeframe_and_nonnegative_delay() -> None:
+    with make_session() as session:
+        service = PointInTimeDataService(session)
+        try:
+            service.market_records(
+                as_of_utc=dt(10),
+                instrument="EURUSD",
+                availability_mode="bar_close_replay",
+            )
+        except ValueError as exc:
+            assert "timeframe is required" in str(exc)
+        else:
+            raise AssertionError("replay mode must require a timeframe")
+
+        try:
+            service.market_records(
+                as_of_utc=dt(10),
+                instrument="EURUSD",
+                timeframe="M5",
+                availability_mode="bar_close_replay",
+                replay_delay=timedelta(seconds=-1),
+            )
+        except ValueError as exc:
+            assert "must not be negative" in str(exc)
+        else:
+            raise AssertionError("negative replay delay must be rejected")
