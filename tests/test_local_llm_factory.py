@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
+from typing import Any
+
 import pytest
 
 from app.adapters.llm.openai_compatible import OpenAICompatibleNewsProvider
@@ -77,12 +81,6 @@ def test_provider_factory_constructs_expected_local_provider() -> None:
 def test_agent_4_factory_runs_analysis_through_local_chat_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from datetime import UTC, datetime
-    import json
-    from typing import Any
-
-    from app.adapters.llm.openai_compatible import LocalModelError
-
     class FakeResponse:
         def __init__(self, payload: bytes) -> None:
             self.payload = payload
