@@ -114,7 +114,7 @@ def _ichimoku_features(
     span_a_history: list[Decimal] = []
     span_b_history: list[Decimal] = []
     for end in range(52, len(bars) + 1):
-        window = bars[:end]
+        window = bars[end - 52 : end]
         tenkan_at_end = _ichimoku_midpoint(window, 9)
         kijun_at_end = _ichimoku_midpoint(window, 26)
         span_b_at_end = _ichimoku_midpoint(window, 52)
