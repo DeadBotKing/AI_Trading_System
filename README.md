@@ -7,7 +7,8 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 - Instruments: `EURUSD`, `XAUUSD`, `BTCUSD` (broker symbol names are configurable).
 - Trading terminal: MetaTrader 5.
 - Execution: automated **demo-account only** in v1.
-- AI inference: local models; no cloud LLM dependency in the trading decision path.
+- AI inference: Unsloth Desktop/Studio serving local models through an OpenAI-compatible API; no paid/cloud LLM dependency in the trading decision path.
+- Agent workspace: OpenBot (personal local desktop setup) connected to repository-owned agents through AG-UI; core orchestration and trading safety remain in this repository.
 - UI: local web dashboard, initially served at `http://127.0.0.1:<configured-port>`.
 - Host: Windows 11.
 - Research and evaluation: leakage-free walk-forward testing with point-in-time data access.
