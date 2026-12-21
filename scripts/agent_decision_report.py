@@ -9,7 +9,9 @@ from pathlib import Path
 
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.agents.agent_05_forecasting.baseline import ForecastResult, forecast_direction
-from app.agents.agent_06_decision.engine import decide
+from app.agents.agent_05_forecasting.factory import build_local_scenario_forecaster
+from app.agents.agent_05_forecasting.local_model import ScenarioForecast
+from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
 
@@ -21,7 +23,9 @@ _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
 def _build_report(
     symbols: list[str],
     forecasts: dict[str, list[ForecastResult]],
+    scenario_forecasts: dict[str, list[ScenarioForecast]],
     errors: dict[tuple[str, Timeframe], str],
+    scenario_errors: dict[tuple[str, Timeframe], str],
     generated_at: datetime,
 ) -> str:
     lines = [
@@ -29,8 +33,8 @@ def _build_report(
         "",
         f"- زمان تولید (UTC): {generated_at.isoformat()}",
         "- تایم‌فریم‌های تصمیم: M5، M15 و H1",
-        "- Agent 05: روند، MACD، RSI و ایچیموکو",
-        "- Agent 06: اجماع محافظه‌کارانه حداقل دو تایم‌فریم",
+        "- Agent 05: تحلیل تکنیکال + سناریوهای مدل زبانی محلی",
+        "- Agent 06: اجماع تکنیکال با تأیید مستقل سناریوهای مدل محلی",
         "- نوع اجرا: فقط تحلیل و گزارش؛ بدون ارسال سفارش",
         "",
         (
@@ -48,10 +52,19 @@ def _build_report(
                 (item for item in symbol_forecasts if item.timeframe == timeframe.value),
                 None,
             )
+            scenario_error = scenario_errors.get((symbol, timeframe))
+            scenario = next(
+                (
+                    item
+                    for item in scenario_forecasts.get(symbol, [])
+                    if item.timeframe == timeframe.value
+                ),
+                None,
+            )
             if error is not None:
-                lines.append(f"- **{timeframe.value}:** خطای تحلیل: {error}")
+                lines.append(f"- **{timeframe.value}:** خطای تحلیل تکنیکال: {error}")
             elif result is None:
-                lines.append(f"- **{timeframe.value}:** پیش‌بینی موجود نیست.")
+                lines.append(f"- **{timeframe.value}:** پیش‌بینی تکنیکال موجود نیست.")
             else:
                 lines.append(
                     f"- **{timeframe.value}: {result.direction.value}** — "
@@ -63,8 +76,22 @@ def _build_report(
                     lines.append("  - شواهد: " + "؛ ".join(result.evidence))
                 if result.warnings:
                     lines.append("  - هشدار: " + "؛ ".join(result.warnings))
+            if scenario_error is not None:
+                lines.append(f"  - خطای مدل محلی: {scenario_error}")
+            elif scenario is not None:
+                lines.append(
+                    "  - سناریوی مدل محلی: "
+                    f"صعودی {scenario.bullish_probability:.0%}، "
+                    f"نزولی {scenario.bearish_probability:.0%}، "
+                    f"خنثی {scenario.neutral_probability:.0%}؛ "
+                    f"افق {scenario.horizon_bars} کندل"
+                )
+                lines.append(f"  - عدم‌قطعیت: {scenario.uncertainty}")
 
-        decision = decide(symbol_forecasts)
+        decision = decide_with_scenarios(
+            symbol_forecasts,
+            scenario_forecasts.get(symbol, []),
+        )
         lines.extend(
             [
                 "",
@@ -114,7 +141,17 @@ def main() -> int:
     engine = build_engine(database_url)
     sessions = build_session_factory(engine)
     forecasts: dict[str, list[ForecastResult]] = {symbol: [] for symbol in symbols}
+    scenario_forecasts: dict[str, list[ScenarioForecast]] = {
+        symbol: [] for symbol in symbols
+    }
     errors: dict[tuple[str, Timeframe], str] = {}
+    scenario_errors: dict[tuple[str, Timeframe], str] = {}
+    try:
+        scenario_forecaster = build_local_scenario_forecaster()
+        scenario_setup_error = None
+    except Exception as exc:
+        scenario_forecaster = None
+        scenario_setup_error = f"{type(exc).__name__}: {exc}"
     try:
         for symbol in symbols:
             for timeframe in _REQUIRED_TIMEFRAMES:
@@ -126,12 +163,32 @@ def main() -> int:
                             as_of_utc=generated_at,
                         )
                     forecasts[symbol].append(forecast_direction(features))
+                    if scenario_forecaster is None:
+                        scenario_errors[(symbol, timeframe)] = (
+                            scenario_setup_error or "local model is not configured"
+                        )
+                    else:
+                        try:
+                            scenario_forecasts[symbol].append(
+                                scenario_forecaster.forecast(features)
+                            )
+                        except Exception as model_exc:
+                            scenario_errors[(symbol, timeframe)] = (
+                                f"{type(model_exc).__name__}: {model_exc}"
+                            )
                 except Exception as exc:
                     errors[(symbol, timeframe)] = f"{type(exc).__name__}: {exc}"
     finally:
         engine.dispose()
 
-    report = _build_report(symbols, forecasts, errors, generated_at)
+    report = _build_report(
+        symbols,
+        forecasts,
+        scenario_forecasts,
+        errors,
+        scenario_errors,
+        generated_at,
+    )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(report, encoding="utf-8")
@@ -140,11 +197,16 @@ def main() -> int:
     print(f"Forecasts completed: {completed}")
     print(f"Forecasts failed: {len(errors)}")
     decisions = sum(
-        decide(forecasts[symbol]).action.value in {"BUY", "SELL", "HOLD", "NO_TRADE"}
+        decide_with_scenarios(
+            forecasts[symbol],
+            scenario_forecasts[symbol],
+        ).action.value in {"BUY", "SELL", "HOLD", "NO_TRADE"}
         for symbol in symbols
     )
     print(f"Decisions generated: {decisions}")
-    return 1 if errors else 0
+    print(f"Local scenario forecasts completed: {sum(len(items) for items in scenario_forecasts.values())}")
+    print(f"Local scenario forecasts failed: {len(scenario_errors)}")
+    return 1 if errors or scenario_errors else 0
 
 
 if __name__ == "__main__":
