@@ -13,6 +13,8 @@ from decimal import Decimal, InvalidOperation
 from importlib import import_module
 from typing import Any
 
+from app.services.broker_time import DEFAULT_BROKER_TIMEZONE, broker_epoch_to_utc, utc_to_broker_time
+
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard
 from app.data.quality import validate_ohlc
 from app.domain.contracts import MarketQuote
@@ -112,6 +114,8 @@ class Mt5Bar:
     spread_points: int
     real_volume: Decimal
     quality_flags: tuple[str, ...]
+    source_time_epoch: int
+    broker_open_time: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,10 +160,12 @@ class Mt5ReadOnlyClient:
         *,
         mt5_module: Any | None = None,
         terminal_path: str | None = None,
+        broker_timezone: str = DEFAULT_BROKER_TIMEZONE,
     ) -> None:
         self._config = config
         self._mt5 = mt5_module
         self._terminal_path = terminal_path
+        self._broker_timezone = broker_timezone
         self._connected = False
 
     def _module(self) -> Any:
@@ -308,13 +314,16 @@ class Mt5ReadOnlyClient:
             raise self._fail(f"symbol_info_tick({symbol})")
         time_msc = _value(tick, "time_msc")
         epoch_seconds = float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
-        observed = datetime.fromtimestamp(epoch_seconds, tz=UTC)
+        observed = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
         return MarketQuote(
             instrument=symbol,
             bid=_required_decimal(_value(tick, "bid"), "bid"),
             ask=_required_decimal(_value(tick, "ask"), "ask"),
             observed_at_utc=observed,
             source="MetaTrader5",
+            source_time_epoch_ms=int(time_msc) if time_msc else int(epoch_seconds * 1000),
+            broker_timezone=self._broker_timezone,
+            broker_time=utc_to_broker_time(observed, self._broker_timezone),
         )
 
     def _timeframe_constant(self, timeframe: Timeframe) -> int:
@@ -331,7 +340,9 @@ class Mt5ReadOnlyClient:
         output: list[Mt5Bar] = []
         for row in rows:
             try:
-                open_time = datetime.fromtimestamp(int(_value(row, "time")), tz=UTC)
+                source_epoch = int(_value(row, "time"))
+                open_time = broker_epoch_to_utc(source_epoch, self._broker_timezone)
+                broker_open_time = utc_to_broker_time(open_time, self._broker_timezone)
             except (OverflowError, OSError, TypeError, ValueError) as exc:
                 raise Mt5ReadError("MT5 returned an invalid bar timestamp") from exc
             open_price = _required_decimal(_value(row, "open"), "open")
@@ -365,8 +376,12 @@ class Mt5ReadOnlyClient:
                     spread_points=spread_points,
                     real_volume=real_volume,
                     quality_flags=tuple(findings),
+                    source_time_epoch=source_epoch,
+                    broker_open_time=broker_open_time,
                 )
             )
+        if any(item.open_time_utc > available_at for item in output):
+            raise Mt5ReadError("MT5 returned future-dated bars; refusing point-in-time ingestion")
         output.sort(key=lambda item: item.open_time_utc)
         timestamps = [item.open_time_utc for item in output]
         if len(timestamps) != len(set(timestamps)):
