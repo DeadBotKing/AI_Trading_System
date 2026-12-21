@@ -50,6 +50,13 @@ class MarketQuote(ContractModel):
             raise ValueError("observed_at_utc must be UTC-aware")
         return value
 
+    @field_validator("broker_time")
+    @classmethod
+    def broker_time_must_be_aware(cls,value: datetime|None)->datetime|None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("broker_time must be timezone-aware")
+        return value
+
     @model_validator(mode="after")
     def valid_spread(self)->"MarketQuote":
         if self.ask<self.bid:
