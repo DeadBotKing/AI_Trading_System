@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any
 
 from pydantic import Field, field_validator
 
+from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.domain.contracts import ContractModel, Probability
 
 
@@ -35,10 +36,7 @@ class NewsIntelligence(ContractModel):
         return value
 
 
-class NewsAnalysisProvider(Protocol):
-    """Shared local-model adapter; providers return structured JSON-like data."""
-
-    def analyze(self, *, title: str, text: str, schema: Mapping[str, Any]) -> Mapping[str, Any]: ...
+NewsAnalysisProvider = JsonAnalysisProvider
 
 
 class NewsIntelligenceAnalyzer:
