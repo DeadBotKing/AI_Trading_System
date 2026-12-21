@@ -64,15 +64,19 @@ class QuantAnalysisService:
             open_time = _database_timestamp_to_utc(record.event_time_utc)
             if open_time + interval > as_of_utc:
                 continue
-            if None in (record.open, record.high, record.low, record.close):
+            open_price = record.open
+            high = record.high
+            low = record.low
+            close = record.close
+            if open_price is None or high is None or low is None or close is None:
                 raise ValueError(f"bar {record.record_key!r} has incomplete OHLC values")
             bars.append(
                 PriceBar(
                     open_time_utc=open_time,
-                    open=record.open,
-                    high=record.high,
-                    low=record.low,
-                    close=record.close,
+                    open=open_price,
+                    high=high,
+                    low=low,
+                    close=close,
                 )
             )
         return calculate_features(
