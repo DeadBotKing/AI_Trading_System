@@ -1,0 +1,162 @@
+"""Unit tests for the first M4 implementations (Agents 1–4)."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app.agents.agent_01_market_data.collector import MarketDataCollector
+from app.agents.agent_02_quant_analysis.indicators import PriceBar, calculate_features
+from app.agents.agent_03_news_collector.rss import (
+    NewsFeedError,
+    NewsSourceConfig,
+    parse_feed,
+)
+from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
+from app.domain.enums import Timeframe
+
+
+def test_agent_1_rejects_empty_collection_request_before_io() -> None:
+    collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="must not be empty"):
+        collector.collect(object(), symbols=(), timeframes=(Timeframe.M5,))  # type: ignore[arg-type]
+
+
+def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    bars = tuple(
+        PriceBar(
+            open_time_utc=start + timedelta(minutes=5 * index),
+            open=Decimal(100 + index),
+            high=Decimal(102 + index),
+            low=Decimal(99 + index),
+            close=Decimal(101 + index),
+        )
+        for index in range(60)
+    )
+    result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc,
+    )
+    assert result.feature_version == "quant-v1"
+    assert result.sample_size == 60
+    assert result.values["sma_20"] == Decimal("150.5")
+    assert result.values["rsi_14"] == Decimal(100)
+    assert result.values["market_regime"] == "uptrend"
+    assert result.values["atr_14"] == Decimal(3)
+    assert result.warnings == ()
+
+
+def test_agent_2_rejects_non_chronological_bars() -> None:
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    bars = (
+        PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+        PriceBar(now - timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+    )
+    with pytest.raises(ValueError, match="chronological"):
+        calculate_features(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            bars=bars,
+            as_of_utc=now,
+        )
+
+
+def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
+    config = NewsSourceConfig(
+        source_key="fixture",
+        provider="Fixture Wire",
+        feed_url="https://news.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    payload = b"""<?xml version="1.0"?>
+    <rss version="2.0"><channel><item>
+      <title>Central bank statement</title>
+      <description>Policy rate remains unchanged.</description>
+      <link>https://news.example.test/story/1</link>
+      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
+    </item></channel></rss>"""
+    ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    articles = parse_feed(config, payload, ingested_at_utc=ingested)
+    assert len(articles) == 1
+    assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+    assert articles[0].ingested_at_utc == ingested
+    assert len(articles[0].content_hash) == 64
+
+
+def test_agent_3_rejects_unallowlisted_article_host() -> None:
+    config = NewsSourceConfig(
+        source_key="fixture",
+        provider="Fixture Wire",
+        feed_url="https://news.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    payload = b"""<rss><channel><item>
+      <title>Headline</title><description>Summary</description>
+      <link>https://other.example.test/story</link>
+      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
+    </item></channel></rss>"""
+    with pytest.raises(NewsFeedError, match="allowlisted"):
+        parse_feed(
+            config,
+            payload,
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+        )
+
+
+def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
+    class Provider:
+        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "negative",
+                "direction": "bearish",
+                "impact_magnitude": "0.8",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "1",
+                "uncertainty": "0.2",
+                "evidence_spans": ["rates remain unchanged"],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:123",
+        title="Fed statement",
+        text="The statement says rates remain unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+    assert result.direction == "bearish"
+    assert result.model_version == "local-test-v1"
+    assert result.evidence_spans == ("rates remain unchanged",)
+
+
+def test_agent_4_rejects_evidence_not_found_in_article() -> None:
+    class Provider:
+        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+            return {
+                "event_category": "macro",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.1",
+                "expected_horizon": "unknown",
+                "source_reliability": "0.5",
+                "freshness": "1",
+                "uncertainty": "0.8",
+                "evidence_spans": ["fabricated quote"],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="exact substrings"):
+        analyzer.analyze(
+            article_key="wire:123",
+            title="Headline",
+            text="Actual source text.",
+            assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+        )
