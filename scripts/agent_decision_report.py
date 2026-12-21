@@ -12,6 +12,7 @@ from app.agents.agent_05_forecasting.baseline import ForecastResult, forecast_di
 from app.agents.agent_06_decision.engine import decide
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
+
 from scripts.mt5_common import load_local_env
 
 _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
