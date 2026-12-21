@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
+from app.services.broker_time import broker_epoch_to_utc
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from app.domain.contracts import MarketQuote
@@ -110,7 +111,7 @@ class FakeMt5:
     ) -> tuple[object, ...]:
         return (
             SimpleNamespace(
-                time=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                time=int(datetime(2026, 1, 1, 2, tzinfo=UTC).timestamp()),
                 open=1.1,
                 high=1.2,
                 low=1.0,
@@ -170,6 +171,64 @@ def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
     assert bars[0].close == Decimal("1.15")
     assert bars[0].quality_flags == ()
     assert bars[0].available_at_utc.tzinfo == UTC
+    client.close()
+
+
+
+@pytest.mark.parametrize(
+    ("broker_wall", "expected_utc"),
+    [
+        (datetime(2026, 1, 1, 2, 0), datetime(2026, 1, 1, 0, 0, tzinfo=UTC)),
+        (datetime(2026, 7, 1, 3, 0), datetime(2026, 7, 1, 0, 0, tzinfo=UTC)),
+    ],
+)
+def test_broker_timezone_normalization_handles_winter_and_summer(
+    broker_wall: datetime, expected_utc: datetime
+) -> None:
+    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
+    assert broker_epoch_to_utc(epoch, "Europe/Athens") == expected_utc
+
+
+@pytest.mark.parametrize(
+    "broker_wall",
+    [datetime(2026, 3, 29, 3, 30), datetime(2026, 10, 25, 3, 30)],
+)
+def test_broker_timezone_normalization_rejects_dst_gaps_and_folds(
+    broker_wall: datetime,
+) -> None:
+    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
+    with pytest.raises(ValueError, match="DST"):
+        broker_epoch_to_utc(epoch, "Europe/Athens")
+
+
+def test_broker_timezone_normalization_rejects_unknown_zone() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        broker_epoch_to_utc(1_767_225_600, "Not/A_Real_Zone")
+
+
+def test_history_rejects_future_dated_bars() -> None:
+    class FutureRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            future = int((datetime.now(UTC) + timedelta(hours=4)).timestamp())
+            return (
+                SimpleNamespace(
+                    time=future,
+                    open=1.1,
+                    high=1.2,
+                    low=1.0,
+                    close=1.15,
+                    tick_volume=100,
+                    spread=2,
+                    real_volume=0,
+                ),
+            )
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=FutureRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="future-dated bars"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
     client.close()
 
 
