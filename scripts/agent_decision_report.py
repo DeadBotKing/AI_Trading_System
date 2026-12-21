@@ -144,9 +144,7 @@ def main() -> int:
     engine = build_engine(database_url)
     sessions = build_session_factory(engine)
     forecasts: dict[str, list[ForecastResult]] = {symbol: [] for symbol in symbols}
-    scenario_forecasts: dict[str, list[ScenarioForecast]] = {
-        symbol: [] for symbol in symbols
-    }
+    scenario_forecasts: dict[str, list[ScenarioForecast]] = {symbol: [] for symbol in symbols}
     errors: dict[tuple[str, Timeframe], str] = {}
     scenario_errors: dict[tuple[str, Timeframe], str] = {}
     try:
@@ -203,7 +201,8 @@ def main() -> int:
         decide_with_scenarios(
             forecasts[symbol],
             scenario_forecasts[symbol],
-        ).action.value in {"BUY", "SELL", "HOLD", "NO_TRADE"}
+        ).action.value
+        in {"BUY", "SELL", "HOLD", "NO_TRADE"}
         for symbol in symbols
     )
     print(f"Decisions generated: {decisions}")
