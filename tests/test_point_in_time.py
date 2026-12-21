@@ -231,7 +231,12 @@ def test_bar_close_replay_uses_synthetic_close_time_and_first_revision() -> None
         assert before_available == []
         assert len(after_replay_close) == 1
         assert after_replay_close[0].revision_no == 1
-        assert after_replay_close[0].available_at_utc == dt(20)
+        stored_available_at = after_replay_close[0].available_at_utc
+        # SQLite drops timezone metadata for DateTime(timezone=True); interpret
+        # this fixture value as UTC before comparing it with the UTC-aware input.
+        if stored_available_at.tzinfo is None:
+            stored_available_at = stored_available_at.replace(tzinfo=UTC)
+        assert stored_available_at == dt(20)
 
 
 def test_bar_close_replay_requires_timeframe_and_nonnegative_delay() -> None:
