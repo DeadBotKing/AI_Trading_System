@@ -43,6 +43,7 @@ class MarketRecord(Base):
     spread_points: Mapped[int|None]=mapped_column(Integer)
     source: Mapped[str]=mapped_column(String(128),nullable=False)
     quality_flags: Mapped[list[str]]=mapped_column(JsonDocument,nullable=False,default=list)
+    source_metadata: Mapped[dict[str,Any]]=mapped_column(JsonDocument,nullable=False,default=dict)
 class NewsSource(Base):
     __tablename__="news_sources"
     id: Mapped[int]=mapped_column(Integer,primary_key=True)
