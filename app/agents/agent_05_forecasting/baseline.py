@@ -79,6 +79,7 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
         "ichimoku_price_vs_cloud",
         "ichimoku_cloud_bias",
         "ichimoku_tk_state",
+        "ichimoku_chikou_state",
     )
     missing = tuple(name for name in required if values.get(name) is None)
     if features.sample_size < _MIN_SAMPLE_SIZE or missing or features.warnings:
@@ -97,6 +98,7 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
     price_vs_cloud = values["ichimoku_price_vs_cloud"]
     cloud_bias = values["ichimoku_cloud_bias"]
     tk_state = values["ichimoku_tk_state"]
+    chikou_state = values["ichimoku_chikou_state"]
     if (
         not isinstance(regime, str)
         or not isinstance(macd, Decimal)
@@ -105,6 +107,7 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
         or not isinstance(price_vs_cloud, str)
         or not isinstance(cloud_bias, str)
         or not isinstance(tk_state, str)
+        or not isinstance(chikou_state, str)
     ):
         return _insufficient(features, ("invalid_feature_types",))
 
@@ -130,10 +133,20 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
     else:
         votes.append(("rsi:neutral_momentum", ForecastDirection.NEUTRAL))
 
-    if price_vs_cloud == "above" and cloud_bias == "bullish" and tk_state == "bullish":
-        votes.append(("ichimoku:price_above_bullish_cloud_and_tk", ForecastDirection.UP))
-    elif price_vs_cloud == "below" and cloud_bias == "bearish" and tk_state == "bearish":
-        votes.append(("ichimoku:price_below_bearish_cloud_and_tk", ForecastDirection.DOWN))
+    if (
+        price_vs_cloud == "above"
+        and cloud_bias == "bullish"
+        and tk_state == "bullish"
+        and chikou_state == "bullish"
+    ):
+        votes.append(("ichimoku:cloud_tk_and_chikou_bullish", ForecastDirection.UP))
+    elif (
+        price_vs_cloud == "below"
+        and cloud_bias == "bearish"
+        and tk_state == "bearish"
+        and chikou_state == "bearish"
+    ):
+        votes.append(("ichimoku:cloud_tk_and_chikou_bearish", ForecastDirection.DOWN))
     else:
         votes.append(("ichimoku:cloud_or_tk_not_aligned", ForecastDirection.NEUTRAL))
 
