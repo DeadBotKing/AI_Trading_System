@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from dataclasses import replace
 
 from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 from app.agents.agent_05_forecasting.local_model import LocalScenarioForecaster
@@ -90,6 +91,6 @@ def test_local_forecaster_rejects_unanchored_price_bands():
 
 
 def test_local_forecaster_refuses_feature_warnings():
-    features = _features().model_copy(update={"warnings": ("INSUFFICIENT_WARMUP",)})
+    features = replace(_features(), warnings=("INSUFFICIENT_WARMUP",))
     with pytest.raises(ValueError, match="warnings"):
         LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)
