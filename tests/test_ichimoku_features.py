@@ -41,6 +41,7 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     assert result.values["ichimoku_price_vs_cloud"] == "above"
     assert result.values["ichimoku_cloud_bias"] == "bullish"
     assert result.values["ichimoku_tk_state"] == "bullish"
+    assert result.values["ichimoku_chikou_state"] == "bullish"
 
 
 def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
