@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from math import sqrt
-from statistics import mean, pstdev
+from statistics import pstdev
 from typing import Sequence
 
 from app.domain.enums import Timeframe
@@ -17,7 +17,7 @@ FEATURE_VERSION = "quant-v1"
 class PriceBar:
     """A closed OHLC bar already filtered to the caller's as-of boundary."""
 
-    open_time_utc: object
+    open_time_utc: datetime
     open: Decimal
     high: Decimal
     low: Decimal
@@ -28,7 +28,7 @@ class PriceBar:
 class QuantFeatureSet:
     instrument: str
     timeframe: Timeframe
-    as_of_utc: object
+    as_of_utc: datetime
     feature_version: str
     sample_size: int
     values: dict[str, Decimal | str | None]
@@ -64,7 +64,7 @@ def _ema(values: Sequence[Decimal], period: int) -> Decimal | None:
 def _rsi(values: Sequence[Decimal], period: int = 14) -> Decimal | None:
     if len(values) <= period:
         return None
-    changes = [right - left for left, right in zip(values, values[1:], strict=True)]
+    changes = [right - left for left, right in zip(values, values[1:], strict=False)]
     gains = [max(change, Decimal(0)) for change in changes]
     losses = [max(-change, Decimal(0)) for change in changes]
     avg_gain = sum(gains[:period]) / Decimal(period)
@@ -131,7 +131,7 @@ def calculate_features(
     ranges = _true_ranges(normalized)
     returns = [
         float((right / left) - Decimal(1))
-        for left, right in zip(closes, closes[1:], strict=True)
+        for left, right in zip(closes, closes[1:], strict=False)
     ]
     volatility = Decimal(str(pstdev(returns))) if len(returns) >= 2 else None
     sma20 = _sma(closes, 20)
