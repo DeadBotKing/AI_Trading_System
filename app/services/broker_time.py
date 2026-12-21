@@ -24,7 +24,7 @@ def broker_epoch_to_utc(epoch_seconds: int | float, timezone_name: str = DEFAULT
     try:
         zone = ZoneInfo(timezone_name)
         broker_wall = datetime.fromtimestamp(float(epoch_seconds), tz=UTC).replace(tzinfo=None)
-    except (OverflowError, OSError, TypeError, ValueError) as exc:
+    except (KeyError, OverflowError, OSError, TypeError, ValueError) as exc:
         raise ValueError("invalid broker epoch or IANA timezone") from exc
 
     candidate0 = broker_wall.replace(tzinfo=zone, fold=0)
