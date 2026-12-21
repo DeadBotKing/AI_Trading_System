@@ -114,8 +114,9 @@ class Mt5Bar:
     spread_points: int
     real_volume: Decimal
     quality_flags: tuple[str, ...]
-    source_time_epoch: int
-    broker_open_time: datetime
+    source_time_epoch: int = 0
+    broker_open_time: datetime | None = None
+    broker_timezone: str = DEFAULT_BROKER_TIMEZONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -378,6 +379,7 @@ class Mt5ReadOnlyClient:
                     quality_flags=tuple(findings),
                     source_time_epoch=source_epoch,
                     broker_open_time=broker_open_time,
+                    broker_timezone=self._broker_timezone,
                 )
             )
         if any(item.open_time_utc > available_at for item in output):
