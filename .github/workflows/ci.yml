@@ -38,12 +38,12 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Run unit tests
         run: python -m pytest
-      - name: Run Ruff lint (M3 scope)
-        run: ruff check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py
-      - name: Check Ruff formatting (M3 scope)
-        run: ruff format --check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py
-      - name: Run strict mypy (M3 scope)
-        run: mypy --follow-imports=silent app/adapters/mt5 app/services/mt5_data_bridge.py
+      - name: Run Ruff lint (M3 and M4 scopes)
+        run: ruff check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py app/agents/agent_01_market_data app/agents/agent_02_quant_analysis app/agents/agent_03_news_collector app/agents/agent_04_news_intelligence tests/test_agents_m4.py tests/test_quant_analysis_service.py
+      - name: Check Ruff formatting (M3 and M4 scopes)
+        run: ruff format --check app/adapters/mt5 app/services/mt5_data_bridge.py tests/test_mt5_read_only.py tests/test_mt5_read_api.py app/agents/agent_01_market_data app/agents/agent_02_quant_analysis app/agents/agent_03_news_collector app/agents/agent_04_news_intelligence tests/test_agents_m4.py tests/test_quant_analysis_service.py
+      - name: Run strict mypy (M3 and M4 scopes)
+        run: mypy --follow-imports=silent app/adapters/mt5 app/services/mt5_data_bridge.py app/agents/agent_01_market_data app/agents/agent_02_quant_analysis app/agents/agent_03_news_collector app/agents/agent_04_news_intelligence
 
   postgres-integration:
     name: PostgreSQL migrations and integration
