@@ -3,8 +3,9 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-import pytest
 from dataclasses import replace
+
+import pytest
 
 from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 from app.agents.agent_05_forecasting.local_model import LocalScenarioForecaster
