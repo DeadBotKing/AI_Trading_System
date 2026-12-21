@@ -19,7 +19,7 @@ The dashboard is served locally and binds to `127.0.0.1` by default. OpenBot is 
 ## 2. Logical layers
 
 ### Presentation layer
-Local web dashboard. It calls the backend API; it never connects directly to MT5, PostgreSQL or Ollama.
+Local web dashboard. It calls the backend API; it never connects directly to MT5, PostgreSQL or the local model runtime.
 
 ### Application/control layer
 FastAPI, authentication/session controls for local use, orchestration, configuration validation, job management, health checks and emergency stop.
