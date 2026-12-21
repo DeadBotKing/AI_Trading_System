@@ -1,5 +1,6 @@
 """Unit tests for Agent 6's fail-closed multi-timeframe decision engine."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -126,12 +127,7 @@ def test_agent_6_fails_closed_on_duplicate_timeframes() -> None:
 
 def test_agent_6_fails_closed_on_mismatched_instruments() -> None:
     forecasts = _set(ForecastDirection.UP, ForecastDirection.UP, ForecastDirection.UP)
-    forecasts[1] = ForecastResult(
-        **{
-            **forecasts[1].__dict__,
-            "instrument": "XAUUSD",
-        }
-    )
+    forecasts[1] = replace(forecasts[1], instrument="XAUUSD")
 
     result = decide(forecasts)
 
