@@ -158,8 +158,10 @@ def _ichimoku_features(
     if len(bars) > _ICHIMOKU_DISPLACEMENT:
         historical_close = bars[-(_ICHIMOKU_DISPLACEMENT + 1)].close
         chikou_state = (
-            "bullish" if close > historical_close
-            else "bearish" if close < historical_close
+            "bullish"
+            if close > historical_close
+            else "bearish"
+            if close < historical_close
             else "neutral"
         )
 
