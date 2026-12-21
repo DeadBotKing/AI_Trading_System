@@ -178,6 +178,11 @@ def persist_bars(
                 "spread_points": bar.spread_points,
                 "source": "MetaTrader5",
                 "quality_flags": list(bar.quality_flags),
+                "source_metadata": {
+                    "source_time_epoch": bar.source_time_epoch,
+                    "broker_open_time": bar.broker_open_time.isoformat(),
+                    "broker_timezone": "Europe/Athens",
+                },
             }
             for bar in batch
         ]
@@ -273,6 +278,11 @@ def persist_quote(
         "ask": quote.ask,
         "source": quote.source,
         "quality_flags": flags,
+        "source_metadata": {
+            "source_time_epoch_ms": quote.source_time_epoch_ms,
+            "broker_timezone": quote.broker_timezone,
+            "broker_time": quote.broker_time.isoformat() if quote.broker_time else None,
+        },
     }
     dialect = session.get_bind().dialect.name
     if dialect == "postgresql":
@@ -368,6 +378,7 @@ def export_bars_csv(
         "spread_points",
         "source",
         "quality_flags",
+        "source_metadata",
     )
     rows_exported = 0
     oldest: datetime | None = None
@@ -406,6 +417,7 @@ def export_bars_csv(
                         "spread_points": record.spread_points,
                         "source": record.source,
                         "quality_flags": json.dumps(record.quality_flags or []),
+                        "source_metadata": json.dumps(record.source_metadata or {}, sort_keys=True),
                     }
                 )
                 rows_exported += 1
