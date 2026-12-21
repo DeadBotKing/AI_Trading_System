@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from statistics import pstdev
 from typing import Sequence
@@ -111,9 +111,15 @@ def calculate_features(
         raise ValueError("support_resistance_window must be at least 2")
     if len(bars) < 2:
         raise ValueError("at least two bars are required")
+    if as_of_utc.tzinfo is None or as_of_utc.utcoffset() != UTC.utcoffset(as_of_utc):
+        raise ValueError("as_of_utc must be UTC-aware")
     times = [bar.open_time_utc for bar in bars]
     if times != sorted(times) or len(times) != len(set(times)):
         raise ValueError("bars must be strictly chronological without duplicates")
+    if any(timestamp.tzinfo is None or timestamp.utcoffset() != UTC.utcoffset(timestamp) for timestamp in times):
+        raise ValueError("bar timestamps must be UTC-aware")
+    if any(timestamp > as_of_utc for timestamp in times):
+        raise ValueError("future bars are not visible at the requested as-of time")
 
     normalized: list[PriceBar] = []
     for bar in bars:
