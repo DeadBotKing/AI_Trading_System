@@ -27,7 +27,7 @@ def test_migration_created_expected_domain_tables() -> None:
         "dataset_snapshots", "cycle_checkpoints", "durable_jobs", "audit_events", "supervisor_records"}
     assert expected.issubset(names)
     columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
-    assert {"tick_volume", "spread_points"}.issubset(columns)
+    assert {"tick_volume", "spread_points", "source_metadata"}.issubset(columns)
     engine.dispose()
 
 def test_market_records_are_append_only() -> None:
@@ -115,6 +115,7 @@ def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
         assert stored_bar.tick_volume == 123
         assert stored_bar.spread_points == 4
         assert stored_bar.volume == Decimal("2.5000000000")
+        assert stored_bar.source_metadata["broker_timezone"] == "Europe/Athens"
         assert stored_quote is not None
         assert stored_quote.bid == Decimal("1.1004000000")
         assert stored_quote.ask == Decimal("1.1006000000")
