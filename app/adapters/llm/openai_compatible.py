@@ -29,8 +29,7 @@ class OpenAICompatibleNewsProvider:
         api_key: str | None = None,
         timeout_seconds: float = 60.0,
         system_prompt: str = (
-            "You are a cautious financial-news analyst. "
-            "Follow the requested JSON schema."
+            "You are a cautious financial-news analyst. Follow the requested JSON schema."
         ),
     ) -> None:
         normalized_url = base_url.strip().rstrip("/")
@@ -78,9 +77,7 @@ class OpenAICompatibleNewsProvider:
                 "messages": [
                     {
                         "role": "system",
-                        "content": (
-                            self._system_prompt
-                        ),
+                        "content": self._system_prompt,
                     },
                     {"role": "user", "content": prompt},
                 ],
