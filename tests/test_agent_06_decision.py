@@ -42,9 +42,7 @@ def _set(
 
 
 def test_agent_6_buys_with_two_bullish_timeframes_and_no_opposition() -> None:
-    result = decide(
-        _set(ForecastDirection.UP, ForecastDirection.UP, ForecastDirection.NEUTRAL)
-    )
+    result = decide(_set(ForecastDirection.UP, ForecastDirection.UP, ForecastDirection.NEUTRAL))
 
     assert result.action is DecisionAction.BUY
     assert result.supporting_timeframes == ("M5", "M15")
@@ -53,18 +51,14 @@ def test_agent_6_buys_with_two_bullish_timeframes_and_no_opposition() -> None:
 
 
 def test_agent_6_sells_with_two_bearish_timeframes_and_no_opposition() -> None:
-    result = decide(
-        _set(ForecastDirection.DOWN, ForecastDirection.NEUTRAL, ForecastDirection.DOWN)
-    )
+    result = decide(_set(ForecastDirection.DOWN, ForecastDirection.NEUTRAL, ForecastDirection.DOWN))
 
     assert result.action is DecisionAction.SELL
     assert result.supporting_timeframes == ("M5", "H1")
 
 
 def test_agent_6_rejects_opposing_timeframe_directions() -> None:
-    result = decide(
-        _set(ForecastDirection.UP, ForecastDirection.DOWN, ForecastDirection.NEUTRAL)
-    )
+    result = decide(_set(ForecastDirection.UP, ForecastDirection.DOWN, ForecastDirection.NEUTRAL))
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("conflicting_timeframe_directions",)
