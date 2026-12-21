@@ -1,4 +1,5 @@
 """Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
+
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -43,9 +44,7 @@ class FakeMt5:
         return SimpleNamespace(connected=True, maxbars=1000)
 
     def account_info(self) -> object:
-        return SimpleNamespace(
-            login=self.login, server="Broker-Demo", trade_mode=self.trade_mode
-        )
+        return SimpleNamespace(login=self.login, server="Broker-Demo", trade_mode=self.trade_mode)
 
     def last_error(self) -> tuple[int, str]:
         return (0, "ok")
@@ -147,9 +146,7 @@ def test_client_connects_only_to_exact_demo_account() -> None:
     ("login", "trade_mode"),
     [(999999, 0), (123456, 2), (123456, 1)],
 )
-def test_client_rejects_mismatched_or_non_demo_account(
-    login: int, trade_mode: int
-) -> None:
+def test_client_rejects_mismatched_or_non_demo_account(login: int, trade_mode: int) -> None:
     module = FakeMt5(login=login, trade_mode=trade_mode)
     client = Mt5ReadOnlyClient(config(), mt5_module=module)
     with pytest.raises(SafetyViolation):
@@ -235,12 +232,8 @@ def test_stale_and_future_quotes_are_not_marked_fresh() -> None:
     quote = client.quote("EURUSD")
     now = quote.observed_at_utc + timedelta(seconds=30)
     assert quote_is_stale(quote, now_utc=now, max_age=timedelta(seconds=5))
-    assert quote_is_stale(
-        quote, now_utc=quote.observed_at_utc - timedelta(seconds=1)
-    )
-    assert not quote_is_stale(
-        quote, now_utc=quote.observed_at_utc + timedelta(seconds=1)
-    )
+    assert quote_is_stale(quote, now_utc=quote.observed_at_utc - timedelta(seconds=1))
+    assert not quote_is_stale(quote, now_utc=quote.observed_at_utc + timedelta(seconds=1))
     client.close()
 
 
@@ -302,9 +295,7 @@ def test_history_ingestion_persists_all_bars_and_reports_coverage() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     client.connect()
     with Session(engine) as session:
-        report = ingest_available_history(
-            session, client, "EURUSD", Timeframe.M5, max_bars=10
-        )
+        report = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
         session.commit()
         assert report.returned_bars == 2
         assert report.inserted_bars == 2
@@ -312,9 +303,7 @@ def test_history_ingestion_persists_all_bars_and_reports_coverage() -> None:
         assert report.oldest_open_time_utc is not None
         assert report.newest_open_time_utc is not None
         assert report.limit_reached is False
-        again = ingest_available_history(
-            session, client, "EURUSD", Timeframe.M5, max_bars=10
-        )
+        again = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
         session.commit()
         assert again.inserted_bars == 0
         assert again.duplicate_bars == 2
@@ -335,7 +324,6 @@ def test_read_only_data_remains_available_when_execution_kill_switch_is_active()
     client.connect()
     assert client.symbols() == ("EURUSD", "XAUUSD")
     client.close()
-
 
 
 def test_available_history_rejects_duplicate_bar_timestamps() -> None:
@@ -368,7 +356,6 @@ def test_available_history_rejects_non_finite_prices() -> None:
     client.close()
 
 
-
 def test_quote_snapshots_are_append_only_and_stale_quotes_are_flagged() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -388,9 +375,7 @@ def test_quote_snapshots_are_append_only_and_stale_quotes_are_flagged() -> None:
             session, quote, received_at_utc=received, max_age=timedelta(seconds=5)
         )
         session.commit()
-        record = session.scalar(
-            select(MarketRecord).where(MarketRecord.record_kind == "tick")
-        )
+        record = session.scalar(select(MarketRecord).where(MarketRecord.record_kind == "tick"))
         assert first.inserted == 1 and first.duplicates == 0
         assert second.inserted == 0 and second.duplicates == 1
         assert record is not None
@@ -424,7 +409,6 @@ def test_bar_persistence_keeps_tick_volume_and_spread() -> None:
         assert records[0].spread_points == 1
     client.close()
     engine.dispose()
-
 
 
 def test_history_normalizer_supports_numpy_structured_record_shape() -> None:
@@ -470,7 +454,6 @@ def test_history_normalizer_supports_numpy_structured_record_shape() -> None:
     client.close()
 
 
-
 def test_bar_persistence_rejects_impossible_high_low_range() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -502,7 +485,6 @@ def test_bar_persistence_rejects_impossible_high_low_range() -> None:
     engine.dispose()
 
 
-
 def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) -> None:
     import csv
 
@@ -515,9 +497,7 @@ def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) 
     with Session(engine) as session:
         persist_bars(session, bars)
         session.commit()
-        report = export_bars_csv(
-            session, "EURUSD", Timeframe.M5, output
-        )
+        report = export_bars_csv(session, "EURUSD", Timeframe.M5, output)
         assert report.rows_exported == 2
         assert report.oldest_open_time_utc == bars[0].open_time_utc
         assert report.newest_open_time_utc == bars[1].open_time_utc

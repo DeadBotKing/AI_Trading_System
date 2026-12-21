@@ -27,9 +27,7 @@ class ApiFakeMt5:
         return type("Terminal", (), {"connected": True, "maxbars": 1000})()
 
     def account_info(self) -> object:
-        return type(
-            "Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0}
-        )()
+        return type("Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0})()
 
     def symbol_info_tick(self, symbol: str) -> object:
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
@@ -115,9 +113,7 @@ def test_read_api_requires_bearer_token_and_serves_get_only() -> None:
         with pytest.raises(HTTPError) as unauthorized:
             urlopen(f"{base}/v1/symbols", timeout=3)
         assert unauthorized.value.code == 401
-        request = Request(
-            f"{base}/v1/symbols", headers={"Authorization": f"Bearer {token}"}
-        )
+        request = Request(f"{base}/v1/symbols", headers={"Authorization": f"Bearer {token}"})
         with urlopen(request, timeout=3) as response:
             assert response.status == 200
             assert b"EURUSD" in response.read()
@@ -172,7 +168,6 @@ def test_history_coverage_endpoint_reports_terminal_bounds() -> None:
         mt5.close()
 
 
-
 def test_symbol_metadata_endpoint_returns_broker_contract_fields() -> None:
     token = "m" * 40
     mt5 = client()
@@ -195,7 +190,6 @@ def test_symbol_metadata_endpoint_returns_broker_contract_fields() -> None:
         server.server_close()
         thread.join(timeout=3)
         mt5.close()
-
 
 
 def test_account_quote_and_ranged_bars_api_endpoints() -> None:

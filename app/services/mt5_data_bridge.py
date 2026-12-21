@@ -1,4 +1,5 @@
 """Persistence and quality helpers for the read-only MT5 data bridge."""
+
 from __future__ import annotations
 
 import csv
@@ -114,9 +115,7 @@ def persist_symbol_metadata(
 ) -> Instrument:
     """Store the broker-discovered current contract specification, without guessing asset class."""
     now = now_utc or datetime.now(UTC)
-    row = session.scalar(
-        select(Instrument).where(Instrument.internal_symbol == metadata.symbol)
-    )
+    row = session.scalar(select(Instrument).where(Instrument.internal_symbol == metadata.symbol))
     if row is None:
         row = Instrument(
             internal_symbol=metadata.symbol,
@@ -161,8 +160,7 @@ def persist_bars(
         rows = [
             {
                 "record_key": (
-                    f"mt5:{bar.instrument}:{bar.timeframe.value}:"
-                    f"{bar.open_time_utc.isoformat()}"
+                    f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
                 ),
                 "revision_no": 1,
                 "record_kind": "bar",
@@ -194,8 +192,10 @@ def persist_bars(
             # RETURNING provides the exact number of rows actually inserted.
             count = len(result.fetchall())
         elif dialect == "sqlite":
-            statement = sqlite_insert(MarketRecord).values(rows).on_conflict_do_nothing(
-                index_elements=["record_key", "revision_no"]
+            statement = (
+                sqlite_insert(MarketRecord)
+                .values(rows)
+                .on_conflict_do_nothing(index_elements=["record_key", "revision_no"])
             )
             result = session.execute(statement)
             count = result.rowcount or 0
@@ -210,9 +210,7 @@ def persist_bars(
                     continue
         inserted += count
         duplicates += len(batch) - count
-    return PersistenceResult(
-        inserted=inserted, duplicates=duplicates, rejected=rejected
-    )
+    return PersistenceResult(inserted=inserted, duplicates=duplicates, rejected=rejected)
 
 
 def ingest_available_history(
@@ -228,14 +226,10 @@ def ingest_available_history(
     The caller owns the SQLAlchemy transaction and must commit or roll back.
     """
     metadata = client.symbol_metadata(symbol)
-    batch: HistoryBatch = client.available_history(
-        symbol, timeframe, max_bars=max_bars
-    )
+    batch: HistoryBatch = client.available_history(symbol, timeframe, max_bars=max_bars)
     persist_symbol_metadata(session, metadata)
     persistence = persist_bars(session, batch.bars)
-    gaps = find_bar_gap_candidates(
-        batch.bars, expected_interval=_TIMEFRAME_INTERVALS[timeframe]
-    )
+    gaps = find_bar_gap_candidates(batch.bars, expected_interval=_TIMEFRAME_INTERVALS[timeframe])
     return HistoryIngestionReport(
         instrument=symbol,
         timeframe=timeframe,
@@ -266,11 +260,7 @@ def persist_quote(
         raise ValueError("received_at_utc must be UTC-aware")
     if quote.observed_at_utc > received_at:
         raise ValueError("future-dated quotes cannot be persisted")
-    flags = (
-        ["STALE_QUOTE"]
-        if quote_is_stale(quote, now_utc=received_at, max_age=max_age)
-        else []
-    )
+    flags = ["STALE_QUOTE"] if quote_is_stale(quote, now_utc=received_at, max_age=max_age) else []
     values = {
         "record_key": f"mt5:{quote.instrument}:tick:{quote.observed_at_utc.isoformat()}",
         "revision_no": 1,
@@ -295,8 +285,10 @@ def persist_quote(
         # Use returned rows instead of rowcount, which can be -1 with psycopg.
         inserted = len(result.fetchall())
     elif dialect == "sqlite":
-        statement = sqlite_insert(MarketRecord).values(values).on_conflict_do_nothing(
-            index_elements=["record_key", "revision_no"]
+        statement = (
+            sqlite_insert(MarketRecord)
+            .values(values)
+            .on_conflict_do_nothing(index_elements=["record_key", "revision_no"])
         )
         result = session.execute(statement)
         inserted = result.rowcount or 0

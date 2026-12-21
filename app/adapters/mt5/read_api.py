@@ -1,4 +1,5 @@
 """Authenticated loopback-only HTTP facade exposing GET-only MT5 reads."""
+
 from __future__ import annotations
 
 import hmac
@@ -63,9 +64,7 @@ def create_read_only_server(
             return
 
         def _send(self, status: int, payload: Any) -> None:
-            body = json.dumps(
-                payload, default=_json_default, separators=(",", ":")
-            ).encode()
+            body = json.dumps(payload, default=_json_default, separators=(",", ":")).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -99,9 +98,7 @@ def create_read_only_server(
                     symbol = query["symbol"][0]
                     timeframe = Timeframe(query["timeframe"][0])
                     max_bars = int(query.get("max_bars", ["2000000"])[0])
-                    batch = client.available_history(
-                        symbol, timeframe, max_bars=max_bars
-                    )
+                    batch = client.available_history(symbol, timeframe, max_bars=max_bars)
                     payload = {
                         "instrument": batch.instrument,
                         "timeframe": batch.timeframe.value,

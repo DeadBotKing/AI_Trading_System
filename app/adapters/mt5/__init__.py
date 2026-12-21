@@ -1,4 +1,5 @@
 """Read-only MetaTrader 5 adapter and loopback API."""
+
 from app.adapters.mt5.client import (
     BrokerSymbolMetadata,
     Mt5Bar,

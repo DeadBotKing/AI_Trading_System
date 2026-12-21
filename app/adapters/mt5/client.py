@@ -3,6 +3,7 @@
 The vendor package is imported lazily so CI and non-Windows development do not
 require MetaTrader 5. This module deliberately exposes no order methods.
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -306,9 +307,7 @@ class Mt5ReadOnlyClient:
         if tick is None:
             raise self._fail(f"symbol_info_tick({symbol})")
         time_msc = _value(tick, "time_msc")
-        epoch_seconds = (
-            float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
-        )
+        epoch_seconds = float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
         observed = datetime.fromtimestamp(epoch_seconds, tz=UTC)
         return MarketQuote(
             instrument=symbol,
@@ -327,16 +326,12 @@ class Mt5ReadOnlyClient:
             raise Mt5Unavailable(f"MT5 does not expose {constant_name}")
         return int(value)
 
-    def _normalize_bars(
-        self, symbol: str, timeframe: Timeframe, rows: Any
-    ) -> tuple[Mt5Bar, ...]:
+    def _normalize_bars(self, symbol: str, timeframe: Timeframe, rows: Any) -> tuple[Mt5Bar, ...]:
         available_at = datetime.now(UTC)
         output: list[Mt5Bar] = []
         for row in rows:
             try:
-                open_time = datetime.fromtimestamp(
-                    int(_value(row, "time")), tz=UTC
-                )
+                open_time = datetime.fromtimestamp(int(_value(row, "time")), tz=UTC)
             except (OverflowError, OSError, TypeError, ValueError) as exc:
                 raise Mt5ReadError("MT5 returned an invalid bar timestamp") from exc
             open_price = _required_decimal(_value(row, "open"), "open")
@@ -348,9 +343,7 @@ class Mt5ReadOnlyClient:
             real_volume = _required_decimal(_value(row, "real_volume", 0), "real_volume")
             findings = list(
                 item.code
-                for item in validate_ohlc(
-                    open_price=open_price, high=high, low=low, close=close
-                )
+                for item in validate_ohlc(open_price=open_price, high=high, low=low, close=close)
             )
             if tick_volume < 0:
                 findings.append("NEGATIVE_TICK_VOLUME")
@@ -404,11 +397,7 @@ class Mt5ReadOnlyClient:
         if rows is None:
             raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})")
         normalized = self._normalize_bars(symbol, timeframe, rows)
-        return tuple(
-            bar
-            for bar in normalized
-            if start_utc <= bar.open_time_utc <= end_utc
-        )
+        return tuple(bar for bar in normalized if start_utc <= bar.open_time_utc <= end_utc)
 
     def available_history(
         self,
