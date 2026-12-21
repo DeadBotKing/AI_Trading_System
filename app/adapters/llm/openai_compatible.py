@@ -6,8 +6,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 
 class LocalModelError(RuntimeError):
@@ -71,7 +71,10 @@ class OpenAICompatibleNewsProvider:
                 "messages": [
                     {
                         "role": "system",
-                        "content": "You are a cautious financial-news analyst. Follow the requested JSON schema.",
+                        "content": (
+                            "You are a cautious financial-news analyst. "
+                            "Follow the requested JSON schema."
+                        ),
                     },
                     {"role": "user", "content": prompt},
                 ],
@@ -97,7 +100,9 @@ class OpenAICompatibleNewsProvider:
             content = envelope["choices"][0]["message"]["content"]
             result = json.loads(content) if isinstance(content, str) else content
         except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
-            raise LocalModelError("local model returned an invalid chat-completions response") from exc
+            raise LocalModelError(
+                "local model returned an invalid chat-completions response"
+            ) from exc
         if not isinstance(result, dict):
             raise LocalModelError("local model response must be a JSON object")
         return result
