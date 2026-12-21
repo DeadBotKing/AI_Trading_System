@@ -19,7 +19,6 @@ from app.services.mt5_data_bridge import (
     persist_symbol_metadata,
     quote_is_stale,
 )
-
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
