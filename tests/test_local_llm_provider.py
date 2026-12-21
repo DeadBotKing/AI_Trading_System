@@ -1,0 +1,81 @@
+"""Tests for the OpenAI-compatible local model adapter."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from app.adapters.llm.openai_compatible import LocalModelError, OpenAICompatibleNewsProvider
+
+
+class _FakeResponse:
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+
+    def __enter__(self) -> _FakeResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self._payload
+
+
+def test_provider_posts_to_local_chat_completions_and_parses_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(request: Any, timeout: float) -> _FakeResponse:
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        return _FakeResponse(
+            json.dumps(
+                {"choices": [{"message": {"content": '{"direction":"bullish"}'}}]}
+            ).encode("utf-8")
+        )
+
+    monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
+    provider = OpenAICompatibleNewsProvider(
+        base_url="http://127.0.0.1:8888/v1",
+        model="local-test",
+        timeout_seconds=12,
+    )
+
+    result = provider.analyze(title="Market update", text="Rates unchanged.", schema={})
+
+    assert result == {"direction": "bullish"}
+    assert captured["url"] == "http://127.0.0.1:8888/v1/chat/completions"
+    assert captured["timeout"] == 12
+    assert captured["payload"]["model"] == "local-test"
+    assert captured["payload"]["temperature"] == 0
+
+
+def test_provider_rejects_non_loopback_endpoint() -> None:
+    with pytest.raises(ValueError, match="loopback"):
+        OpenAICompatibleNewsProvider(
+            base_url="https://api.example.com/v1",
+            model="remote-model",
+        )
+
+
+def test_provider_rejects_non_object_model_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_urlopen(request: Any, timeout: float) -> _FakeResponse:
+        return _FakeResponse(
+            json.dumps({"choices": [{"message": {"content": '["not", "an", "object"]'}}]}).encode()
+        )
+
+    monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
+    provider = OpenAICompatibleNewsProvider(
+        base_url="http://localhost:8888/v1",
+        model="local-test",
+    )
+
+    with pytest.raises(LocalModelError, match="JSON object"):
+        provider.analyze(title="Title", text="Body", schema={})
