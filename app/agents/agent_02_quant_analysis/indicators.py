@@ -268,6 +268,7 @@ def calculate_features(
             regime = "range_or_transition"
 
     values: dict[str, Decimal | str | None] = {
+        "last_close": closes[-1],
         "sma_20": sma20,
         "sma_50": sma50,
         "ema_12": ema12,
