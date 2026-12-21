@@ -154,6 +154,15 @@ def _ichimoku_features(
     if tenkan is not None and kijun is not None:
         tk_state = "bullish" if tenkan > kijun else "bearish" if tenkan < kijun else "neutral"
 
+    chikou_state: str | None = None
+    if len(bars) > _ICHIMOKU_DISPLACEMENT:
+        historical_close = bars[-(_ICHIMOKU_DISPLACEMENT + 1)].close
+        chikou_state = (
+            "bullish" if close > historical_close
+            else "bearish" if close < historical_close
+            else "neutral"
+        )
+
     return {
         "ichimoku_tenkan_sen": tenkan,
         "ichimoku_kijun_sen": kijun,
@@ -164,6 +173,7 @@ def _ichimoku_features(
         "ichimoku_price_vs_cloud": price_vs_cloud,
         "ichimoku_cloud_bias": cloud_bias,
         "ichimoku_tk_state": tk_state,
+        "ichimoku_chikou_state": chikou_state,
     }
 
 
