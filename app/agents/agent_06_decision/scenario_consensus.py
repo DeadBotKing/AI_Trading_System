@@ -6,13 +6,13 @@ from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 
+from app.agents.agent_05_forecasting.baseline import ForecastResult
 from app.agents.agent_05_forecasting.local_model import ScenarioForecast
 from app.agents.agent_06_decision.engine import (
     REQUIRED_TIMEFRAMES,
     DecisionResult,
     decide,
 )
-from app.agents.agent_05_forecasting.baseline import ForecastResult
 from app.domain.enums import DecisionAction
 
 MIN_DIRECTIONAL_PROBABILITY_GAP = Decimal("0.15")
