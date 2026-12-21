@@ -9,7 +9,7 @@ from app.agents.agent_02_quant_analysis.indicators import (
     QuantFeatureSet,
     calculate_features,
 )
-from app.data.point_in_time import PointInTimeDataService
+from app.data.point_in_time import MarketAvailabilityMode, PointInTimeDataService
 from app.domain.enums import Timeframe
 
 _TIMEFRAME_LENGTHS = {
@@ -32,7 +32,7 @@ def _database_timestamp_to_utc(value: datetime) -> datetime:
 
 
 class QuantAnalysisService:
-    """Build features only from closed bars visible to the PIT service."""
+    """Build features from observed or explicitly simulated PIT-visible bars."""
 
     def __init__(self, session: Session) -> None:
         self._point_in_time = PointInTimeDataService(session)
@@ -44,18 +44,23 @@ class QuantAnalysisService:
         timeframe: Timeframe,
         as_of_utc: datetime,
         support_resistance_window: int = 20,
+        availability_mode: MarketAvailabilityMode = "observed",
+        replay_delay: timedelta = timedelta(seconds=2),
     ) -> QuantFeatureSet:
-        """Load PIT-visible bars, exclude the forming candle, and calculate features.
+        """Load PIT-visible closed bars and calculate deterministic features.
 
-        A bar is considered closed only when its open time plus the nominal
-        timeframe duration is no later than the as-of boundary. The PIT query
-        independently enforces both event-time and availability-time limits.
+        Observed mode requires actual ingestion by the as-of boundary.
+        Bar-close replay instead applies the explicit synthetic close-plus-delay
+        policy in PointInTimeDataService; it is not evidence of historical
+        publication or broker availability.
         """
         interval = _TIMEFRAME_LENGTHS[timeframe]
         records = self._point_in_time.market_records(
             as_of_utc=as_of_utc,
             instrument=instrument,
             timeframe=timeframe.value,
+            availability_mode=availability_mode,
+            replay_delay=replay_delay,
         )
         bars: list[PriceBar] = []
         for record in records:
