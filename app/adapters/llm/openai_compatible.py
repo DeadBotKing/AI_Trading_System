@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 
 class LocalModelError(RuntimeError):
@@ -29,7 +30,13 @@ class OpenAICompatibleNewsProvider:
         timeout_seconds: float = 60.0,
     ) -> None:
         normalized_url = base_url.strip().rstrip("/")
-        if not normalized_url.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]")):
+        parsed_url = urlsplit(normalized_url)
+        if (
+            parsed_url.scheme not in {"http", "https"}
+            or parsed_url.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+        ):
             raise ValueError("local model base_url must use a loopback address")
         if not model.strip():
             raise ValueError("model must not be empty")
