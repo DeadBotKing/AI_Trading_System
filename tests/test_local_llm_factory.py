@@ -72,3 +72,65 @@ def test_provider_factory_constructs_expected_local_provider() -> None:
     )
 
     assert provider is not None
+
+
+def test_agent_4_factory_runs_analysis_through_local_chat_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, datetime
+    import json
+    from typing import Any
+
+    from app.adapters.llm.openai_compatible import LocalModelError
+
+    class FakeResponse:
+        def __init__(self, payload: bytes) -> None:
+            self.payload = payload
+
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return self.payload
+
+    def fake_urlopen(request: Any, timeout: float) -> FakeResponse:
+        assert request.full_url == "http://127.0.0.1:8888/v1/chat/completions"
+        assert timeout == 60
+        result = {
+            "entities": ["Federal Reserve"],
+            "instruments": ["EURUSD"],
+            "event_category": "central_bank",
+            "sentiment": "neutral",
+            "direction": "unknown",
+            "impact_magnitude": "0.2",
+            "expected_horizon": "intraday",
+            "source_reliability": "0.9",
+            "freshness": "1",
+            "uncertainty": "0.3",
+            "evidence_spans": ["rates remain unchanged"],
+        }
+        envelope = {"choices": [{"message": {"content": json.dumps(result)}}]}
+        return FakeResponse(json.dumps(envelope).encode("utf-8"))
+
+    monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
+    analyzer = build_news_intelligence_analyzer(
+        {
+            "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
+            "LOCAL_LLM_MODEL": "unsloth-local-model",
+        }
+    )
+
+    result = analyzer.analyze(
+        article_key="wire:456",
+        title="Central bank statement",
+        text="The report says rates remain unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 12, 0, tzinfo=UTC),
+    )
+
+    assert result.article_key == "wire:456"
+    assert result.model_version == "unsloth-local-model"
+    assert result.direction == "unknown"
+    assert result.evidence_spans == ("rates remain unchanged",)
