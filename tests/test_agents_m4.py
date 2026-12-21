@@ -45,7 +45,12 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
     assert result.values["rsi_14"] == Decimal(100)
     assert result.values["market_regime"] == "uptrend"
     assert result.values["atr_14"] == Decimal(3)
-    assert result.warnings == ()
+    assert len(result.warnings) == 1
+    assert result.warnings[0].startswith("INSUFFICIENT_WARMUP:")
+    assert "ichimoku_senkou_span_a_visible" in result.warnings[0]
+    assert "ichimoku_senkou_span_b_visible" in result.warnings[0]
+    assert result.values["ichimoku_senkou_span_a_visible"] is None
+    assert result.values["ichimoku_senkou_span_b_visible"] is None
 
 
 def test_agent_2_rejects_non_chronological_bars() -> None:
