@@ -114,7 +114,7 @@ class Mt5Bar:
     spread_points: int
     real_volume: Decimal
     quality_flags: tuple[str, ...]
-    source_time_epoch: int = 0
+    source_time_epoch: int | None = None
     broker_open_time: datetime | None = None
     broker_timezone: str = DEFAULT_BROKER_TIMEZONE
 
