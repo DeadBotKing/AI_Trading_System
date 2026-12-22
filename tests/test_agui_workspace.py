@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
 from ag_ui.core import RunAgentInput
+import pytest
 
 from app.agent_workspace.agui import latest_operator_message
 
