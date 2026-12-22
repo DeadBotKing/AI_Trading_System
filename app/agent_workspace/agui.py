@@ -82,7 +82,9 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
                 )
                 message_id = str(uuid.uuid4())
                 yield encoder.encode(TextMessageStartEvent(message_id=message_id, role="assistant"))
-                yield encoder.encode(TextMessageContentEvent(message_id=message_id, delta=error_message))
+                yield encoder.encode(
+                    TextMessageContentEvent(message_id=message_id, delta=error_message)
+                )
                 yield encoder.encode(TextMessageEndEvent(message_id=message_id))
                 yield encoder.encode(
                     RunFinishedEvent(thread_id=input_data.thread_id, run_id=input_data.run_id)
