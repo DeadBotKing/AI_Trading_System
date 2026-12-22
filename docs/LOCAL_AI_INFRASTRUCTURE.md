@@ -62,3 +62,27 @@ All ten agents remain separate logical specialists with their own responsibiliti
 - OpenBot's application template is MIT-licensed. Its Intelligence service has separate licensing/terms; the personal local desktop path has a free local license, while production/team self-hosting may require a paid license. The v1 requirement is personal local use only; do not assume every OpenBot deployment mode is free.
 - Keep the core application usable if OpenBot is unavailable. OpenBot is a workspace integration, not a runtime dependency of market collection, backtesting, risk checks or MT5 demo safety.
 - No paid model API, paid agent service, cloud inference fallback or paid OpenBot production service is required for v1. Any future exception requires explicit operator approval.
+
+
+## 11. Agent 5 local scenario forecasting
+
+- Agent 5 may request a structured scenario forecast from the configured local LLM through the shared provider adapter. Its output schema includes bullish, bearish and neutral probabilities, price targets/ranges, forecast horizon, confidence/uncertainty, assumptions, invalidation conditions, evidence and model version.
+- The three scenario probabilities must validate to a total of 1.0. Instrument, timeframe and forecast timestamp must match the supplied market context. Price targets are validated against the latest observed close; malformed or mismatched outputs are rejected.
+- Quantitative inputs, including the latest close and ATR-derived features, are supplied by the deterministic analysis layer. The LLM must not invent missing market data.
+- A forecast is an uncertain scenario estimate, not a guaranteed price prediction or a calibrated probability unless a separate calibration evaluation has established that property.
+- Forecast failures and missing required features must be surfaced as unavailable. They must not silently become neutral forecasts or trigger a cloud fallback.
+
+## 12. Agent 6 scenario-consensus gate
+
+- Agent 6 first obtains the existing deterministic technical decision. Local scenario forecasts are an additional confirmation gate; they do not replace the deterministic decision.
+- For directional BUY/SELL decisions, the current integration requires matching forecasts across M5, M15 and H1, matching instrument and timestamp context, and sufficient directional agreement. Missing forecasts, timeframe/context mismatches or material disagreement cause abstention (NO_TRADE) rather than an unconfirmed directional decision.
+- The current directional probability-difference threshold is a policy parameter in code, not a statistically calibrated confidence level. Scenario probabilities are subjective model outputs until calibration is demonstrated on held-out data.
+- Scenario consensus does not create entry price, stop loss, take profit, position size, risk approval or an order. Those remain separate responsibilities of deterministic risk and execution services.
+- Non-directional deterministic decisions are preserved; scenario output cannot turn them into BUY or SELL.
+
+## 13. Current implementation boundary
+
+- Agent 5's local scenario forecaster and factory, Agent 6's scenario-consensus gate and the decision-report integration are implemented in the development branch. The report obtains local forecasts and applies the consensus gate before exposing a directional decision.
+- The separate local decision-narrative explainer is implemented as a component but is not currently wired into the decision-report pipeline. Do not represent it as an active report feature until an explicit integration and tests are added.
+- These components do not constitute a completed OpenBot/AG-UI integration. OpenBot remains a planned operator workspace connection; the repository's own workflow and safety controls remain authoritative.
+- All current trading execution remains demo-only. No live-order capability is enabled by these forecasting or consensus components.
