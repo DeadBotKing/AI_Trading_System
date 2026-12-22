@@ -203,7 +203,9 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
                 "evidence_spans": ["fabricated quote"],
             }
 
-    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    analyzer = NewsIntelligenceAnalyzer(
+        Provider(), model_version="local-test-v1"
+    )  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="exact substrings"):
         analyzer.analyze(
             article_key="wire:123",

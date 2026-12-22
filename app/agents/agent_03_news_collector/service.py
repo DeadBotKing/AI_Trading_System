@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Any
 from dataclasses import dataclass
 from datetime import datetime
 from urllib.error import URLError
@@ -36,7 +37,15 @@ class _AllowlistedRedirectHandler(HTTPRedirectHandler):
         super().__init__()
         self._allowed_hosts = {host.lower() for host in allowed_hosts}
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(
+        self,
+        req: Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> Request | None:
         parsed = urlparse(newurl)
         if parsed.scheme != "https" or parsed.hostname is None:
             raise ValueError("news feed redirects must remain on HTTPS")
