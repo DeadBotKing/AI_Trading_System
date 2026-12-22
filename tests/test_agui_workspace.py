@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from ag_ui.core import RunAgentInput
 
@@ -46,9 +48,8 @@ def test_latest_operator_message_extracts_text_blocks() -> None:
 
 
 def test_latest_operator_message_rejects_non_text_content() -> None:
-    payload = _input(
-        [{"id": "u1", "role": "user", "content": [{"type": "image", "url": "x"}]}]
-    )
+    payload = _input([{"id": "u1", "role": "user", "content": "placeholder"}])
+    payload.messages[0].content = [SimpleNamespace(type="image")]
     with pytest.raises(ValueError, match="plain text"):
         latest_operator_message(payload)
 
