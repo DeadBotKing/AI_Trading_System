@@ -4,8 +4,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.agents.agent_02_quant_analysis.indicators import PriceBar, calculate_features
@@ -24,6 +22,8 @@ from app.data.models import (
     NewsSource,
 )
 from app.domain.enums import Timeframe
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 
 def test_agent_1_rejects_empty_collection_request_before_io() -> None:
@@ -271,7 +271,6 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         assert provider.calls == 1
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
     engine.dispose()
-
 
 
 def test_agent_3_fetches_only_allowlisted_bounded_feed_and_persists() -> None:
