@@ -90,9 +90,7 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
                     RunFinishedEvent(thread_id=input_data.thread_id, run_id=input_data.run_id)
                 )
 
-            return StreamingResponse(
-                invalid_input_events(), media_type=encoder.get_content_type()
-            )
+            return StreamingResponse(invalid_input_events(), media_type=encoder.get_content_type())
 
         async def response_events():
             yield encoder.encode(
@@ -108,9 +106,7 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
                 response = await handler.respond(operator_message, thread_id=input_data.thread_id)
                 if not isinstance(response, str) or not response.strip():
                     raise RuntimeError("Supervisor returned an empty response")
-                yield encoder.encode(
-                    TextMessageContentEvent(message_id=message_id, delta=response)
-                )
+                yield encoder.encode(TextMessageContentEvent(message_id=message_id, delta=response))
             except Exception:
                 # Avoid leaking local paths, credentials, or internal exception details.
                 yield encoder.encode(
