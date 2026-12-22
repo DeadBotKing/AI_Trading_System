@@ -22,9 +22,7 @@ class FakeProvider:
         self.response = response
         self.last_text = ""
 
-    def analyze(
-        self, *, title: str, text: str, schema: Mapping[str, Any]
-    ) -> Mapping[str, Any]:
+    def analyze(self, *, title: str, text: str, schema: Mapping[str, Any]) -> Mapping[str, Any]:
         assert title == "Master Supervisor evidence review"
         self.last_text = text
         assert schema["type"] == "object"
