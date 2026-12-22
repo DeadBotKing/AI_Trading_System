@@ -284,6 +284,8 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         assert first[0].assessment.source_reliability_calibrated is False
         assert len(first[0].assessment.source_metadata_sha256) == 64
         assert provider.contexts[0]["provider"] == "Fixture Wire"
+        assert provider.contexts[0]["source_key"] == "fixture"
+        assert provider.contexts[0]["terms_reference"] == "https://news.example.test/terms"
         assert provider.contexts[0]["reliability_calibration"] == "uncalibrated"
         assert first[0].reused_existing is False
         assert len(second) == 1 and second[0].reused_existing is True
@@ -299,6 +301,11 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         session.commit()
         assert len(updated) == 1 and updated[0].reused_existing is False
         assert updated[0].assessment.source_trust_basis == "primary_official"
+        assert provider.calls == 2
+        assert len(session.scalars(select(NewsAssessment)).all()) == 2
+        latest_reuse = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(latest_reuse) == 1 and latest_reuse[0].reused_existing is True
         assert provider.calls == 2
         assert len(session.scalars(select(NewsAssessment)).all()) == 2
     engine.dispose()

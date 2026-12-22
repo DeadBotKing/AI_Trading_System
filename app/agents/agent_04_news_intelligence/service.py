@@ -61,8 +61,11 @@ class NewsIntelligenceService:
                 else {}
             )
             source_context: dict[str, Any] = {
+                "source_key": source.source_key if source is not None else "unknown",
                 "provider": source.provider if source is not None else "unknown",
+                "terms_reference": source.terms_reference if source is not None else "",
                 "source_kind": raw_metadata.get("source_kind", "news"),
+                "access_mode": raw_metadata.get("access_mode", "unknown"),
                 "trust_basis": raw_metadata.get("trust_basis", "unrated"),
                 "reliability_calibration": raw_metadata.get(
                     "reliability_calibration", "uncalibrated"
@@ -75,7 +78,7 @@ class NewsIntelligenceService:
                     NewsAssessment.article_revision_id == revision.id,
                     NewsAssessment.model_version == self._analyzer.model_version,
                 )
-                .order_by(NewsAssessment.created_at_utc.desc())
+                .order_by(NewsAssessment.created_at_utc.desc(), NewsAssessment.id.desc())
                 .limit(1)
             )
             if existing is not None and isinstance(existing.assessment, dict):
