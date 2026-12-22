@@ -37,9 +37,7 @@ class NewsIntelligence(ContractModel):
     impact_magnitude: Probability
     expected_horizon: str = Field(min_length=1, max_length=64)
     source_reliability: Probability
-    source_trust_basis: str = Field(
-        default="unrated", pattern=r"^(primary_official|unrated)$"
-    )
+    source_trust_basis: str = Field(default="unrated", pattern=r"^(primary_official|unrated)$")
     source_metadata_sha256: str = Field(default="0" * 64, pattern=r"^[0-9a-f]{64}$")
     source_reliability_calibrated: bool = False
     freshness: Probability
