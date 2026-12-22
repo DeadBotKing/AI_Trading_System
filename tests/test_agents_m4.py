@@ -19,7 +19,6 @@ from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnaly
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
     Base,
-    MarketRecord,
     NewsArticleRevision,
     NewsAssessment,
     NewsSource,
@@ -78,8 +77,6 @@ def test_agent_2_rejects_non_chronological_bars() -> None:
 
 
 def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
-    from datetime import timedelta
-
     now = datetime(2026, 1, 1, tzinfo=UTC)
     bars = (
         PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),

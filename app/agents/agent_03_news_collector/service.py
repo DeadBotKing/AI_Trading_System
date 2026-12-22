@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.rss import (
-    CollectedNewsArticle,
     NewsSourceConfig,
     parse_feed,
 )
