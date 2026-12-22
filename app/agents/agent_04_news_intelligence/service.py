@@ -1,0 +1,97 @@
+"""Point-in-time news analysis and append-only assessment persistence."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agents.agent_04_news_intelligence.analysis import (
+    NewsIntelligence,
+    NewsIntelligenceAnalyzer,
+)
+from app.data.models import NewsAssessment
+from app.data.point_in_time import PointInTimeDataService
+
+
+@dataclass(frozen=True, slots=True)
+class PersistedNewsAssessment:
+    article_revision_id: int
+    assessment: NewsIntelligence
+    reused_existing: bool
+
+
+def _utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+class NewsIntelligenceService:
+    """Analyze only news revisions visible at the requested point in time."""
+
+    def __init__(self, session: Session, analyzer: NewsIntelligenceAnalyzer) -> None:
+        self._session = session
+        self._analyzer = analyzer
+
+    def analyze_available(
+        self,
+        *,
+        as_of_utc: datetime,
+        article_keys: list[str] | None = None,
+    ) -> tuple[PersistedNewsAssessment, ...]:
+        if as_of_utc.tzinfo is None or as_of_utc.utcoffset() != UTC.utcoffset(as_of_utc):
+            raise ValueError("as_of_utc must be UTC-aware")
+        revisions = PointInTimeDataService(self._session).news_articles(
+            as_of_utc=as_of_utc, article_keys=article_keys
+        )
+        results: list[PersistedNewsAssessment] = []
+        for revision in revisions:
+            if revision.status != "active" or not revision.content_reference:
+                continue
+            existing = self._session.scalar(
+                select(NewsAssessment)
+                .where(
+                    NewsAssessment.article_revision_id == revision.id,
+                    NewsAssessment.model_version == self._analyzer.model_version,
+                )
+                .order_by(NewsAssessment.created_at_utc.desc())
+                .limit(1)
+            )
+            if existing is not None:
+                assessment = NewsIntelligence.model_validate(existing.assessment)
+                results.append(PersistedNewsAssessment(revision.id, assessment, True))
+                continue
+
+            try:
+                content: Any = json.loads(revision.content_reference)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError("stored news content is not valid JSON") from exc
+            if not isinstance(content, dict):
+                raise ValueError("stored news content must be an object")
+            title = content.get("title")
+            summary = content.get("summary")
+            if not isinstance(title, str) or not isinstance(summary, str):
+                raise ValueError("stored news content requires title and summary")
+            assessed_at = max(as_of_utc, _utc(revision.ingested_at_utc))
+            assessment = self._analyzer.analyze(
+                article_key=revision.article_key,
+                title=title,
+                text=summary,
+                assessed_at_utc=assessed_at,
+            )
+            self._session.add(
+                NewsAssessment(
+                    article_revision_id=revision.id,
+                    model_version=assessment.model_version,
+                    assessment=assessment.model_dump(mode="json"),
+                    created_at_utc=assessed_at,
+                )
+            )
+            self._session.flush()
+            results.append(PersistedNewsAssessment(revision.id, assessment, False))
+        return tuple(results)

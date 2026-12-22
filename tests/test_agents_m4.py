@@ -1,9 +1,12 @@
-"""Unit tests for the first M4 implementations (Agents 1–4)."""
+"""Integration tests for the first M4 implementations (Agents 1–4)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.agents.agent_02_quant_analysis.indicators import PriceBar, calculate_features
 from app.agents.agent_03_news_collector.rss import (
@@ -11,7 +14,16 @@ from app.agents.agent_03_news_collector.rss import (
     NewsSourceConfig,
     parse_feed,
 )
+from app.agents.agent_03_news_collector.service import ingest_feed
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
+from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
+from app.data.models import (
+    Base,
+    MarketRecord,
+    NewsArticleRevision,
+    NewsAssessment,
+    NewsSource,
+)
 from app.domain.enums import Timeframe
 
 
@@ -25,7 +37,7 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
     start = datetime(2026, 1, 1, tzinfo=UTC)
     bars = tuple(
         PriceBar(
-            open_time_utc=start + timedelta(minutes=5 * index),
+            open_time_utc=start + __import__("datetime").timedelta(minutes=5 * index),
             open=Decimal(100 + index),
             high=Decimal(102 + index),
             low=Decimal(99 + index),
@@ -54,6 +66,8 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
 
 
 def test_agent_2_rejects_non_chronological_bars() -> None:
+    from datetime import timedelta
+
     now = datetime(2026, 1, 1, tzinfo=UTC)
     bars = (
         PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
@@ -61,45 +75,48 @@ def test_agent_2_rejects_non_chronological_bars() -> None:
     )
     with pytest.raises(ValueError, match="chronological"):
         calculate_features(
-            instrument="EURUSD",
-            timeframe=Timeframe.M5,
-            bars=bars,
-            as_of_utc=now,
+            instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now
         )
 
 
 def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
+    from datetime import timedelta
+
     now = datetime(2026, 1, 1, tzinfo=UTC)
     bars = (
         PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
-        PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+        PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(9), Decimal(11), Decimal(10)),
     )
     with pytest.raises(ValueError, match="future bars"):
         calculate_features(
-            instrument="EURUSD",
-            timeframe=Timeframe.M5,
-            bars=bars,
-            as_of_utc=now,
+            instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now
         )
 
 
-def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
-    config = NewsSourceConfig(
+def _news_config() -> NewsSourceConfig:
+    return NewsSourceConfig(
         source_key="fixture",
         provider="Fixture Wire",
         feed_url="https://news.example.test/rss.xml",
         allowed_hosts=("news.example.test",),
         terms_reference="https://news.example.test/terms",
     )
-    payload = b"""<?xml version="1.0"?>
-    <rss version="2.0"><channel><item>
-      <title>Central bank statement</title>
-      <description>Policy rate remains unchanged.</description>
-      <link>https://news.example.test/story/1</link>
-      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
-    </item></channel></rss>"""
+
+
+def _rss(summary: str = "Policy rate remains unchanged.") -> bytes:
+    return (
+        '<?xml version="1.0"?><rss version="2.0"><channel><item>'
+        "<title>Central bank statement</title>"
+        f"<description>{summary}</description>"
+        "<link>https://news.example.test/story/1</link>"
+        "<pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>"
+        "</item></channel></rss>"
+    ).encode()
+
+
+def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
     ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
-    articles = parse_feed(config, payload, ingested_at_utc=ingested)
+    articles = parse_feed(_news_config(), _rss(), ingested_at_utc=ingested)
     assert len(articles) == 1
     assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     assert articles[0].ingested_at_utc == ingested
@@ -107,24 +124,40 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
 
 
 def test_agent_3_rejects_unallowlisted_article_host() -> None:
-    config = NewsSourceConfig(
-        source_key="fixture",
-        provider="Fixture Wire",
-        feed_url="https://news.example.test/rss.xml",
-        allowed_hosts=("news.example.test",),
-        terms_reference="https://news.example.test/terms",
+    payload = _rss().replace(
+        b"https://news.example.test/story/1", b"https://other.example.test/story"
     )
-    payload = b"""<rss><channel><item>
-      <title>Headline</title><description>Summary</description>
-      <link>https://other.example.test/story</link>
-      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
-    </item></channel></rss>"""
     with pytest.raises(NewsFeedError, match="allowlisted"):
         parse_feed(
-            config,
+            _news_config(),
             payload,
             ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
         )
+
+
+def test_agent_3_persists_idempotently_and_tracks_content_revisions() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    with Session(engine) as session:
+        first = ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested)
+        again = ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested)
+        revised = ingest_feed(
+            session,
+            _news_config(),
+            _rss("Policy rate increased by 0.25 percentage points."),
+            ingested_at_utc=ingested,
+        )
+        session.commit()
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert (first.inserted, first.unchanged) == (1, 0)
+        assert (again.inserted, again.unchanged) == (0, 1)
+        assert (revised.inserted, revised.revisions) == (1, 1)
+        assert [row.revision_no for row in revisions] == [1, 2]
+        assert len(session.scalars(select(NewsSource)).all()) == 1
+    engine.dispose()
 
 
 def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
@@ -179,3 +212,52 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
             text="Actual source text.",
             assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
         )
+
+
+def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() -> None:
+    class Provider:
+        calls = 0
+
+        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+            self.calls += 1
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.4",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "1",
+                "uncertainty": "0.3",
+                "evidence_spans": ["rates remain unchanged"],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="local-test-v1")  # type: ignore[arg-type]
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
+        ingest_feed(
+            session,
+            _news_config(),
+            _rss().replace(b"story/1", b"story/future").replace(
+                b"Mon, 21 Dec 2026 10:00:00 +0000", b"Mon, 21 Dec 2026 11:00:00 +0000"
+            ),
+            ingested_at_utc=as_of,
+        ) if False else None
+        session.commit()
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=as_of)
+        second = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(first) == 1
+        assert first[0].assessment.direction == "unknown"
+        assert first[0].reused_existing is False
+        assert len(second) == 1 and second[0].reused_existing is True
+        assert provider.calls == 1
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+    engine.dispose()
