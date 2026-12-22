@@ -28,7 +28,7 @@ def _features(
         instrument="EURUSD",
         timeframe=Timeframe.M5,
         as_of_utc=datetime(2026, 12, 21, 12, 0, tzinfo=UTC),
-        feature_version="quant-v2",
+        feature_version="quant-v4",
         sample_size=sample_size,
         values={
             "market_regime": regime,

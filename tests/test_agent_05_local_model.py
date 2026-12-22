@@ -30,7 +30,7 @@ def _features():
         instrument="EURUSD",
         timeframe=Timeframe.M5,
         as_of_utc=AS_OF,
-        feature_version="quant-v2",
+        feature_version="quant-v4",
         sample_size=120,
         values={"last_close": Decimal("1.1000"), "atr_14": Decimal("0.0010")},
         warnings=(),
@@ -94,4 +94,13 @@ def test_local_forecaster_rejects_unanchored_price_bands():
 def test_local_forecaster_refuses_feature_warnings():
     features = replace(_features(), warnings=("INSUFFICIENT_WARMUP",))
     with pytest.raises(ValueError, match="warnings"):
+        LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)
+
+
+def test_local_forecaster_refuses_irregular_bar_cadence():
+    features = replace(
+        _features(),
+        values={**_features().values, "data_quality_status": "irregular_cadence_candidate"},
+    )
+    with pytest.raises(ValueError, match="irregular or stale market data"):
         LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)

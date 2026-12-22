@@ -26,6 +26,8 @@ Each agent is a bounded component with typed inputs/outputs, deterministic error
 
 **Requirements:** explicit formulas, warm-up handling, NaN policy, timeframe alignment, feature version and as-of timestamp. No future bars.
 
+**Implemented quant-v4 baseline:** Wilder RSI/ATR/ADX with directional indicators; SMA/EMA/MACD and Bollinger/realized volatility; point-in-time Ichimoku cloud alignment; confirmed 2-left/2-right swing pivots; HH/HL and LH/LL market structure; breakout and fakeout candidates; and gap/irregular/stale-bar diagnostics. Current forming bars are rejected. Gap candidates remain advisory because market-session calendars are not yet authoritative; stale or irregular data blocks local-LLM forecasting. Feature outputs are persisted against hash-verified immutable source snapshots. This does not complete M4: Agents 1, 3 and 4 still require their own acceptance gates.
+
 **Output:** feature vector, regime classification, levels and quality/confidence metadata.
 
 **Must not:** send orders or claim indicator output is a calibrated probability.

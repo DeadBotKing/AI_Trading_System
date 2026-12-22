@@ -119,3 +119,12 @@ MT5 Python history is limited by the history currently exposed by the terminal a
 ### CSV export
 
 `export_bars_csv` streams persisted bars in chronological order to an atomic CSV file; it does not load the full query result into memory. The export preserves event/availability timestamps, OHLC, real volume, tick volume, spread points, source and quality flags. Existing files are not overwritten unless the operator explicitly opts in. CSV export reads PostgreSQL only and does not require an active MT5 terminal.
+
+
+## 11. Agent 2 quantitative feature persistence (M4 work in progress)
+
+The current Agent 2 implementation uses feature version `quant-v4`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered, unique and fully closed at the requested `as_of_utc`; a forming candle is rejected.
+
+`QuantAnalysisService.analyze_and_persist` stores a `FeatureSet` linked to a `DatasetSnapshot`. The snapshot manifest contains stable record identities and canonical content hashes; the snapshot hash covers the query specification and manifest. Repeated identical requests reuse the existing snapshot and feature row. Reusing an identity with changed source data or changed feature output fails closed. Migration `0004_quant_feature_immutability` adds a unique feature identity and PostgreSQL append-only trigger.
+
+Data-quality status distinguishes missing-bar candidates, irregular cadence and stale latest bars. Session closures are not yet classified by an authoritative market calendar, so gap counts are advisory; stale and irregular cadence prevent local-LLM scenario forecasting. A clean CI result does not replace broker-terminal validation or complete M4 acceptance: Agents 1, 3 and 4 remain separate work items.

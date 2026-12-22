@@ -75,6 +75,14 @@ class LocalScenarioForecaster:
             raise ValueError("quant features must include a positive atr_14")
         if features.warnings:
             raise ValueError("quant features contain warnings; refusing LLM forecast")
+        quality_status = values.get("data_quality_status")
+        if isinstance(quality_status, str) and (
+            "irregular_cadence_candidate" in quality_status
+            or "stale_candidate" in quality_status
+        ):
+            raise ValueError(
+                "quant features contain irregular or stale market data; refusing LLM forecast"
+            )
 
         context: dict[str, Any] = {
             "instrument": features.instrument,
