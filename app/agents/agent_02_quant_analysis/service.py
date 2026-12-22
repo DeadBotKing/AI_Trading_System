@@ -244,7 +244,7 @@ class QuantAnalysisService:
             with self._session.begin_nested():
                 self._session.add(row)
                 self._session.flush()
-        except IntegrityError:
+        except IntegrityError as exc:
             concurrent = self._session.scalar(
                 select(FeatureSet).where(
                     FeatureSet.source_snapshot_id == snapshot.id,
@@ -254,7 +254,9 @@ class QuantAnalysisService:
                 )
             )
             if concurrent is None or concurrent.feature_values != feature_values:
-                raise ValueError("concurrent feature persistence produced a conflicting result")
+                raise ValueError(
+                    "concurrent feature persistence produced a conflicting result"
+                ) from exc
             row = concurrent
         return PersistedQuantAnalysis(
             features=features,
