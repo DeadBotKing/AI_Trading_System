@@ -66,7 +66,7 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
 
     @app.post("/ag-ui")
     async def run_supervisor(input_data: RunAgentInput, request: Request) -> StreamingResponse:
-        encoder = EventEncoder(accept=request.headers.get("accept"))
+        encoder = EventEncoder(accept=request.headers.get("accept") or "text/event-stream")
         try:
             operator_message = latest_operator_message(input_data)
         except ValueError as exc:
