@@ -177,7 +177,9 @@ def _market_bars(
     start = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     return [
         PriceBar(
-            open_time_utc=times[index] if times is not None else start + timedelta(minutes=5 * index),
+            open_time_utc=(
+                times[index] if times is not None else start + timedelta(minutes=5 * index)
+            ),
             open=closes[index],
             high=highs[index],
             low=lows[index],
