@@ -75,7 +75,7 @@ def test_agui_endpoint_advertises_only_implemented_capabilities() -> None:
 
     assert set(capability_routes) == {"/ag-ui", "/ag-ui/capabilities"}
     for route in capability_routes.values():
-        capabilities = route.endpoint()
+        capabilities = asyncio.run(route.endpoint())
         assert capabilities["transport"] == {"streaming": True}
         assert capabilities["tools"] == {"supported": False, "clientProvided": False}
         assert capabilities["state"] == {"persistentState": False, "memory": False}
