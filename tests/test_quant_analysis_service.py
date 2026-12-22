@@ -1,7 +1,9 @@
 """Integration tests for point-in-time quantitative analysis."""
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
+from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.models import Base, DatasetSnapshot, FeatureSet, MarketRecord
 from app.data.snapshots import SnapshotService
