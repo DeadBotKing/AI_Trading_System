@@ -104,3 +104,13 @@ def test_local_forecaster_refuses_irregular_bar_cadence():
     )
     with pytest.raises(ValueError, match="irregular or stale market data"):
         LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)
+
+
+def test_local_forecaster_exposes_unclassified_gap_as_model_uncertainty():
+    features = replace(
+        _features(),
+        values={**_features().values, "data_quality_status": "gap_candidate"},
+    )
+    provider = FakeProvider(_result())
+    LocalScenarioForecaster(provider, model_version="test").forecast(features)
+    assert '"data_quality_status": "gap_candidate"' in provider.calls[0][1]
