@@ -28,9 +28,7 @@ from sqlalchemy.orm import Session
 def test_agent_1_rejects_empty_collection_request_before_io() -> None:
     collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="must not be empty"):
-        collector.collect(
-            object(), symbols=(), timeframes=(Timeframe.M5,)
-        )  # type: ignore[arg-type]
+        collector.collect(object(), symbols=(), timeframes=(Timeframe.M5,))  # type: ignore[arg-type]
 
 
 def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
@@ -72,9 +70,7 @@ def test_agent_2_rejects_non_chronological_bars() -> None:
         PriceBar(now - timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
     )
     with pytest.raises(ValueError, match="chronological"):
-        calculate_features(
-            instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now
-        )
+        calculate_features(instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now)
 
 
 def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
@@ -173,9 +169,7 @@ def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
                 "evidence_spans": ["rates remain unchanged"],
             }
 
-    analyzer = NewsIntelligenceAnalyzer(
-        Provider(), model_version="local-test-v1"
-    )  # type: ignore[arg-type]
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
     result = analyzer.analyze(
         article_key="wire:123",
         title="Fed statement",
@@ -237,9 +231,7 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     provider = Provider()
-    analyzer = NewsIntelligenceAnalyzer(
-        provider, model_version="local-test-v1"
-    )  # type: ignore[arg-type]
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="local-test-v1")  # type: ignore[arg-type]
     as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
     with Session(engine) as session:
         ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
@@ -277,9 +269,7 @@ def test_agent_3_fetches_only_allowlisted_bounded_feed_and_persists() -> None:
     Base.metadata.create_all(engine)
     calls: list[tuple[str, float, int, tuple[str, ...]]] = []
 
-    def fake_fetcher(
-        url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]
-    ) -> bytes:
+    def fake_fetcher(url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]) -> bytes:
         calls.append((url, timeout, max_bytes, hosts))
         return _rss()
 
