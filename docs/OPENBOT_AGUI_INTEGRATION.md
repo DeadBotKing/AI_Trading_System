@@ -18,7 +18,7 @@ Configure `.env` from `.env.example` with a PostgreSQL `DATABASE_URL`, the Unslo
 
     uvicorn --factory app.agent_workspace.server:create_app --env-file .env --host 127.0.0.1 --port 8000
 
-The AG-UI endpoint is `http://127.0.0.1:8000/ag-ui`. It accepts `POST /ag-ui` and exposes the same capability document at `GET /ag-ui` and `GET /ag-ui/capabilities`, as expected by AG-UI clients such as OpenBot. The capability document advertises SSE streaming and explicitly declares that the agent provides no tools, accepts no client-provided tools, and has no persistent thread memory. Both PostgreSQL and the inference endpoint are restricted to loopback addresses by the app factory; it does not silently substitute a remote provider or cloud service.
+The AG-UI endpoint is `http://127.0.0.1:8000/ag-ui`. Both PostgreSQL and the inference endpoint are restricted to loopback addresses by the app factory; it does not silently substitute a remote provider or cloud service.
 
 ## Connect OpenBot
 
