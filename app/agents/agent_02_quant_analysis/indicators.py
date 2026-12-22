@@ -123,14 +123,17 @@ def _ichimoku_features(
         if span_b_at_end is not None:
             span_b_history.append(span_b_at_end)
 
+    # A value calculated at bar i is plotted at i + 26. The cloud visible
+    # at the current bar must therefore come from exactly 26 bars earlier.
+    visible_history_length = _ICHIMOKU_DISPLACEMENT + 1
     span_a = (
-        span_a_history[-_ICHIMOKU_DISPLACEMENT]
-        if len(span_a_history) >= _ICHIMOKU_DISPLACEMENT
+        span_a_history[-visible_history_length]
+        if len(span_a_history) >= visible_history_length
         else None
     )
     span_b = (
-        span_b_history[-_ICHIMOKU_DISPLACEMENT]
-        if len(span_b_history) >= _ICHIMOKU_DISPLACEMENT
+        span_b_history[-visible_history_length]
+        if len(span_b_history) >= visible_history_length
         else None
     )
     close = bars[-1].close
@@ -245,7 +248,13 @@ def calculate_features(
                 macd_series.append(fast - slow)
         signal = _ema(macd_series, 9)
     rsi14 = _rsi(closes)
-    atr14 = sum(ranges[-14:], Decimal(0)) / Decimal(14) if len(ranges) >= 14 else None
+    atr14 = None
+    if len(ranges) >= 14:
+        # Wilder's ATR: seed with the first 14-period simple average, then
+        # recursively smooth each subsequent true range.
+        atr14 = sum(ranges[:14], Decimal(0)) / Decimal(14)
+        for true_range in ranges[14:]:
+            atr14 = (atr14 * Decimal(13) + true_range) / Decimal(14)
     bollinger_mid = _sma(closes, 20)
     bollinger_upper = None
     bollinger_lower = None

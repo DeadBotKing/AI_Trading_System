@@ -43,6 +43,20 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     assert result.values["ichimoku_tk_state"] == "bullish"
     assert result.values["ichimoku_chikou_state"] == "bullish"
 
+    # At bar 99, the visible cloud must be the value calculated at bar 73,
+    # not bar 74 (an off-by-one displacement error).
+    source_index = len(bars) - 1 - 26
+    source_window = bars[: source_index + 1]
+    tenkan_window = source_window[-9:]
+    kijun_window = source_window[-26:]
+    span_b_window = source_window[-52:]
+    tenkan = (max(bar.high for bar in tenkan_window) + min(bar.low for bar in tenkan_window)) / 2
+    kijun = (max(bar.high for bar in kijun_window) + min(bar.low for bar in kijun_window)) / 2
+    expected_span_a = (tenkan + kijun) / 2
+    expected_span_b = (max(bar.high for bar in span_b_window) + min(bar.low for bar in span_b_window)) / 2
+    assert result.values["ichimoku_senkou_span_a_visible"] == expected_span_a
+    assert result.values["ichimoku_senkou_span_b_visible"] == expected_span_b
+
 
 def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     bars = _bars(60)
@@ -56,3 +70,47 @@ def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     assert result.values["ichimoku_senkou_span_a_visible"] is None
     assert result.values["ichimoku_senkou_span_b_visible"] is None
     assert any("ichimoku_senkou_span_a_visible" in item for item in result.warnings)
+
+
+def test_ichimoku_cloud_requires_exactly_78_bars_for_first_visible_value() -> None:
+    bars = _bars(77)
+    before = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert before.values["ichimoku_senkou_span_a_visible"] is None
+    assert before.values["ichimoku_senkou_span_b_visible"] is None
+
+    bars = _bars(78)
+    first_visible = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert first_visible.values["ichimoku_senkou_span_a_visible"] is not None
+    assert first_visible.values["ichimoku_senkou_span_b_visible"] is not None
+
+
+def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
+    start = datetime(2026, 12, 20, tzinfo=UTC)
+    bars = [
+        PriceBar(
+            open_time_utc=start + timedelta(minutes=5 * index),
+            open=Decimal("100"),
+            high=Decimal("100") + Decimal(index + 1),
+            low=Decimal("100"),
+            close=Decimal("100"),
+        )
+        for index in range(15)
+    ]
+    result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    expected = (Decimal("7.5") * Decimal(13) + Decimal(15)) / Decimal(14)
+    assert result.values["atr_14"] == expected
