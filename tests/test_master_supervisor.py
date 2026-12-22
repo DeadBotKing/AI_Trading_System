@@ -1,0 +1,120 @@
+"""Tests for the read-only Master Supervisor evidence service."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.agent_workspace.supervisor import MasterSupervisorService
+from app.data.models import Base, Forecast, ResearchArtifact, TradeProposalRecord
+
+
+class FakeProvider:
+    def __init__(self, response: dict[str, Any]) -> None:
+        self.response = response
+        self.last_text = ""
+
+    def analyze(self, *, title: str, text: str, schema: dict[str, Any]) -> dict[str, Any]:
+        assert title == "Master Supervisor evidence review"
+        self.last_text = text
+        assert schema["type"] == "object"
+        return self.response
+
+
+def _service(response: dict[str, Any]) -> tuple[MasterSupervisorService, FakeProvider]:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    provider = FakeProvider(response)
+    return (
+        MasterSupervisorService(
+            session_factory=factory,
+            provider=provider,
+            model_version="test-local-model",
+        ),
+        provider,
+    )
+
+
+def test_supervisor_uses_saved_evidence_and_returns_cited_advisory() -> None:
+    service, provider = _service(
+        {
+            "summary": "The stored proposal is a NO_TRADE decision.",
+            "observations": ["One proposal record is available."],
+            "hypotheses": [],
+            "evidence_record_ids": ["trade_proposal:1"],
+            "missing_evidence": ["No realized outcome is stored."],
+            "recommended_next_steps": ["Wait for a complete evaluation sample."],
+            "uncertainty": "The evidence set is small.",
+        }
+    )
+    engine = service._session_factory.kw["bind"]
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+    with service._session_factory() as session:
+        session.add(
+            TradeProposalRecord(
+                id=1,
+                correlation_id="cycle-1",
+                proposal_sha256="a" * 64,
+                instrument="EURUSD",
+                decision="NO_TRADE",
+                payload={"reason_codes": ["insufficient_data"], "secret": "must-not-leak"},
+                created_at_utc=now,
+            )
+        )
+        session.add(
+            Forecast(
+                id=2,
+                instrument="EURUSD",
+                horizon="M15",
+                issued_at_utc=now,
+                target_time_utc=now,
+                model_version="forecast-v1",
+                forecast_values={"direction": "NEUTRAL", "confidence": 0.4},
+            )
+        )
+        session.commit()
+
+    response = service._analyze("Review the latest decision", "thread-1", service._load_evidence())
+    sent_context = json.loads(provider.last_text)
+    assert sent_context["evidence_record_count"] == 2
+    assert sent_context["evidence_records"][0]["record_id"] == "trade_proposal:1"
+    assert "secret" not in provider.last_text
+    assert "NO_TRADE" in response
+    assert "مجوز معامله" in response
+    assert engine is not None
+
+
+def test_supervisor_rejects_model_citations_not_in_snapshot() -> None:
+    service, _ = _service(
+        {
+            "summary": "Unsupported citation test.",
+            "observations": [],
+            "hypotheses": [],
+            "evidence_record_ids": ["trade_proposal:999"],
+            "missing_evidence": [],
+            "recommended_next_steps": [],
+            "uncertainty": "No evidence was available.",
+        }
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="outside the supplied snapshot"):
+        service._analyze("Review", "thread-2", [])
+
+
+def test_supervisor_requires_non_empty_model_version() -> None:
+    import pytest
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    factory = sessionmaker(bind=engine)
+    with pytest.raises(ValueError, match="model_version"):
+        MasterSupervisorService(
+            session_factory=factory,
+            provider=FakeProvider({}),
+            model_version=" ",
+        )
