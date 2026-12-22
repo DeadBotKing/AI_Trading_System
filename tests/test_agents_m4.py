@@ -232,7 +232,7 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
                 "source_reliability": "0.9",
                 "freshness": "1",
                 "uncertainty": "0.3",
-                "evidence_spans": ["rates remain unchanged"],
+                "evidence_spans": ["Policy rate remains unchanged."],
             }
 
     engine = create_engine("sqlite://")
