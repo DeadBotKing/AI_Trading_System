@@ -14,7 +14,7 @@ from app.agents.agent_03_news_collector.rss import (
     NewsSourceConfig,
     parse_feed,
 )
-from app.agents.agent_03_news_collector.service import ingest_feed
+from app.agents.agent_03_news_collector.service import collect_feed, ingest_feed
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
@@ -269,3 +269,63 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         assert provider.calls == 1
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
     engine.dispose()
+
+
+
+def test_agent_3_fetches_only_allowlisted_bounded_feed_and_persists() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls: list[tuple[str, float, int, tuple[str, ...]]] = []
+
+    def fake_fetcher(
+        url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]
+    ) -> bytes:
+        calls.append((url, timeout, max_bytes, hosts))
+        return _rss()
+
+    with Session(engine) as session:
+        report = collect_feed(
+            session,
+            _news_config(),
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=fake_fetcher,
+        )
+        session.commit()
+        assert report.inserted == 1
+        assert len(calls) == 1
+        assert calls[0][0] == "https://news.example.test/rss.xml"
+        assert calls[0][3] == ("news.example.test",)
+    engine.dispose()
+
+
+def test_agent_3_rejects_oversized_feed_before_parsing() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    with pytest.raises(ValueError, match="size limit"):
+        fetch_feed_payload(
+            _news_config(),
+            max_bytes=8,
+            fetcher=lambda url, timeout, limit, hosts: b"x" * 9,
+        )
+
+
+def test_agent_3_does_not_fetch_unallowlisted_feed_host() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    config = NewsSourceConfig(
+        source_key="bad",
+        provider="Bad",
+        feed_url="https://evil.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    called = False
+
+    def forbidden_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return b""
+
+    with pytest.raises(ValueError, match="allowlisted"):
+        fetch_feed_payload(config, fetcher=forbidden_fetcher)
+    assert called is False

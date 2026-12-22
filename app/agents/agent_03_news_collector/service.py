@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from urllib.error import URLError
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +29,84 @@ class NewsIngestionReport:
     unchanged: int
     revisions: int
 
+
+
+class _AllowlistedRedirectHandler(HTTPRedirectHandler):
+    def __init__(self, allowed_hosts: tuple[str, ...]) -> None:
+        super().__init__()
+        self._allowed_hosts = {host.lower() for host in allowed_hosts}
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urlparse(newurl)
+        if parsed.scheme != "https" or parsed.hostname is None:
+            raise ValueError("news feed redirects must remain on HTTPS")
+        if parsed.hostname.lower() not in self._allowed_hosts:
+            raise ValueError("news feed redirect host is not allowlisted")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_feed_payload(
+    config: NewsSourceConfig,
+    *,
+    timeout_seconds: float = 15.0,
+    max_bytes: int = 2_000_000,
+    fetcher: Callable[[str, float, int, tuple[str, ...]], bytes] | None = None,
+) -> bytes:
+    """Fetch one allowlisted HTTPS feed with bounded time and response size.
+
+    A custom fetcher is injectable for deterministic tests; production defaults
+    to urllib with redirect-host validation and no third-party dependency.
+    """
+    parsed = urlparse(config.feed_url)
+    allowed_hosts = tuple(host.lower() for host in config.allowed_hosts)
+    if parsed.scheme != "https" or parsed.hostname is None:
+        raise ValueError("news feeds must use HTTPS")
+    if parsed.hostname.lower() not in allowed_hosts:
+        raise ValueError("feed host is not allowlisted")
+    if not 0 < timeout_seconds <= 120:
+        raise ValueError("timeout_seconds must be in (0, 120]")
+    if not 1 <= max_bytes <= 10_000_000:
+        raise ValueError("max_bytes must be between 1 and 10000000")
+    if fetcher is not None:
+        payload = fetcher(config.feed_url, timeout_seconds, max_bytes, allowed_hosts)
+    else:
+        request = Request(
+            config.feed_url,
+            headers={
+                "User-Agent": "AITradingSystem-NewsCollector/1.0",
+                "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+            },
+        )
+        opener = build_opener(_AllowlistedRedirectHandler(allowed_hosts))
+        try:
+            with opener.open(request, timeout=timeout_seconds) as response:
+                payload = response.read(max_bytes + 1)
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise ValueError(f"news feed request failed: {exc}") from exc
+    if not isinstance(payload, bytes):
+        raise TypeError("news feed fetcher must return bytes")
+    if len(payload) > max_bytes:
+        raise ValueError("news feed response exceeds configured size limit")
+    return payload
+
+
+def collect_feed(
+    session: Session,
+    config: NewsSourceConfig,
+    *,
+    ingested_at_utc: datetime | None = None,
+    timeout_seconds: float = 15.0,
+    max_bytes: int = 2_000_000,
+    fetcher: Callable[[str, float, int, tuple[str, ...]], bytes] | None = None,
+) -> NewsIngestionReport:
+    """Fetch, parse and append a single configured feed snapshot."""
+    payload = fetch_feed_payload(
+        config,
+        timeout_seconds=timeout_seconds,
+        max_bytes=max_bytes,
+        fetcher=fetcher,
+    )
+    return ingest_feed(session, config, payload, ingested_at_utc=ingested_at_utc)
 
 def ingest_feed(
     session: Session,

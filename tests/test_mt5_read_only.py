@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
+from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from app.domain.contracts import MarketQuote
@@ -571,3 +572,43 @@ def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) 
             export_bars_csv(session, "EURUSD", Timeframe.M5, output)
     client.close()
     engine.dispose()
+
+
+def test_agent_1_collects_requested_symbols_and_timeframes_transactionally() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    collector = MarketDataCollector(client)
+    with Session(engine) as session:
+        reports = collector.collect(
+            session,
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=10,
+        )
+        assert len(reports) == 1
+        assert reports[0].returned_bars == 2
+        assert reports[0].inserted_bars == 2
+        session.commit()
+    with Session(engine) as session:
+        assert len(session.scalars(select(MarketRecord)).all()) == 2
+    client.close()
+    engine.dispose()
+
+
+def test_agent_1_rejects_duplicate_symbols_and_invalid_history_limit() -> None:
+    collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unique"):
+        collector.collect(
+            object(),
+            symbols=("EURUSD", "EURUSD"),
+            timeframes=(Timeframe.M5,),
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="between 1 and 2000000"):
+        collector.collect(
+            object(),
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=0,
+        )  # type: ignore[arg-type]
