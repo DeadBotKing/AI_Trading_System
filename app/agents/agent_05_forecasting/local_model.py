@@ -77,8 +77,7 @@ class LocalScenarioForecaster:
             raise ValueError("quant features contain warnings; refusing LLM forecast")
         quality_status = values.get("data_quality_status")
         if isinstance(quality_status, str) and (
-            "irregular_cadence_candidate" in quality_status
-            or "stale_candidate" in quality_status
+            "irregular_cadence_candidate" in quality_status or "stale_candidate" in quality_status
         ):
             raise ValueError(
                 "quant features contain irregular or stale market data; refusing LLM forecast"
