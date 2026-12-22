@@ -385,7 +385,7 @@ def calculate_features(
     if any(timestamp + interval > as_of_utc for timestamp in times):
         raise ValueError("forming bars are not visible at the requested as-of time")
 
-    normalized: list[PriceBar] =
+    normalized: list[PriceBar] = []
     for bar in bars:
         open_price, high, low, close = (
             _decimal(bar.open),
@@ -451,7 +451,7 @@ def calculate_features(
     interval_seconds = Decimal(str(interval.total_seconds()))
     gap_count = 0
     irregular_interval_count = 0
-    for previous_time, current_time in zip(times, times[1:], strict=True):
+    for previous_time, current_time in zip(times, times[1:], strict=False):
         delta_seconds = Decimal(str((current_time - previous_time).total_seconds()))
         if delta_seconds > interval_seconds:
             gap_count += max(1, int(delta_seconds // interval_seconds) - 1)
