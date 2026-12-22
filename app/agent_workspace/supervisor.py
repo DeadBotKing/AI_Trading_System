@@ -45,7 +45,6 @@ _ALLOWED_SUMMARY_KEYS = frozenset(
         "metrics",
         "warnings",
         "direction",
-        "confidence",
         "probabilities",
         "bullish_probability",
         "bearish_probability",
@@ -245,18 +244,24 @@ class MasterSupervisorService:
 
         sections = [f"**خلاصه:** {reply.summary}"]
         if reply.observations:
-            sections.append("**مشاهدات مستند:**\n" + "\n".join(f"- {item}" for item in reply.observations))
+            items = "\n".join(f"- {item}" for item in reply.observations)
+            sections.append("**مشاهدات مستند:**\n" + items)
         if reply.hypotheses:
-            sections.append("**فرضیه‌ها (نیازمند بررسی):**\n" + "\n".join(f"- {item}" for item in reply.hypotheses))
+            items = "\n".join(f"- {item}" for item in reply.hypotheses)
+            sections.append("**فرضیه‌ها (نیازمند بررسی):**\n" + items)
         if reply.evidence_record_ids:
-            sections.append("**شناسه شواهد:** " + ", ".join(reply.evidence_record_ids))
+            evidence_ids = ", ".join(reply.evidence_record_ids)
+            sections.append("**شناسه شواهد:** " + evidence_ids)
         if reply.missing_evidence:
-            sections.append("**اطلاعات ناکافی:**\n" + "\n".join(f"- {item}" for item in reply.missing_evidence))
+            items = "\n".join(f"- {item}" for item in reply.missing_evidence)
+            sections.append("**اطلاعات ناکافی:**\n" + items)
         if reply.recommended_next_steps:
-            sections.append("**اقدام‌های پیشنهادی برای بررسی:**\n" + "\n".join(f"- {item}" for item in reply.recommended_next_steps))
+            items = "\n".join(f"- {item}" for item in reply.recommended_next_steps)
+            sections.append("**اقدام‌های پیشنهادی برای بررسی:**\n" + items)
         sections.append(f"**عدم‌قطعیت:** {reply.uncertainty}")
         sections.append(
-            "_این خروجی صرفاً تحلیلی است؛ مجوز معامله، تأیید ریسک یا تغییر خودکار سیستم محسوب نمی‌شود._"
+            "_این خروجی صرفاً تحلیلی است؛ مجوز معامله، تأیید ریسک یا "
+            "تغییر خودکار سیستم محسوب نمی‌شود._"
         )
         return "\n\n".join(sections)
 
