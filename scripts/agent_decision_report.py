@@ -11,6 +11,7 @@ from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.agents.agent_05_forecasting.baseline import ForecastResult, forecast_direction
 from app.agents.agent_05_forecasting.factory import build_local_scenario_forecaster
 from app.agents.agent_05_forecasting.local_model import ScenarioForecast
+from app.agents.agent_06_decision.factory import build_local_decision_explainer
 from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
@@ -190,6 +191,35 @@ def main() -> int:
         scenario_errors,
         generated_at,
     )
+    # Optional local narrative: it may explain, but never alter, the deterministic action.
+    narrative_lines = ["", "## توضیح تکمیلی مدل محلی Agent 06", ""]
+    try:
+        explainer = build_local_decision_explainer()
+    except Exception as exc:
+        explainer = None
+        setup_error = f"{type(exc).__name__}: {exc}"
+    else:
+        setup_error = "local explainer unavailable"
+    for symbol in symbols:
+        decision = decide_with_scenarios(forecasts[symbol], scenario_forecasts[symbol])
+        if explainer is None:
+            narrative_lines.append(f"- {symbol}: توضیح در دسترس نیست ({setup_error}).")
+            continue
+        try:
+            narrative = explainer.explain(decision, forecasts[symbol])
+            narrative_lines.extend([
+                f"### {symbol}",
+                f"- اقدام قطعی (غیرقابل تغییر): {narrative.action.value}",
+                f"- تحلیل: {narrative.thesis}",
+                f"- شواهد: {'؛ '.join(narrative.evidence)}",
+                f"- شرایط ابطال: {'؛ '.join(narrative.invalidation_conditions)}",
+                f"- عدم قطعیت: {narrative.uncertainty}",
+                "",
+            ])
+        except Exception as exc:
+            narrative_lines.append(f"- {symbol}: توضیح رد شد یا در دسترس نیست ({type(exc).__name__}: {exc}).")
+    report += "\n".join(narrative_lines) + "\n"
+
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(report, encoding="utf-8")
