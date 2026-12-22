@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.agents.agent_02_quant_analysis.indicators import PriceBar, calculate_features
 from app.agents.agent_03_news_collector.rss import (

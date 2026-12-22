@@ -50,10 +50,16 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     tenkan_window = source_window[-9:]
     kijun_window = source_window[-26:]
     span_b_window = source_window[-52:]
-    tenkan = (max(bar.high for bar in tenkan_window) + min(bar.low for bar in tenkan_window)) / 2
-    kijun = (max(bar.high for bar in kijun_window) + min(bar.low for bar in kijun_window)) / 2
+    tenkan = (
+        max(bar.high for bar in tenkan_window) + min(bar.low for bar in tenkan_window)
+    ) / 2
+    kijun = (
+        max(bar.high for bar in kijun_window) + min(bar.low for bar in kijun_window)
+    ) / 2
     expected_span_a = (tenkan + kijun) / 2
-    expected_span_b = (max(bar.high for bar in span_b_window) + min(bar.low for bar in span_b_window)) / 2
+    expected_span_b = (
+        max(bar.high for bar in span_b_window) + min(bar.low for bar in span_b_window)
+    ) / 2
     assert result.values["ichimoku_senkou_span_a_visible"] == expected_span_a
     assert result.values["ichimoku_senkou_span_b_visible"] == expected_span_b
 
