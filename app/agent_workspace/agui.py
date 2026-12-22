@@ -70,7 +70,9 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
             "identity": {
                 "name": "AI Trading System Master Supervisor",
                 "type": "custom",
-                "description": "Read-only trading-system evidence review; no tools or execution authority.",
+                "description": (
+                    "Read-only trading-system evidence review; no tools or execution authority."
+                ),
                 "version": "0.1.0",
             },
             "transport": {"streaming": True},
