@@ -134,11 +134,7 @@ def _wilder_adx(
         plus_di = Decimal(100) * smoothed_positive / smoothed_tr
         minus_di = Decimal(100) * smoothed_negative / smoothed_tr
         denominator = plus_di + minus_di
-        dx = (
-            Decimal(100) * abs(plus_di - minus_di) / denominator
-            if denominator > 0
-            else Decimal(0)
-        )
+        dx = Decimal(100) * abs(plus_di - minus_di) / denominator if denominator > 0 else Decimal(0)
         return dx, plus_di, minus_di
 
     first_dx, plus_di, minus_di = directional_values()
@@ -146,14 +142,10 @@ def _wilder_adx(
     for index in range(period, len(true_ranges)):
         smoothed_tr = smoothed_tr - smoothed_tr / Decimal(period) + true_ranges[index]
         smoothed_positive = (
-            smoothed_positive
-            - smoothed_positive / Decimal(period)
-            + positive_dm[index]
+            smoothed_positive - smoothed_positive / Decimal(period) + positive_dm[index]
         )
         smoothed_negative = (
-            smoothed_negative
-            - smoothed_negative / Decimal(period)
-            + negative_dm[index]
+            smoothed_negative - smoothed_negative / Decimal(period) + negative_dm[index]
         )
         dx, plus_di, minus_di = directional_values()
         dx_values.append(dx)
@@ -241,11 +233,7 @@ def _market_structure_features(
             and current.close > latest_high
         ):
             breakout_state = "bullish_breakout"
-        elif (
-            latest_low is not None
-            and previous_close >= latest_low
-            and current.close < latest_low
-        ):
+        elif latest_low is not None and previous_close >= latest_low and current.close < latest_low:
             breakout_state = "bearish_breakout"
 
     return {
