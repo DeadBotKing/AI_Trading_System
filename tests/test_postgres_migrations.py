@@ -7,12 +7,12 @@ from uuid import uuid4
 
 import pytest
 from app.adapters.mt5.client import Mt5Bar
-from app.data.models import MarketRecord
+from app.data.models import DatasetSnapshot, FeatureSet, MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_bars, persist_quote
 from sqlalchemy import create_engine, inspect, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 pytestmark = pytest.mark.skipif(
@@ -138,4 +138,52 @@ def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
         assert stored_quote is not None
         assert stored_quote.bid == Decimal("1.1004000000")
         assert stored_quote.ask == Decimal("1.1006000000")
+    engine.dispose()
+
+
+def test_feature_sets_are_unique_and_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        snapshot = DatasetSnapshot(
+            snapshot_key=f"feature-ci:{uuid4().hex}",
+            snapshot_sha256=uuid4().hex * 2,
+            as_of_utc=now,
+            created_at_utc=now,
+            query_spec={"instrument": "EURUSD"},
+            member_manifest=[],
+        )
+        session.add(snapshot)
+        session.flush()
+        feature = FeatureSet(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5.value,
+            as_of_utc=now,
+            feature_version="quant-test-v1",
+            source_snapshot_id=snapshot.id,
+            feature_values={"sample_size": 2, "values": {"last_close": "1.1"}},
+        )
+        session.add(feature)
+        session.commit()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("UPDATE feature_sets SET feature_version='mutated' WHERE id=:id"),
+                {"id": feature.id},
+            )
+        session.rollback()
+
+        with pytest.raises(IntegrityError):
+            session.add(
+                FeatureSet(
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    as_of_utc=now,
+                    feature_version="quant-test-v1",
+                    source_snapshot_id=snapshot.id,
+                    feature_values={"sample_size": 2, "values": {"last_close": "1.1"}},
+                )
+            )
+            session.commit()
+        session.rollback()
     engine.dispose()

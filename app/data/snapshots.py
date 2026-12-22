@@ -1,13 +1,24 @@
-"""Immutable dataset snapshot creation and verification."""
+"""Immutable dataset snapshot creation, idempotency, and verification."""
 
 import hashlib
 import json
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.data.models import DatasetSnapshot
+
+
+def _utc_iso(value: datetime) -> str:
+    """Return a canonical UTC timestamp, including SQLite's naive UTC round-trip."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    else:
+        value = value.astimezone(UTC)
+    return value.isoformat()
 
 
 def canonical_sha256(payload: dict[str, Any]) -> str:
@@ -17,7 +28,32 @@ def canonical_sha256(payload: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _snapshot_payload(
+    *,
+    snapshot_key: str,
+    as_of_utc: datetime,
+    query_spec: dict[str, Any],
+    members: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    if as_of_utc.tzinfo is None or as_of_utc.utcoffset() != UTC.utcoffset(as_of_utc):
+        raise ValueError("as_of_utc must be UTC-aware")
+    if not snapshot_key.strip():
+        raise ValueError("snapshot_key must not be empty")
+    manifest = sorted(
+        members or [],
+        key=lambda item: (str(item.get("domain", "")), str(item.get("record_id", ""))),
+    )
+    return {
+        "snapshot_key": snapshot_key,
+        "as_of_utc": _utc_iso(as_of_utc),
+        "query_spec": query_spec,
+        "member_manifest": manifest,
+    }
+
+
 class SnapshotService:
+    """Create immutable snapshots and safely reuse only byte-equivalent identities."""
+
     def __init__(self, session: Session) -> None:
         self._session = session
 
@@ -29,35 +65,80 @@ class SnapshotService:
         query_spec: dict[str, Any],
         members: list[dict[str, Any]] | None = None,
     ) -> DatasetSnapshot:
-        if as_of_utc.tzinfo is None or as_of_utc.utcoffset() != UTC.utcoffset(as_of_utc):
-            raise ValueError("as_of_utc must be UTC-aware")
-        manifest = sorted(
-            members or [],
-            key=lambda item: (str(item.get("domain", "")), str(item.get("record_id", ""))),
+        payload = _snapshot_payload(
+            snapshot_key=snapshot_key,
+            as_of_utc=as_of_utc,
+            query_spec=query_spec,
+            members=members,
         )
-        payload = {
-            "snapshot_key": snapshot_key,
-            "as_of_utc": as_of_utc.isoformat(),
-            "query_spec": query_spec,
-            "member_manifest": manifest,
-        }
         row = DatasetSnapshot(
             snapshot_key=snapshot_key,
             snapshot_sha256=canonical_sha256(payload),
-            as_of_utc=as_of_utc,
+            as_of_utc=as_of_utc.astimezone(UTC),
             created_at_utc=datetime.now(UTC),
             query_spec=query_spec,
-            member_manifest=manifest,
+            member_manifest=payload["member_manifest"],
         )
         self._session.add(row)
         self._session.flush()
+        return row
+
+    def get_or_create(
+        self,
+        *,
+        snapshot_key: str,
+        as_of_utc: datetime,
+        query_spec: dict[str, Any],
+        members: list[dict[str, Any]] | None = None,
+    ) -> DatasetSnapshot:
+        """Reuse a snapshot only when its complete immutable content hash matches."""
+        payload = _snapshot_payload(
+            snapshot_key=snapshot_key,
+            as_of_utc=as_of_utc,
+            query_spec=query_spec,
+            members=members,
+        )
+        expected_hash = canonical_sha256(payload)
+        existing = self._session.scalar(
+            select(DatasetSnapshot).where(DatasetSnapshot.snapshot_key == snapshot_key)
+        )
+        if existing is not None:
+            if not self.verify(existing):
+                raise ValueError("stored dataset snapshot failed hash verification")
+            if existing.snapshot_sha256 != expected_hash:
+                raise ValueError("snapshot key already exists with different source data")
+            return existing
+
+        row = DatasetSnapshot(
+            snapshot_key=snapshot_key,
+            snapshot_sha256=expected_hash,
+            as_of_utc=as_of_utc.astimezone(UTC),
+            created_at_utc=datetime.now(UTC),
+            query_spec=query_spec,
+            member_manifest=payload["member_manifest"],
+        )
+        try:
+            with self._session.begin_nested():
+                self._session.add(row)
+                self._session.flush()
+        except IntegrityError:
+            concurrent = self._session.scalar(
+                select(DatasetSnapshot).where(DatasetSnapshot.snapshot_key == snapshot_key)
+            )
+            if (
+                concurrent is None
+                or not self.verify(concurrent)
+                or concurrent.snapshot_sha256 != expected_hash
+            ):
+                raise ValueError("concurrent snapshot creation produced a conflicting identity")
+            return concurrent
         return row
 
     @staticmethod
     def verify(row: DatasetSnapshot) -> bool:
         payload = {
             "snapshot_key": row.snapshot_key,
-            "as_of_utc": row.as_of_utc.isoformat(),
+            "as_of_utc": _utc_iso(row.as_of_utc),
             "query_spec": row.query_spec,
             "member_manifest": row.member_manifest,
         }

@@ -144,6 +144,15 @@ class DatasetSnapshot(Base):
 
 class FeatureSet(Base):
     __tablename__ = "feature_sets"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_snapshot_id",
+            "instrument",
+            "timeframe",
+            "feature_version",
+            name="uq_feature_set_snapshot_identity",
+        ),
+    )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     instrument: Mapped[str] = mapped_column(String(32), nullable=False)
     timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
