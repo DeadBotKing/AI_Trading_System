@@ -191,8 +191,6 @@ def test_quant_features_calculate_wilder_adx_and_directional_movement() -> None:
         lows=[Decimal("99") + Decimal(index) for index in range(40)],
         closes=[Decimal("100") + Decimal(index) for index in range(40)],
     )
-    result = QuantAnalysisService  # keep the service import exercised by this module
-    del result
     from app.agents.agent_02_quant_analysis.indicators import calculate_features
 
     features = calculate_features(

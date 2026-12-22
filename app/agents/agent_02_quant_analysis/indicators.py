@@ -111,7 +111,7 @@ def _wilder_adx(
     true_ranges = _true_ranges(bars)[1:]
     positive_dm: list[Decimal] = []
     negative_dm: list[Decimal] = []
-    for previous, current in zip(bars, bars[1:], strict=True):
+    for previous, current in zip(bars, bars[1:], strict=False):
         upward_move = current.high - previous.high
         downward_move = previous.low - current.low
         positive_dm.append(
@@ -195,7 +195,12 @@ def _market_structure_features(
     previous_low = swing_lows[-2][1] if len(swing_lows) >= 2 else None
 
     structure: str | None = None
-    if previous_high is not None and previous_low is not None:
+    if (
+        latest_high is not None
+        and previous_high is not None
+        and latest_low is not None
+        and previous_low is not None
+    ):
         higher_high = latest_high > previous_high
         lower_high = latest_high < previous_high
         higher_low = latest_low > previous_low
