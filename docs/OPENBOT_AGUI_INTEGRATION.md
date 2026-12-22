@@ -1,10 +1,10 @@
 # OpenBot / AG-UI Operator Workspace Integration
 
-**Status:** Transport adapter implemented; OpenBot client configuration and the production Master Supervisor handler remain pending.
+**Status:** The local AG-UI transport, read-only Master Supervisor service and loopback application factory are implemented. The OpenBot frontend connection and a real Unsloth Desktop/PostgreSQL end-to-end run remain pending.
 
 ## Purpose
 
-OpenBot is the operator-facing workspace. This repository remains the source of truth for agent logic, persistence, orchestration and trading safety. AG-UI is the boundary between the workspace and a local Python service; it does not transfer trading authority to the UI.
+OpenBot is the intended operator-facing workspace. This repository remains the source of truth for agent logic, persistence, orchestration and trading safety. AG-UI is the boundary between the workspace and a local Python service; it does not transfer trading authority to the UI.
 
 ## Install the optional workspace runtime
 
@@ -12,32 +12,48 @@ OpenBot is the operator-facing workspace. This repository remains the source of 
 
 The optional dependencies are ag-ui-protocol, FastAPI and Uvicorn. Core installs do not require the workspace stack.
 
+## Start the local service
+
+Configure `.env` from `.env.example` with a PostgreSQL `DATABASE_URL`, the Unsloth Desktop loopback endpoint (normally `http://127.0.0.1:8888/v1`) and the exact local model identifier. Then start the app factory:
+
+    uvicorn --factory app.agent_workspace.server:create_app --host 127.0.0.1 --port 8000
+
+The AG-UI endpoint is `http://127.0.0.1:8000/ag-ui`. The app factory requires PostgreSQL and a configured local model; it does not silently substitute a remote provider or cloud service.
+
+## Master Supervisor service
+
+`app.agent_workspace.supervisor.MasterSupervisorService` is the injected AG-UI handler. It:
+
+- reads only the latest bounded records from trade proposals, forecasts, research artifacts, evaluation runs and supervisor records;
+- uses a PostgreSQL read-only transaction for evidence retrieval;
+- projects JSON payloads onto an explicit allowlist before sending them to the local model;
+- validates the model response against a strict Pydantic schema;
+- rejects citations to record IDs absent from the supplied evidence snapshot;
+- separates observations from hypotheses, missing evidence and suggested next steps.
+
+The current service is a read-only evidence Q&A/review slice. It does not yet implement the complete pre-outcome/post-outcome review lifecycle, findings persistence, candidate evaluation workflow or long-term thread memory.
+
 ## Adapter contract
 
-The factory app.agent_workspace.agui.create_agui_app(handler) mounts POST /ag-ui. The injected handler must implement an asynchronous respond(message, thread_id=...) -> str method and must call the actual advisory supervisor service. The adapter:
+The factory `app.agent_workspace.agui.create_agui_app(handler)` mounts `POST /ag-ui`. The handler implements an asynchronous `respond(message, thread_id=...) -> str` method. The adapter:
 
 - accepts only the latest plain-text operator message and enforces a 12,000-character limit;
 - streams AG-UI run and text-message lifecycle events using SSE;
 - returns generic errors to the client without leaking exception details;
 - exposes no broker, order, risk-approval, model-promotion or configuration-mutation tools.
 
-Example wiring once the real supervisor service is available:
+## Safety and deployment boundaries
 
-    from app.agent_workspace.agui import create_agui_app
-    from app.services.supervisor import SupervisorService
-    app = create_agui_app(SupervisorService(...))
+Bind Uvicorn explicitly to `127.0.0.1`, never `0.0.0.0`. Do not expose this endpoint through a reverse proxy or public tunnel. OpenBot and this service are intended for the same trusted Windows workstation in v1. A future multi-user deployment requires authentication, authorization scopes, CSRF/origin controls and per-thread isolation before it is enabled.
 
-The example is illustrative: SupervisorService is not yet implemented and must not be represented as available.
-
-## Local-only deployment rules
-
-Run Uvicorn bound explicitly to loopback, for example 127.0.0.1, never 0.0.0.0. Do not expose this endpoint through a reverse proxy or public tunnel. OpenBot and this service are intended for the same trusted Windows workstation in v1. A future multi-user deployment requires authentication, authorization scopes, CSRF/origin controls and per-thread isolation before it is enabled.
+The Master Supervisor is advisory only. Agent 8 remains the deterministic risk authority; Agent 7 remains the sole order submitter; live trading remains disabled. No UI action is allowed to bypass these boundaries.
 
 ## Remaining integration work
 
-1. Implement the Master Supervisor service and its read-only query interface against persisted decision/review records.
-2. Add an application entry point that injects that real service into create_agui_app and enforces loopback binding.
-3. Configure the OpenBot client to connect to the local AG-UI endpoint; validate the exact OpenBot release connector settings and license before packaging.
-4. Add end-to-end tests for OpenBot-to-AG-UI streaming and verify that no UI action can reach Agent 7 or bypass Agent 8.
+1. Validate the exact OpenBot release's AG-UI connection mechanism and license; do not assume every OpenBot release is an AG-UI client.
+2. Connect the OpenBot frontend to the local endpoint and run a real browser-to-service streaming test.
+3. Add end-to-end tests against a local Unsloth Desktop endpoint and PostgreSQL instance.
+4. Implement append-only pre-outcome/post-outcome reviews and findings/recommendations persistence only after the decision/outcome evidence contracts are complete.
+5. Add authentication and per-thread authorization before any non-loopback deployment.
 
-No OpenBot template, hosted service, paid inference endpoint or cloud fallback is introduced by this adapter.
+No hosted service, paid inference endpoint, cloud fallback, broker action or automatic strategy/model promotion is introduced by this integration.
