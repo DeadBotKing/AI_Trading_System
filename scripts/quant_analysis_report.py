@@ -1,4 +1,4 @@
-"""Generate a human-readable, read-only quantitative market analysis report."""
+"""Generate a quantitative report and persist reproducible Agent 2 features."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def _build_report(
         "",
         f"- زمان تولید (UTC): {generated_at.isoformat()}",
         "- منبع: داده‌های ذخیره‌شده در PostgreSQL از پل خواندنی MetaTrader 5",
-        "- نسخه ویژگی‌ها: quant-v1",
+        "- نسخه ویژگی‌ها: quant-v3 (ATR Wilder + aligned Ichimoku cloud)",
         "- ماهیت گزارش: تحلیلی؛ بدون صدور سیگنال یا ارسال سفارش",
         "",
         "> این گزارش توصیه مالی یا تضمین جهت آینده قیمت نیست. تفسیرها صرفاً توصیف شاخص‌های محاسبه‌شده‌اند.",
@@ -93,6 +93,7 @@ def _build_report(
             ]
         )
         labels = {
+            "last_close": "Last Close",
             "sma_20": "SMA 20",
             "sma_50": "SMA 50",
             "ema_12": "EMA 12",
@@ -100,13 +101,23 @@ def _build_report(
             "macd": "MACD",
             "macd_signal": "MACD Signal",
             "rsi_14": "RSI 14",
-            "atr_14": "ATR 14",
+            "atr_14": "ATR 14 (Wilder)",
             "bollinger_mid_20": "Bollinger Mid 20",
             "bollinger_upper_20": "Bollinger Upper 20",
             "bollinger_lower_20": "Bollinger Lower 20",
             "realized_volatility": "Realized Volatility",
             "support_window": "Support (window)",
             "resistance_window": "Resistance (window)",
+            "ichimoku_tenkan_sen": "Ichimoku Tenkan-sen",
+            "ichimoku_kijun_sen": "Ichimoku Kijun-sen",
+            "ichimoku_senkou_span_a_visible": "Ichimoku Visible Senkou Span A",
+            "ichimoku_senkou_span_b_visible": "Ichimoku Visible Senkou Span B",
+            "ichimoku_cloud_top": "Ichimoku Visible Cloud Top",
+            "ichimoku_cloud_bottom": "Ichimoku Visible Cloud Bottom",
+            "ichimoku_price_vs_cloud": "Price vs Visible Cloud",
+            "ichimoku_cloud_bias": "Ichimoku Cloud Bias",
+            "ichimoku_tk_state": "Ichimoku Tenkan/Kijun State",
+            "ichimoku_chikou_state": "Ichimoku Chikou State",
         }
         for key, label in labels.items():
             lines.append(f"| {label} | {_format_value(values.get(key))} |")
@@ -157,18 +168,21 @@ def main() -> int:
     engine = build_engine(database_url)
     sessions = build_session_factory(engine)
     results: list[tuple[str, Timeframe, QuantFeatureSet | Exception]] = []
+    feature_sets_persisted = 0
     try:
         for symbol in symbols:
             for name in timeframe_names:
                 timeframe = valid_timeframes[name]
                 try:
                     with session_scope(sessions) as session:
-                        result = QuantAnalysisService(session).analyze(
+                        persisted = QuantAnalysisService(session).analyze_and_persist(
                             instrument=symbol,
                             timeframe=timeframe,
                             as_of_utc=generated_at,
                         )
+                        result = persisted.features
                     results.append((symbol, timeframe, result))
+                    feature_sets_persisted += 1
                 except Exception as exc:
                     results.append((symbol, timeframe, exc))
     finally:
@@ -180,6 +194,7 @@ def main() -> int:
     output.write_text(report, encoding="utf-8")
     print(f"Report written: {output.resolve()}")
     print(f"Analyses completed: {sum(not isinstance(item[2], Exception) for item in results)}")
+    print(f"Feature sets persisted: {feature_sets_persisted}")
     print(f"Analyses failed: {sum(isinstance(item[2], Exception) for item in results)}")
     return 1 if any(isinstance(item[2], Exception) for item in results) else 0
 

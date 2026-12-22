@@ -1,4 +1,4 @@
-"""Generate a read-only Agent 05 forecast and Agent 06 decision report."""
+"""Generate Agent 05/06 reports using persisted Agent 2 feature snapshots."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ def _build_report(
         "- تایم‌فریم‌های تصمیم: M5، M15 و H1",
         "- Agent 05: تحلیل تکنیکال + سناریوهای مدل زبانی محلی",
         "- Agent 06: اجماع تکنیکال با تأیید مستقل سناریوهای مدل محلی",
+        "- Agent 02: ویژگی‌های محاسبه‌شده و Snapshot منبع به‌صورت immutable ذخیره می‌شوند.",
         "- نوع اجرا: فقط تحلیل و گزارش؛ بدون ارسال سفارش",
         "",
         (
@@ -148,6 +149,7 @@ def main() -> int:
     scenario_forecasts: dict[str, list[ScenarioForecast]] = {symbol: [] for symbol in symbols}
     errors: dict[tuple[str, Timeframe], str] = {}
     scenario_errors: dict[tuple[str, Timeframe], str] = {}
+    feature_sets_persisted = 0
     try:
         scenario_forecaster = build_local_scenario_forecaster()
         scenario_setup_error = None
@@ -159,11 +161,13 @@ def main() -> int:
             for timeframe in _REQUIRED_TIMEFRAMES:
                 try:
                     with session_scope(sessions) as session:
-                        features = QuantAnalysisService(session).analyze(
+                        persisted = QuantAnalysisService(session).analyze_and_persist(
                             instrument=symbol,
                             timeframe=timeframe,
                             as_of_utc=generated_at,
                         )
+                        features = persisted.features
+                    feature_sets_persisted += 1
                     forecasts[symbol].append(forecast_direction(features))
                     if scenario_forecaster is None:
                         scenario_errors[(symbol, timeframe)] = (
@@ -229,6 +233,7 @@ def main() -> int:
     print(f"Report written: {output.resolve()}")
     completed = sum(len(items) for items in forecasts.values())
     print(f"Forecasts completed: {completed}")
+    print(f"Agent 2 feature sets persisted: {feature_sets_persisted}")
     print(f"Forecasts failed: {len(errors)}")
     decisions = sum(
         decide_with_scenarios(

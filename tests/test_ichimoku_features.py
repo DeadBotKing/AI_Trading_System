@@ -33,7 +33,7 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
         as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
     )
 
-    assert result.feature_version == "quant-v2"
+    assert result.feature_version == "quant-v3"
     assert result.values["ichimoku_tenkan_sen"] is not None
     assert result.values["ichimoku_kijun_sen"] is not None
     assert result.values["ichimoku_senkou_span_a_visible"] is not None

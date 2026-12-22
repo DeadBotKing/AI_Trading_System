@@ -10,7 +10,7 @@ from statistics import pstdev
 
 from app.domain.enums import Timeframe
 
-FEATURE_VERSION = "quant-v2"
+FEATURE_VERSION = "quant-v3"
 _ICHIMOKU_DISPLACEMENT = 26
 
 
