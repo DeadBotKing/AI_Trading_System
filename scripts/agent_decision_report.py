@@ -217,7 +217,11 @@ def main() -> int:
                 "",
             ])
         except Exception as exc:
-            narrative_lines.append(f"- {symbol}: توضیح رد شد یا در دسترس نیست ({type(exc).__name__}: {exc}).")
+            message = (
+                f"- {symbol}: توضیح رد شد یا در دسترس نیست "
+                f"({type(exc).__name__}: {exc})."
+            )
+            narrative_lines.append(message)
     report += "\n".join(narrative_lines) + "\n"
 
     output = Path(args.output)
