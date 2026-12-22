@@ -46,13 +46,21 @@ def test_provider_posts_to_local_chat_completions_and_parses_json(
         timeout_seconds=12,
     )
 
-    result = provider.analyze(title="Market update", text="Rates unchanged.", schema={})
+    result = provider.analyze(
+        title="Market update",
+        text="Rates unchanged.",
+        schema={},
+        context={"trust_basis": "primary_official"},
+    )
 
     assert result == {"direction": "bullish"}
     assert captured["url"] == "http://127.0.0.1:8888/v1/chat/completions"
     assert captured["timeout"] == 12
     assert captured["payload"]["model"] == "local-test"
     assert captured["payload"]["temperature"] == 0
+    prompt = captured["payload"]["messages"][1]["content"]
+    assert "Source metadata (not article evidence)" in prompt
+    assert '"trust_basis": "primary_official"' in prompt
 
 
 def test_provider_rejects_non_loopback_endpoint() -> None:

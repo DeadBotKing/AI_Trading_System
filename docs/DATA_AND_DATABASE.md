@@ -137,3 +137,10 @@ Agent 3 loads `config/news_sources.toml` using the Python standard-library TOML 
 `NewsCollectorRunner` processes enabled feeds independently using savepoints. A feed/network/parse failure is reported against that source and does not prevent other feeds from being collected. The runner does not commit; the caller owns the transaction. `python -m scripts.news_collect` performs one collection pass and is suitable for Windows Task Scheduler.
 
 Forex Factory is recorded as `manual_reference_only`, disabled and without an automated feed URL. The collector rejects attempts to fetch it. This avoids scraping or redistributing calendar content without a verified permitted access route. The initial registry is a reviewed starter set, not a claim of exhaustive global coverage. Source reliability scores are explicitly uncalibrated.
+
+
+## 13. Agent 4 source provenance and reliability calibration guard
+
+Agent 4 receives a sanitized source context (provider, source kind, trust basis and calibration state) as metadata separate from the article text. The local-model adapter labels this context as metadata, not evidence. Exact evidence-span validation continues to check substrings only against the original article summary.
+
+The model-generated numeric source-reliability estimate is not trusted as calibrated data. Until enough historical outcomes exist to calibrate sources, Agent 4 stores a neutral `0.5` and sets `source_reliability_calibrated=false`; the categorical `source_trust_basis` and source-metadata SHA-256 are stored separately. Existing assessments are reused only when both model version and source-metadata hash match. A source-registry change therefore creates a new append-only assessment instead of silently reusing stale provenance.

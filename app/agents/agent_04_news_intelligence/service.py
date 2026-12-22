@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from app.agents.agent_04_news_intelligence.analysis import (
     NewsIntelligence,
     NewsIntelligenceAnalyzer,
+    source_metadata_sha256,
 )
-from app.data.models import NewsAssessment
+from app.data.models import NewsAssessment, NewsSource
 from app.data.point_in_time import PointInTimeDataService
 
 
@@ -53,6 +54,21 @@ class NewsIntelligenceService:
         for revision in revisions:
             if revision.status != "active" or not revision.content_reference:
                 continue
+            source = self._session.get(NewsSource, revision.source_id)
+            raw_metadata = (
+                source.reliability_metadata
+                if source is not None and isinstance(source.reliability_metadata, dict)
+                else {}
+            )
+            source_context: dict[str, Any] = {
+                "provider": source.provider if source is not None else "unknown",
+                "source_kind": raw_metadata.get("source_kind", "news"),
+                "trust_basis": raw_metadata.get("trust_basis", "unrated"),
+                "reliability_calibration": raw_metadata.get(
+                    "reliability_calibration", "uncalibrated"
+                ),
+            }
+            metadata_hash = source_metadata_sha256(source_context)
             existing = self._session.scalar(
                 select(NewsAssessment)
                 .where(
@@ -62,10 +78,11 @@ class NewsIntelligenceService:
                 .order_by(NewsAssessment.created_at_utc.desc())
                 .limit(1)
             )
-            if existing is not None:
-                assessment = NewsIntelligence.model_validate(existing.assessment)
-                results.append(PersistedNewsAssessment(revision.id, assessment, True))
-                continue
+            if existing is not None and isinstance(existing.assessment, dict):
+                if existing.assessment.get("source_metadata_sha256") == metadata_hash:
+                    assessment = NewsIntelligence.model_validate(existing.assessment)
+                    results.append(PersistedNewsAssessment(revision.id, assessment, True))
+                    continue
 
             try:
                 content: Any = json.loads(revision.content_reference)
@@ -83,6 +100,7 @@ class NewsIntelligenceService:
                 title=title,
                 text=summary,
                 assessed_at_utc=assessed_at,
+                source_context=source_context,
             )
             self._session.add(
                 NewsAssessment(

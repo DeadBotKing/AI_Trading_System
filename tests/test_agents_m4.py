@@ -155,7 +155,14 @@ def test_agent_3_persists_idempotently_and_tracks_content_revisions() -> None:
 
 def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
     class Provider:
-        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
             return {
                 "entities": ["Federal Reserve"],
                 "instruments": ["EURUSD"],
@@ -210,9 +217,18 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
 def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() -> None:
     class Provider:
         calls = 0
+        contexts: list[dict[str, object]] = []
 
-        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
             self.calls += 1
+            self.contexts.append(dict(context or {}))
             return {
                 "entities": ["Federal Reserve"],
                 "instruments": ["EURUSD"],
@@ -256,10 +272,28 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         session.commit()
         assert len(first) == 1
         assert first[0].assessment.direction == "unknown"
+        assert first[0].assessment.source_trust_basis == "unrated"
+        assert first[0].assessment.source_reliability == Decimal("0.5")
+        assert first[0].assessment.source_reliability_calibrated is False
+        assert len(first[0].assessment.source_metadata_sha256) == 64
+        assert provider.contexts[0]["provider"] == "Fixture Wire"
+        assert provider.contexts[0]["reliability_calibration"] == "uncalibrated"
         assert first[0].reused_existing is False
         assert len(second) == 1 and second[0].reused_existing is True
         assert provider.calls == 1
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
+        assert source.reliability_metadata["trust_basis"] == "unrated"
+        source.reliability_metadata = {
+            **source.reliability_metadata,
+            "trust_basis": "primary_official",
+        }
+        session.flush()
+        updated = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(updated) == 1 and updated[0].reused_existing is False
+        assert updated[0].assessment.source_trust_basis == "primary_official"
+        assert provider.calls == 2
+        assert len(session.scalars(select(NewsAssessment)).all()) == 2
     engine.dispose()
 
 

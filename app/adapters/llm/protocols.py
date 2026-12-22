@@ -15,4 +15,5 @@ class JsonAnalysisProvider(Protocol):
         title: str,
         text: str,
         schema: Mapping[str, Any],
+        context: Mapping[str, Any] | None = None,
     ) -> Mapping[str, Any]: ...
