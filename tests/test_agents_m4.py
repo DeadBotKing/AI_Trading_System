@@ -47,9 +47,9 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
         instrument="EURUSD",
         timeframe=Timeframe.M5,
         bars=bars,
-        as_of_utc=bars[-1].open_time_utc,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
     )
-    assert result.feature_version == "quant-v3"
+    assert result.feature_version == "quant-v4"
     assert result.sample_size == 60
     assert result.values["sma_20"] == Decimal("150.5")
     assert result.values["rsi_14"] == Decimal(100)

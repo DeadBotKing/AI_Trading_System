@@ -4,14 +4,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from statistics import pstdev
 
 from app.domain.enums import Timeframe
 
-FEATURE_VERSION = "quant-v3"
+FEATURE_VERSION = "quant-v4"
 _ICHIMOKU_DISPLACEMENT = 26
+_TIMEFRAME_INTERVALS = {
+    Timeframe.M1: timedelta(minutes=1),
+    Timeframe.M5: timedelta(minutes=5),
+    Timeframe.M15: timedelta(minutes=15),
+    Timeframe.M30: timedelta(minutes=30),
+    Timeframe.H1: timedelta(hours=1),
+    Timeframe.H4: timedelta(hours=4),
+    Timeframe.D1: timedelta(days=1),
+    Timeframe.W1: timedelta(days=7),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +99,158 @@ def _true_ranges(bars: Sequence[PriceBar]) -> list[Decimal]:
         result.append(max(candidates))
         previous_close = bar.close
     return result
+
+
+def _wilder_adx(
+    bars: Sequence[PriceBar], period: int = 14
+) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
+    """Calculate ADX and directional indicators with Wilder smoothing."""
+    if len(bars) < period + 1:
+        return None, None, None
+
+    true_ranges = _true_ranges(bars)[1:]
+    positive_dm: list[Decimal] = []
+    negative_dm: list[Decimal] = []
+    for previous, current in zip(bars, bars[1:], strict=True):
+        upward_move = current.high - previous.high
+        downward_move = previous.low - current.low
+        positive_dm.append(
+            upward_move if upward_move > downward_move and upward_move > 0 else Decimal(0)
+        )
+        negative_dm.append(
+            downward_move if downward_move > upward_move and downward_move > 0 else Decimal(0)
+        )
+
+    if len(true_ranges) < period:
+        return None, None, None
+
+    smoothed_tr = sum(true_ranges[:period], Decimal(0))
+    smoothed_positive = sum(positive_dm[:period], Decimal(0))
+    smoothed_negative = sum(negative_dm[:period], Decimal(0))
+
+    def directional_values() -> tuple[Decimal, Decimal, Decimal]:
+        if smoothed_tr == 0:
+            return Decimal(0), Decimal(0), Decimal(0)
+        plus_di = Decimal(100) * smoothed_positive / smoothed_tr
+        minus_di = Decimal(100) * smoothed_negative / smoothed_tr
+        denominator = plus_di + minus_di
+        dx = (
+            Decimal(100) * abs(plus_di - minus_di) / denominator
+            if denominator > 0
+            else Decimal(0)
+        )
+        return dx, plus_di, minus_di
+
+    first_dx, plus_di, minus_di = directional_values()
+    dx_values = [first_dx]
+    for index in range(period, len(true_ranges)):
+        smoothed_tr = smoothed_tr - smoothed_tr / Decimal(period) + true_ranges[index]
+        smoothed_positive = (
+            smoothed_positive
+            - smoothed_positive / Decimal(period)
+            + positive_dm[index]
+        )
+        smoothed_negative = (
+            smoothed_negative
+            - smoothed_negative / Decimal(period)
+            + negative_dm[index]
+        )
+        dx, plus_di, minus_di = directional_values()
+        dx_values.append(dx)
+
+    if len(dx_values) < period:
+        return None, plus_di, minus_di
+
+    adx = sum(dx_values[:period], Decimal(0)) / Decimal(period)
+    for dx in dx_values[period:]:
+        adx = (adx * Decimal(period - 1) + dx) / Decimal(period)
+    return adx, plus_di, minus_di
+
+
+def _confirmed_swings(
+    bars: Sequence[PriceBar], *, left: int = 2, right: int = 2
+) -> tuple[list[tuple[int, Decimal]], list[tuple[int, Decimal]]]:
+    """Find strict local pivots only after all right-side confirmation bars close."""
+    swing_highs: list[tuple[int, Decimal]] = []
+    swing_lows: list[tuple[int, Decimal]] = []
+    for index in range(left, len(bars) - right):
+        high = bars[index].high
+        low = bars[index].low
+        left_window = bars[index - left : index]
+        right_window = bars[index + 1 : index + right + 1]
+        if all(high > bar.high for bar in (*left_window, *right_window)):
+            swing_highs.append((index, high))
+        if all(low < bar.low for bar in (*left_window, *right_window)):
+            swing_lows.append((index, low))
+    return swing_highs, swing_lows
+
+
+def _market_structure_features(
+    bars: Sequence[PriceBar],
+) -> dict[str, Decimal | str | None]:
+    swing_highs, swing_lows = _confirmed_swings(bars)
+    latest_high = swing_highs[-1][1] if swing_highs else None
+    previous_high = swing_highs[-2][1] if len(swing_highs) >= 2 else None
+    latest_low = swing_lows[-1][1] if swing_lows else None
+    previous_low = swing_lows[-2][1] if len(swing_lows) >= 2 else None
+
+    structure: str | None = None
+    if previous_high is not None and previous_low is not None:
+        higher_high = latest_high > previous_high
+        lower_high = latest_high < previous_high
+        higher_low = latest_low > previous_low
+        lower_low = latest_low < previous_low
+        if higher_high and higher_low:
+            structure = "bullish"
+        elif lower_high and lower_low:
+            structure = "bearish"
+        elif higher_high and lower_low:
+            structure = "expanding"
+        elif lower_high and higher_low:
+            structure = "contracting"
+        else:
+            structure = "mixed"
+
+    breakout_state = "insufficient_history"
+    if latest_high is not None or latest_low is not None:
+        breakout_state = "none"
+        previous_close = bars[-2].close
+        current = bars[-1]
+        if (
+            latest_high is not None
+            and current.high > latest_high
+            and current.close <= latest_high
+            and previous_close <= latest_high
+        ):
+            breakout_state = "bullish_fakeout_candidate"
+        elif (
+            latest_low is not None
+            and current.low < latest_low
+            and current.close >= latest_low
+            and previous_close >= latest_low
+        ):
+            breakout_state = "bearish_fakeout_candidate"
+        elif (
+            latest_high is not None
+            and previous_close <= latest_high
+            and current.close > latest_high
+        ):
+            breakout_state = "bullish_breakout"
+        elif (
+            latest_low is not None
+            and previous_close >= latest_low
+            and current.close < latest_low
+        ):
+            breakout_state = "bearish_breakout"
+
+    return {
+        "swing_high_latest": latest_high,
+        "swing_high_previous": previous_high,
+        "swing_low_latest": latest_low,
+        "swing_low_previous": previous_low,
+        "market_structure": structure,
+        "breakout_state": breakout_state,
+    }
 
 
 def _ichimoku_midpoint(bars: Sequence[PriceBar], period: int) -> Decimal | None:
@@ -214,8 +376,11 @@ def calculate_features(
         raise ValueError("bar timestamps must be UTC-aware")
     if any(timestamp > as_of_utc for timestamp in times):
         raise ValueError("future bars are not visible at the requested as-of time")
+    interval = _TIMEFRAME_INTERVALS[timeframe]
+    if any(timestamp + interval > as_of_utc for timestamp in times):
+        raise ValueError("forming bars are not visible at the requested as-of time")
 
-    normalized: list[PriceBar] = []
+    normalized: list[PriceBar] =
     for bar in bars:
         open_price, high, low, close = (
             _decimal(bar.open),
@@ -255,6 +420,7 @@ def calculate_features(
         atr14 = sum(ranges[:14], Decimal(0)) / Decimal(14)
         for true_range in ranges[14:]:
             atr14 = (atr14 * Decimal(13) + true_range) / Decimal(14)
+    adx14, plus_di14, minus_di14 = _wilder_adx(normalized)
     bollinger_mid = _sma(closes, 20)
     bollinger_upper = None
     bollinger_lower = None
@@ -276,6 +442,30 @@ def calculate_features(
         else:
             regime = "range_or_transition"
 
+    swing_features = _market_structure_features(normalized)
+    interval_seconds = Decimal(str(interval.total_seconds()))
+    gap_count = 0
+    irregular_interval_count = 0
+    for previous_time, current_time in zip(times, times[1:], strict=True):
+        delta_seconds = Decimal(str((current_time - previous_time).total_seconds()))
+        if delta_seconds > interval_seconds:
+            gap_count += max(1, int(delta_seconds // interval_seconds) - 1)
+        if delta_seconds < interval_seconds or delta_seconds % interval_seconds != 0:
+            irregular_interval_count += 1
+    last_closed_at = times[-1] + interval
+    last_bar_age_seconds = max(
+        Decimal(0), Decimal(str((as_of_utc - last_closed_at).total_seconds()))
+    )
+    stale_bar = last_bar_age_seconds > interval_seconds * Decimal(3)
+    quality_states = []
+    if gap_count:
+        quality_states.append("gap_candidate")
+    if irregular_interval_count:
+        quality_states.append("irregular_cadence_candidate")
+    if stale_bar:
+        quality_states.append("stale_candidate")
+    data_quality_status = "+".join(quality_states) if quality_states else "clean"
+
     values: dict[str, Decimal | str | None] = {
         "last_close": closes[-1],
         "sma_20": sma20,
@@ -286,6 +476,13 @@ def calculate_features(
         "macd_signal": signal,
         "rsi_14": rsi14,
         "atr_14": atr14,
+        "adx_14": adx14,
+        "plus_di_14": plus_di14,
+        "minus_di_14": minus_di14,
+        "bar_gap_count": Decimal(gap_count),
+        "irregular_interval_count": Decimal(irregular_interval_count),
+        "last_bar_age_seconds": last_bar_age_seconds,
+        "data_quality_status": data_quality_status,
         "bollinger_mid_20": bollinger_mid,
         "bollinger_upper_20": bollinger_upper,
         "bollinger_lower_20": bollinger_lower,
@@ -294,9 +491,37 @@ def calculate_features(
         "resistance_window": resistance,
         "market_regime": regime,
         **_ichimoku_features(normalized),
+        **swing_features,
     }
-    missing = tuple(name for name, value in values.items() if value is None)
-    warnings = ("INSUFFICIENT_WARMUP:" + ",".join(missing),) if missing else ()
+    warmup_fields = (
+        "sma_20",
+        "sma_50",
+        "ema_12",
+        "ema_26",
+        "macd",
+        "macd_signal",
+        "rsi_14",
+        "atr_14",
+        "adx_14",
+        "bollinger_mid_20",
+        "bollinger_upper_20",
+        "bollinger_lower_20",
+        "ichimoku_tenkan_sen",
+        "ichimoku_kijun_sen",
+        "ichimoku_senkou_span_a_visible",
+        "ichimoku_senkou_span_b_visible",
+    )
+    missing = tuple(name for name in warmup_fields if values[name] is None)
+    warnings_list: list[str] = []
+    if missing:
+        warnings_list.append("INSUFFICIENT_WARMUP:" + ",".join(missing))
+    if stale_bar:
+        warnings_list.append(
+            "STALE_LAST_BAR_CANDIDATE:"
+            f"{last_bar_age_seconds} seconds since the latest closed bar; "
+            "market-session closures are not classified"
+        )
+    warnings = tuple(warnings_list)
     return QuantFeatureSet(
         instrument=instrument,
         timeframe=timeframe,
