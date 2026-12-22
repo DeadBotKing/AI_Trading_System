@@ -356,9 +356,7 @@ def test_agent_3_runner_isolates_feed_failures_and_continues() -> None:
         return _rss()
 
     with Session(engine) as session:
-        batch = NewsCollectorRunner(
-            session, NewsSourceRegistry((good, bad))
-        ).collect_all(
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((good, bad))).collect_all(
             ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
             fetcher=fake_fetcher,
         )
