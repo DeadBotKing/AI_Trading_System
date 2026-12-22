@@ -35,10 +35,14 @@ def _content_as_text(content: Any) -> str:
     if isinstance(content, Sequence) and not isinstance(content, (str, bytes)):
         fragments: list[str] = []
         for item in content:
-            if isinstance(item, Mapping) and item.get("type") == "text":
+            if isinstance(item, Mapping):
+                item_type = item.get("type")
                 value = item.get("text")
-                if isinstance(value, str):
-                    fragments.append(value)
+            else:
+                item_type = getattr(item, "type", None)
+                value = getattr(item, "text", None)
+            if item_type == "text" and isinstance(value, str):
+                fragments.append(value)
         return "\n".join(fragments).strip()
     return ""
 
