@@ -284,7 +284,9 @@ class MasterSupervisorService:
         reply: SupervisorReply,
     ) -> int:
         """Append an idempotent, content-addressed review to the audit history."""
-        snapshot_json = json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        snapshot_json = json.dumps(
+            evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
         snapshot_hash = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
         payload: dict[str, Any] = {
             "thread_id": thread_id,
@@ -299,7 +301,9 @@ class MasterSupervisorService:
             "recommended_next_steps": list(reply.recommended_next_steps),
             "uncertainty": reply.uncertainty,
         }
-        content_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        content_json = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
         content_hash = hashlib.sha256(content_json.encode("utf-8")).hexdigest()
         with self._session_factory() as session:
             criteria = (
