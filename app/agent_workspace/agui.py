@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
@@ -72,7 +73,7 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
         except ValueError as exc:
             error_message = str(exc)
 
-            async def invalid_input_events():
+            async def invalid_input_events() -> AsyncIterator[str]:
                 yield encoder.encode(
                     RunStartedEvent(
                         thread_id=input_data.thread_id,
@@ -92,7 +93,7 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
 
             return StreamingResponse(invalid_input_events(), media_type=encoder.get_content_type())
 
-        async def response_events():
+        async def response_events() -> AsyncIterator[str]:
             yield encoder.encode(
                 RunStartedEvent(
                     thread_id=input_data.thread_id,

@@ -10,15 +10,21 @@ OpenBot is the intended operator-facing workspace. This repository remains the s
 
     python -m pip install -e ".[dev,workspace]"
 
-The optional dependencies are ag-ui-protocol, FastAPI and Uvicorn. Core installs do not require the workspace stack.
+The optional dependencies are ag-ui-protocol, FastAPI, Uvicorn and python-dotenv. Core installs do not require the workspace stack.
 
 ## Start the local service
 
 Configure `.env` from `.env.example` with a PostgreSQL `DATABASE_URL`, the Unsloth Desktop loopback endpoint (normally `http://127.0.0.1:8888/v1`) and the exact local model identifier. Then start the app factory:
 
-    uvicorn --factory app.agent_workspace.server:create_app --host 127.0.0.1 --port 8000
+    uvicorn --factory app.agent_workspace.server:create_app --env-file .env --host 127.0.0.1 --port 8000
 
-The AG-UI endpoint is `http://127.0.0.1:8000/ag-ui`. The app factory requires PostgreSQL and a configured local model; it does not silently substitute a remote provider or cloud service.
+The AG-UI endpoint is `http://127.0.0.1:8000/ag-ui`. Both PostgreSQL and the inference endpoint are restricted to loopback addresses by the app factory; it does not silently substitute a remote provider or cloud service.
+
+## Connect OpenBot
+
+In OpenBot, open **Bots → New Bot → Connect a custom agent**, then register the AG-UI endpoint. OpenBot documents support for custom AG-UI endpoints. If the OpenBot backend rejects a private endpoint, its server-side `AGENT_ENDPOINT_ALLOWED_HOSTS` setting must explicitly allow the exact host and port.
+
+Important network distinction: `127.0.0.1` always means the machine or container making the request. If OpenBot's backend runs inside Docker, its own `127.0.0.1` is not the Windows host. Do not solve that by exposing this service on every network interface. A host-gateway/container-network deployment and matching firewall rule must be designed and tested before connecting across that boundary.
 
 ## Master Supervisor service
 
@@ -50,8 +56,8 @@ The Master Supervisor is advisory only. Agent 8 remains the deterministic risk a
 
 ## Remaining integration work
 
-1. Validate the exact OpenBot release's AG-UI connection mechanism and license; do not assume every OpenBot release is an AG-UI client.
-2. Connect the OpenBot frontend to the local endpoint and run a real browser-to-service streaming test.
+1. Confirm the OpenBot desktop/backend network topology on Windows and allow only the required private endpoint.
+2. Connect OpenBot using Bots → New Bot → Connect a custom agent and run a real browser-to-service streaming test.
 3. Add end-to-end tests against a local Unsloth Desktop endpoint and PostgreSQL instance.
 4. Implement append-only pre-outcome/post-outcome reviews and findings/recommendations persistence only after the decision/outcome evidence contracts are complete.
 5. Add authentication and per-thread authorization before any non-loopback deployment.

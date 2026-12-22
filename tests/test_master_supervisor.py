@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from app.agent_workspace.server import create_app
 from app.agent_workspace.supervisor import MasterSupervisorService
 from app.data.models import Base, Forecast, TradeProposalRecord
 
@@ -32,7 +33,11 @@ class FakeProvider:
 
 
 def _service(response: dict[str, Any]) -> tuple[MasterSupervisorService, FakeProvider]:
-    engine = create_engine(\n        "sqlite+pysqlite://",\n        connect_args={"check_same_thread": False},\n        poolclass=StaticPool,\n    )
+    engine = create_engine(
+        "sqlite+pysqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     provider = FakeProvider(response)
@@ -118,4 +123,15 @@ def test_supervisor_requires_non_empty_model_version() -> None:
             session_factory=factory,
             provider=FakeProvider({}),
             model_version=" ",
+        )
+
+
+def test_workspace_rejects_remote_database_host() -> None:
+    with pytest.raises(ValueError, match="loopback PostgreSQL"):
+        create_app(
+            {
+                "DATABASE_URL": "postgresql+psycopg://user:pass@db.example.com:5432/trading",
+                "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
+                "LOCAL_LLM_MODEL": "local-model",
+            }
         )
