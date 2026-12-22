@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from ag_ui.core import RunAgentInput
-from app.agent_workspace.agui import latest_operator_message
+from app.agent_workspace.agui import create_agui_app, latest_operator_message
 
 
 def _input(messages: list[dict[str, object]]) -> RunAgentInput:
@@ -57,3 +57,26 @@ def test_latest_operator_message_enforces_size_limit() -> None:
     payload = _input([{"id": "u1", "role": "user", "content": "x" * 12_001}])
     with pytest.raises(ValueError, match="size limit"):
         latest_operator_message(payload)
+
+
+class _UnusedHandler:
+    async def respond(self, message: str, *, thread_id: str) -> str:
+        return "advisory response"
+
+
+def test_agui_endpoint_advertises_only_implemented_capabilities() -> None:
+    app = create_agui_app(_UnusedHandler())
+    capability_routes = {
+        route.path: route
+        for route in app.routes
+        if getattr(route, "path", None) in {"/ag-ui", "/ag-ui/capabilities"}
+        and "GET" in getattr(route, "methods", set())
+    }
+
+    assert set(capability_routes) == {"/ag-ui", "/ag-ui/capabilities"}
+    for route in capability_routes.values():
+        capabilities = route.endpoint()
+        assert capabilities["transport"] == {"streaming": True}
+        assert capabilities["tools"] == {"supported": False, "clientProvided": False}
+        assert capabilities["state"] == {"persistentState": False, "memory": False}
+        assert capabilities["identity"]["name"] == "AI Trading System Master Supervisor"

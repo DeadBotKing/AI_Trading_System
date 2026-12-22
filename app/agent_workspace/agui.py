@@ -64,6 +64,25 @@ def create_agui_app(handler: SupervisorHandler) -> FastAPI:
     """Create the local AG-UI endpoint around a separately implemented supervisor."""
     app = FastAPI(title="AI Trading System — Operator Workspace", docs_url=None, redoc_url=None)
 
+    def capabilities_document() -> dict[str, Any]:
+        """Describe only the AG-UI features this read-only endpoint implements."""
+        return {
+            "identity": {
+                "name": "AI Trading System Master Supervisor",
+                "type": "custom",
+                "description": "Read-only trading-system evidence review; no tools or execution authority.",
+                "version": "0.1.0",
+            },
+            "transport": {"streaming": True},
+            "tools": {"supported": False, "clientProvided": False},
+            "state": {"persistentState": False, "memory": False},
+        }
+
+    @app.get("/ag-ui", include_in_schema=False)
+    @app.get("/ag-ui/capabilities", include_in_schema=False)
+    async def get_capabilities() -> dict[str, Any]:
+        return capabilities_document()
+
     @app.post("/ag-ui")
     async def run_supervisor(input_data: RunAgentInput, request: Request) -> StreamingResponse:
         encoder = EventEncoder(accept=request.headers.get("accept") or "text/event-stream")
