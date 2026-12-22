@@ -80,9 +80,7 @@ def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
         PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(9), Decimal(11), Decimal(10)),
     )
     with pytest.raises(ValueError, match="future bars"):
-        calculate_features(
-            instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now
-        )
+        calculate_features(instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now)
 
 
 def _news_config() -> NewsSourceConfig:
@@ -196,9 +194,7 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
                 "evidence_spans": ["fabricated quote"],
             }
 
-    analyzer = NewsIntelligenceAnalyzer(
-        Provider(), model_version="local-test-v1"
-    )  # type: ignore[arg-type]
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="exact substrings"):
         analyzer.analyze(
             article_key="wire:123",
