@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 from ag_ui.core import RunAgentInput
-
 from app.agent_workspace.agui import latest_operator_message
 
 
