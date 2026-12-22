@@ -128,3 +128,12 @@ The current Agent 2 implementation uses feature version `quant-v4`. Its determin
 `QuantAnalysisService.analyze_and_persist` stores a `FeatureSet` linked to a `DatasetSnapshot`. The snapshot manifest contains stable record identities and canonical content hashes; the snapshot hash covers the query specification and manifest. Repeated identical requests reuse the existing snapshot and feature row. Reusing an identity with changed source data or changed feature output fails closed. Migration `0004_quant_feature_immutability` adds a unique feature identity and PostgreSQL append-only trigger.
 
 Data-quality status distinguishes missing-bar candidates, irregular cadence and stale latest bars. Session closures are not yet classified by an authoritative market calendar, so gap counts are advisory; stale and irregular cadence prevent local-LLM scenario forecasting. A clean CI result does not replace broker-terminal validation or complete M4 acceptance: Agents 1, 3 and 4 remain separate work items.
+
+
+## 12. Agent 3 approved feed registry and batch collection
+
+Agent 3 loads `config/news_sources.toml` using the Python standard-library TOML parser. Enabled feeds must use HTTPS, an exact host allowlist and a non-empty terms reference. The initial free-source registry includes Federal Reserve, ECB, BLS, EIA and Bank of Japan feeds. Source metadata records source kind, access mode, primary-source basis and the fact that numerical reliability remains uncalibrated.
+
+`NewsCollectorRunner` processes enabled feeds independently using savepoints. A feed/network/parse failure is reported against that source and does not prevent other feeds from being collected. The runner does not commit; the caller owns the transaction. `python -m scripts.news_collect` performs one collection pass and is suitable for Windows Task Scheduler.
+
+Forex Factory is recorded as `manual_reference_only`, disabled and without an automated feed URL. The collector rejects attempts to fetch it. This avoids scraping or redistributing calendar content without a verified permitted access route. The initial registry is a reviewed starter set, not a claim of exhaustive global coverage. Source reliability scores are explicitly uncalibrated.

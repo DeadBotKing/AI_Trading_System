@@ -65,6 +65,10 @@ def fetch_feed_payload(
     A custom fetcher is injectable for deterministic tests; production defaults
     to urllib with redirect-host validation and no third-party dependency.
     """
+    if not config.enabled:
+        raise ValueError("news source is disabled for automated collection")
+    if config.access_mode != "rss":
+        raise ValueError("news source is not approved for automated RSS collection")
     parsed = urlparse(config.feed_url)
     allowed_hosts = tuple(host.lower() for host in config.allowed_hosts)
     if parsed.scheme != "https" or parsed.hostname is None:
@@ -133,19 +137,26 @@ def ingest_feed(
     if not config.provider.strip() or len(config.provider) > 128:
         raise ValueError("provider must contain 1..128 characters")
 
+    source_metadata = {
+        "source_kind": config.source_kind,
+        "access_mode": config.access_mode,
+        "trust_basis": config.trust_basis,
+        "reliability_calibration": "uncalibrated",
+    }
     source = session.scalar(select(NewsSource).where(NewsSource.source_key == config.source_key))
     if source is None:
         source = NewsSource(
             source_key=config.source_key,
             provider=config.provider,
             terms_reference=config.terms_reference,
-            reliability_metadata={},
+            reliability_metadata=source_metadata,
         )
         session.add(source)
         session.flush()
     else:
         source.provider = config.provider
         source.terms_reference = config.terms_reference
+        source.reliability_metadata = source_metadata
 
     inserted = unchanged = revisions = 0
     repository = NewsRepository(session)
@@ -161,7 +172,12 @@ def ingest_feed(
             continue
         revision_no = 1 if latest is None else latest.revision_no + 1
         content = json.dumps(
-            {"title": article.title, "summary": article.summary},
+            {
+                "title": article.title,
+                "summary": article.summary,
+                "provider": article.provider,
+                "source_kind": config.source_kind,
+            },
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),

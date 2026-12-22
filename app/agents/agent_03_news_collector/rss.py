@@ -23,6 +23,9 @@ class NewsSourceConfig:
     allowed_hosts: tuple[str, ...]
     terms_reference: str
     enabled: bool = True
+    access_mode: str = "rss"
+    source_kind: str = "news"
+    trust_basis: str = "unrated"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +78,10 @@ def parse_feed(
     """Parse RSS 2.0 or Atom without fetching URLs or executing external entities."""
     if not config.enabled:
         return ()
+    if config.access_mode != "rss":
+        raise NewsFeedError("source is not approved for automated RSS ingestion")
+    if not config.source_key.strip() or not config.provider.strip():
+        raise NewsFeedError("source identity and provider are required")
     parsed_url = urlparse(config.feed_url)
     allowed = {host.lower() for host in config.allowed_hosts}
     if parsed_url.scheme != "https" or not parsed_url.hostname:

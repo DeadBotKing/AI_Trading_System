@@ -146,7 +146,10 @@ def test_agent_3_persists_idempotently_and_tracks_content_revisions() -> None:
         assert (again.inserted, again.unchanged) == (0, 1)
         assert (revised.inserted, revised.revisions) == (1, 1)
         assert [row.revision_no for row in revisions] == [1, 2]
-        assert len(session.scalars(select(NewsSource)).all()) == 1
+        sources = session.scalars(select(NewsSource)).all()
+        assert len(sources) == 1
+        assert sources[0].reliability_metadata["source_kind"] == "news"
+        assert sources[0].reliability_metadata["reliability_calibration"] == "uncalibrated"
     engine.dispose()
 
 
@@ -314,4 +317,79 @@ def test_agent_3_does_not_fetch_unallowlisted_feed_host() -> None:
 
     with pytest.raises(ValueError, match="allowlisted"):
         fetch_feed_payload(config, fetcher=forbidden_fetcher)
+    assert called is False
+
+
+def test_agent_3_loads_approved_sources_and_keeps_forex_factory_manual_only() -> None:
+    from pathlib import Path
+
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+
+    registry = NewsSourceRegistry.from_toml(
+        Path(__file__).parents[1] / "config" / "news_sources.toml"
+    )
+    assert len(registry.enabled_sources) == 7
+    forex_factory = registry.get("forex_factory_calendar")
+    assert forex_factory.enabled is False
+    assert forex_factory.access_mode == "manual_reference_only"
+    assert forex_factory.feed_url == ""
+
+
+def test_agent_3_runner_isolates_feed_failures_and_continues() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    good = _news_config()
+    bad = NewsSourceConfig(
+        source_key="temporary_failure",
+        provider="Temporary Failure",
+        feed_url="https://bad.example.test/rss.xml",
+        allowed_hosts=("bad.example.test",),
+        terms_reference="https://bad.example.test/terms",
+    )
+
+    def fake_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        if "bad.example.test" in url:
+            raise ValueError("temporary source outage")
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(
+            session, NewsSourceRegistry((good, bad))
+        ).collect_all(
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=fake_fetcher,
+        )
+        session.commit()
+        assert (batch.attempted, batch.succeeded, batch.failed) == (2, 1, 1)
+        assert batch.reports[0].inserted == 1
+        assert batch.errors[0].source_key == "temporary_failure"
+        assert len(session.scalars(select(NewsSource)).all()) == 1
+    engine.dispose()
+
+
+def test_agent_3_refuses_automated_fetch_for_manual_only_source() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    manual = NewsSourceConfig(
+        source_key="manual_calendar",
+        provider="Manual Calendar",
+        feed_url="",
+        allowed_hosts=("calendar.example.test",),
+        terms_reference="https://calendar.example.test/terms",
+        enabled=False,
+        access_mode="manual_reference_only",
+        source_kind="economic_calendar",
+    )
+    called = False
+
+    def forbidden_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return b""
+
+    with pytest.raises(ValueError, match="disabled"):
+        fetch_feed_payload(manual, fetcher=forbidden_fetcher)
     assert called is False
