@@ -1,6 +1,6 @@
 """Integration tests for the first M4 implementations (Agents 1–4)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -37,7 +37,7 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
     start = datetime(2026, 1, 1, tzinfo=UTC)
     bars = tuple(
         PriceBar(
-            open_time_utc=start + __import__("datetime").timedelta(minutes=5 * index),
+            open_time_utc=start + timedelta(minutes=5 * index),
             open=Decimal(100 + index),
             high=Decimal(102 + index),
             low=Decimal(99 + index),
@@ -66,8 +66,6 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
 
 
 def test_agent_2_rejects_non_chronological_bars() -> None:
-    from datetime import timedelta
-
     now = datetime(2026, 1, 1, tzinfo=UTC)
     bars = (
         PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
@@ -241,14 +239,21 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
     as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
     with Session(engine) as session:
         ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
-        ingest_feed(
-            session,
-            _news_config(),
-            _rss().replace(b"story/1", b"story/future").replace(
-                b"Mon, 21 Dec 2026 10:00:00 +0000", b"Mon, 21 Dec 2026 11:00:00 +0000"
-            ),
-            ingested_at_utc=as_of,
-        ) if False else None
+        source = session.scalar(select(NewsSource).where(NewsSource.source_key == "fixture"))
+        assert source is not None
+        session.add(
+            NewsArticleRevision(
+                article_key="fixture:future",
+                revision_no=1,
+                source_id=source.id,
+                published_at_utc=datetime(2026, 12, 21, 11, 0, tzinfo=UTC),
+                ingested_at_utc=datetime(2026, 12, 21, 11, 1, tzinfo=UTC),
+                url="https://news.example.test/future",
+                content_hash="f" * 64,
+                status="active",
+                content_reference='{"title":"Future","summary":"rates remain unchanged"}',
+            )
+        )
         session.commit()
         service = NewsIntelligenceService(session, analyzer)
         first = service.analyze_available(as_of_utc=as_of)

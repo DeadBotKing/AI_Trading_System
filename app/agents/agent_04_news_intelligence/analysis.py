@@ -46,6 +46,11 @@ class NewsIntelligenceAnalyzer:
         self._provider = provider
         self._model_version = model_version
 
+    @property
+    def model_version(self) -> str:
+        """Return the pinned model identifier used for persisted assessments."""
+        return self._model_version
+
     def analyze(
         self,
         *,
