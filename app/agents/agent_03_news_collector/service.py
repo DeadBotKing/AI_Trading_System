@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -29,7 +29,6 @@ class NewsIngestionReport:
     inserted: int
     unchanged: int
     revisions: int
-
 
 
 class _AllowlistedRedirectHandler(HTTPRedirectHandler):
@@ -116,6 +115,7 @@ def collect_feed(
         fetcher=fetcher,
     )
     return ingest_feed(session, config, payload, ingested_at_utc=ingested_at_utc)
+
 
 def ingest_feed(
     session: Session,
