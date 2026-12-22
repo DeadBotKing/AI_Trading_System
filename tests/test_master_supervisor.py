@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
 
 from app.agent_workspace.supervisor import MasterSupervisorService
@@ -31,7 +32,7 @@ class FakeProvider:
 
 
 def _service(response: dict[str, Any]) -> tuple[MasterSupervisorService, FakeProvider]:
-    engine = create_engine("sqlite+pysqlite:///:memory:")
+    engine = create_engine(\n        "sqlite+pysqlite://",\n        connect_args={"check_same_thread": False},\n        poolclass=StaticPool,\n    )
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     provider = FakeProvider(response)
