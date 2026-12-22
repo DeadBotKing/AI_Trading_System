@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from app.agent_workspace.server import create_app
 from app.agent_workspace.supervisor import MasterSupervisorService
-from app.data.models import Base, Forecast, TradeProposalRecord
-from sqlalchemy import create_engine
+from app.data.models import Base, Forecast, SupervisorRecord, TradeProposalRecord
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -132,3 +132,45 @@ def test_workspace_rejects_remote_database_host() -> None:
                 "LOCAL_LLM_MODEL": "local-model",
             }
         )
+
+
+def test_supervisor_persists_idempotent_append_only_review() -> None:
+    service, _ = _service(
+        {
+            "summary": "Evidence review completed.",
+            "observations": ["One stored proposal was reviewed."],
+            "hypotheses": [],
+            "evidence_record_ids": ["trade_proposal:11"],
+            "missing_evidence": [],
+            "recommended_next_steps": ["Collect realized outcomes."],
+            "uncertainty": "Outcome data is not yet available.",
+        }
+    )
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+    with service._session_factory() as session:
+        session.add(
+            TradeProposalRecord(
+                id=11,
+                correlation_id="cycle-review-1",
+                proposal_sha256="b" * 64,
+                instrument="EURUSD",
+                decision="NO_TRADE",
+                payload={"reason_codes": ["insufficient_data"]},
+                created_at_utc=now,
+            )
+        )
+        session.commit()
+
+    first = asyncio.run(service.respond("Review this cycle", thread_id="thread-review"))
+    second = asyncio.run(service.respond("Review this cycle", thread_id="thread-review"))
+    assert first == second
+
+    with service._session_factory() as session:
+        records = session.scalars(
+            select(SupervisorRecord).where(SupervisorRecord.record_kind == "operator_review")
+        ).all()
+        assert len(records) == 1
+        stored = records[0]
+        assert stored.stage == "completed"
+        assert stored.payload["evidence_record_ids"] == ["trade_proposal:11"]
+        assert stored.payload["model_version"] == "test-local-model"

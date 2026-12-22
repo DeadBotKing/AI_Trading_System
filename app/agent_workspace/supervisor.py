@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
@@ -222,7 +225,9 @@ class MasterSupervisorService:
                 )
         return records
 
-    def _analyze(self, message: str, thread_id: str, evidence: list[dict[str, Any]]) -> str:
+    def _analyze(
+        self, message: str, thread_id: str, evidence: list[dict[str, Any]]
+    ) -> SupervisorReply:
         known_ids = {str(item["record_id"]) for item in evidence}
         context = {
             "thread_id": thread_id,
@@ -242,6 +247,10 @@ class MasterSupervisorService:
         if unknown_ids:
             raise ValueError("Supervisor cited evidence records outside the supplied snapshot")
 
+        return reply
+
+    @staticmethod
+    def _render_reply(reply: SupervisorReply) -> str:
         sections = [f"**خلاصه:** {reply.summary}"]
         if reply.observations:
             items = "\n".join(f"- {item}" for item in reply.observations)
@@ -265,9 +274,73 @@ class MasterSupervisorService:
         )
         return "\n\n".join(sections)
 
+    def _persist_review(
+        self,
+        *,
+        message: str,
+        thread_id: str,
+        evidence: list[dict[str, Any]],
+        reply: SupervisorReply,
+    ) -> int:
+        """Append an idempotent, content-addressed review to the audit history."""
+        snapshot_json = json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        snapshot_hash = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
+        payload: dict[str, Any] = {
+            "thread_id": thread_id,
+            "operator_question": message,
+            "model_version": self._model_version,
+            "evidence_record_count": len(evidence),
+            "evidence_record_ids": list(reply.evidence_record_ids),
+            "summary": reply.summary,
+            "observations": list(reply.observations),
+            "hypotheses": list(reply.hypotheses),
+            "missing_evidence": list(reply.missing_evidence),
+            "recommended_next_steps": list(reply.recommended_next_steps),
+            "uncertainty": reply.uncertainty,
+        }
+        content_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        content_hash = hashlib.sha256(content_json.encode("utf-8")).hexdigest()
+        with self._session_factory() as session:
+            criteria = (
+                SupervisorRecord.record_kind == "operator_review",
+                SupervisorRecord.decision_snapshot_hash == snapshot_hash,
+                SupervisorRecord.stage == "completed",
+                SupervisorRecord.content_hash == content_hash,
+            )
+            existing = session.scalar(select(SupervisorRecord).where(*criteria))
+            if existing is not None:
+                return existing.id
+            record = SupervisorRecord(
+                record_kind="operator_review",
+                decision_snapshot_hash=snapshot_hash,
+                stage="completed",
+                content_hash=content_hash,
+                created_at_utc=datetime.now(UTC),
+                payload=payload,
+            )
+            try:
+                with session.begin_nested():
+                    session.add(record)
+                    session.flush()
+            except IntegrityError:
+                existing = session.scalar(select(SupervisorRecord).where(*criteria))
+                if existing is None:
+                    raise
+                return existing.id
+            session.commit()
+            return record.id
+
     async def respond(self, message: str, *, thread_id: str) -> str:
-        """Run bounded DB reads and local inference without blocking the ASGI loop."""
+        """Review persisted evidence, append the result, and return a bounded advisory."""
         if not message.strip():
             raise ValueError("message must not be empty")
         evidence = await asyncio.to_thread(self._load_evidence)
-        return await asyncio.to_thread(self._analyze, message, thread_id, evidence)
+        reply = await asyncio.to_thread(self._analyze, message, thread_id, evidence)
+        await asyncio.to_thread(
+            self._persist_review,
+            message=message,
+            thread_id=thread_id,
+            evidence=evidence,
+            reply=reply,
+        )
+        return self._render_reply(reply)
