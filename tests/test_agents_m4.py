@@ -191,7 +191,14 @@ def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
 
 def test_agent_4_rejects_evidence_not_found_in_article() -> None:
     class Provider:
-        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
             return {
                 "event_category": "macro",
                 "sentiment": "neutral",
