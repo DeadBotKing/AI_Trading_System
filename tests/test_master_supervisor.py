@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.agent_workspace.supervisor import MasterSupervisorService
-from app.data.models import Base, Forecast, ResearchArtifact, TradeProposalRecord
+from app.data.models import Base, Forecast, TradeProposalRecord
 
 
 class FakeProvider:
@@ -18,7 +21,9 @@ class FakeProvider:
         self.response = response
         self.last_text = ""
 
-    def analyze(self, *, title: str, text: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def analyze(
+        self, *, title: str, text: str, schema: Mapping[str, Any]
+    ) -> Mapping[str, Any]:
         assert title == "Master Supervisor evidence review"
         self.last_text = text
         assert schema["type"] == "object"
@@ -52,7 +57,6 @@ def test_supervisor_uses_saved_evidence_and_returns_cited_advisory() -> None:
             "uncertainty": "The evidence set is small.",
         }
     )
-    engine = service._session_factory.kw["bind"]
     now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
     with service._session_factory() as session:
         session.add(
@@ -79,14 +83,13 @@ def test_supervisor_uses_saved_evidence_and_returns_cited_advisory() -> None:
         )
         session.commit()
 
-    response = service._analyze("Review the latest decision", "thread-1", service._load_evidence())
+    response = asyncio.run(service.respond("Review the latest decision", thread_id="thread-1"))
     sent_context = json.loads(provider.last_text)
     assert sent_context["evidence_record_count"] == 2
     assert sent_context["evidence_records"][0]["record_id"] == "trade_proposal:1"
     assert "secret" not in provider.last_text
     assert "NO_TRADE" in response
     assert "مجوز معامله" in response
-    assert engine is not None
 
 
 def test_supervisor_rejects_model_citations_not_in_snapshot() -> None:
@@ -101,15 +104,12 @@ def test_supervisor_rejects_model_citations_not_in_snapshot() -> None:
             "uncertainty": "No evidence was available.",
         }
     )
-    import pytest
 
     with pytest.raises(ValueError, match="outside the supplied snapshot"):
         service._analyze("Review", "thread-2", [])
 
 
 def test_supervisor_requires_non_empty_model_version() -> None:
-    import pytest
-
     engine = create_engine("sqlite+pysqlite:///:memory:")
     factory = sessionmaker(bind=engine)
     with pytest.raises(ValueError, match="model_version"):
