@@ -207,22 +207,17 @@ def main() -> int:
             continue
         try:
             narrative = explainer.explain(decision, forecasts[symbol])
-            narrative_lines.extend(
-                [
-                    f"### {symbol}",
-                    f"- اقدام قطعی (غیرقابل تغییر): {narrative.action.value}",
-                    f"- تحلیل: {narrative.thesis}",
-                    f"- شواهد: {'؛ '.join(narrative.evidence)}",
-                    f"- شرایط ابطال: {'؛ '.join(narrative.invalidation_conditions)}",
-                    f"- عدم قطعیت: {narrative.uncertainty}",
-                    "",
-                ]
-            )
+            narrative_lines.extend([
+                f"### {symbol}",
+                f"- اقدام قطعی (غیرقابل تغییر): {narrative.action.value}",
+                f"- تحلیل: {narrative.thesis}",
+                f"- شواهد: {'؛ '.join(narrative.evidence)}",
+                f"- شرایط ابطال: {'؛ '.join(narrative.invalidation_conditions)}",
+                f"- عدم قطعیت: {narrative.uncertainty}",
+                "",
+            ])
         except Exception as exc:
-            message = (
-                f"- {symbol}: توضیح رد شد یا در دسترس نیست "
-                f"({type(exc).__name__}: {exc})."
-            )
+            message = f"- {symbol}: توضیح رد شد یا در دسترس نیست ({type(exc).__name__}: {exc})."
             narrative_lines.append(message)
     report += "\n".join(narrative_lines) + "\n"
 
