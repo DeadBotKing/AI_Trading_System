@@ -208,6 +208,7 @@ class MasterSupervisorService:
 
             reviews = session.scalars(
                 select(SupervisorRecord)
+                .where(SupervisorRecord.record_kind != "operator_review")
                 .order_by(SupervisorRecord.created_at_utc.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
