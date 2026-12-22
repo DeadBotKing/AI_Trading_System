@@ -136,15 +136,15 @@ class MasterSupervisorService:
                 .order_by(TradeProposalRecord.created_at_utc.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
-            for item in proposals:
+            for proposal in proposals:
                 records.append(
                     {
-                        "record_id": f"trade_proposal:{item.id}",
+                        "record_id": f"trade_proposal:{proposal.id}",
                         "record_type": "trade_proposal",
-                        "created_at_utc": item.created_at_utc.isoformat(),
-                        "instrument": item.instrument,
-                        "decision": item.decision,
-                        "details": _safe_payload(item.payload),
+                        "created_at_utc": proposal.created_at_utc.isoformat(),
+                        "instrument": proposal.instrument,
+                        "decision": proposal.decision,
+                        "details": _safe_payload(proposal.payload),
                     }
                 )
 
@@ -153,17 +153,17 @@ class MasterSupervisorService:
                 .order_by(Forecast.issued_at_utc.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
-            for item in forecasts:
+            for forecast in forecasts:
                 records.append(
                     {
-                        "record_id": f"forecast:{item.id}",
+                        "record_id": f"forecast:{forecast.id}",
                         "record_type": "forecast",
-                        "issued_at_utc": item.issued_at_utc.isoformat(),
-                        "target_time_utc": item.target_time_utc.isoformat(),
-                        "instrument": item.instrument,
-                        "horizon": item.horizon,
-                        "model_version": item.model_version,
-                        "details": _safe_payload(item.forecast_values),
+                        "issued_at_utc": forecast.issued_at_utc.isoformat(),
+                        "target_time_utc": forecast.target_time_utc.isoformat(),
+                        "instrument": forecast.instrument,
+                        "horizon": forecast.horizon,
+                        "model_version": forecast.model_version,
+                        "details": _safe_payload(forecast.forecast_values),
                     }
                 )
 
@@ -172,17 +172,17 @@ class MasterSupervisorService:
                 .order_by(ResearchArtifact.created_at_utc.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
-            for item in artifacts:
+            for artifact in artifacts:
                 records.append(
                     {
-                        "record_id": f"research_artifact:{item.id}",
+                        "record_id": f"research_artifact:{artifact.id}",
                         "record_type": "research_artifact",
-                        "created_at_utc": item.created_at_utc.isoformat(),
-                        "artifact_kind": item.artifact_kind,
-                        "version_key": item.version_key,
-                        "artifact_sha256": item.artifact_sha256,
-                        "status": item.status,
-                        "details": _safe_payload(item.payload),
+                        "created_at_utc": artifact.created_at_utc.isoformat(),
+                        "artifact_kind": artifact.artifact_kind,
+                        "version_key": artifact.version_key,
+                        "artifact_sha256": artifact.artifact_sha256,
+                        "status": artifact.status,
+                        "details": _safe_payload(artifact.payload),
                     }
                 )
 
@@ -191,15 +191,15 @@ class MasterSupervisorService:
                 .order_by(EvaluationRun.id.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
-            for item in evaluations:
+            for evaluation in evaluations:
                 records.append(
                     {
-                        "record_id": f"evaluation_run:{item.id}",
+                        "record_id": f"evaluation_run:{evaluation.id}",
                         "record_type": "evaluation_run",
-                        "run_key": item.run_key,
-                        "protocol_version": item.protocol_version,
-                        "status": item.status,
-                        "details": _safe_payload(item.payload),
+                        "run_key": evaluation.run_key,
+                        "protocol_version": evaluation.protocol_version,
+                        "status": evaluation.status,
+                        "details": _safe_payload(evaluation.payload),
                     }
                 )
 
@@ -208,16 +208,16 @@ class MasterSupervisorService:
                 .order_by(SupervisorRecord.created_at_utc.desc())
                 .limit(_MAX_RECORDS_PER_DOMAIN)
             ).all()
-            for item in reviews:
+            for review in reviews:
                 records.append(
                     {
-                        "record_id": f"supervisor_record:{item.id}",
-                        "record_type": item.record_kind,
-                        "decision_snapshot_hash": item.decision_snapshot_hash,
-                        "stage": item.stage,
-                        "content_hash": item.content_hash,
-                        "created_at_utc": item.created_at_utc.isoformat(),
-                        "details": _safe_payload(item.payload),
+                        "record_id": f"supervisor_record:{review.id}",
+                        "record_type": review.record_kind,
+                        "decision_snapshot_hash": review.decision_snapshot_hash,
+                        "stage": review.stage,
+                        "content_hash": review.content_hash,
+                        "created_at_utc": review.created_at_utc.isoformat(),
+                        "details": _safe_payload(review.payload),
                     }
                 )
         return records
