@@ -4,6 +4,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from app.agents.agent_10_testing_evaluation.simulation import (
+    BarExecutionSimulator,
+    ExecutionCostModel,
+)
 from app.agents.agent_10_testing_evaluation.walk_forward import (
     BarObservation,
     EvaluationProtocolError,
@@ -143,4 +147,70 @@ def test_walk_forward_marks_run_failed_if_prediction_or_scoring_raises() -> None
         row = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-failure"))
         assert row is not None and row.status == "failed"
         assert row.payload["final_holdout_accessed"] is False
+    engine.dispose()
+
+
+def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
+    engine, sessions = _session_factory()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-simulator-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[],
+        )
+        snapshot_id = snapshot.id
+
+    simulator = BarExecutionSimulator(
+        instrument="EURUSD",
+        timeframe="M15",
+        initial_balance=Decimal("10000"),
+        cost_model=ExecutionCostModel(
+            tick_size=Decimal("0.0001"),
+            tick_value_per_lot=Decimal("10"),
+            point_size=Decimal("0.0001"),
+            commission_per_lot_round_turn=Decimal("7"),
+            slippage_points_per_side=Decimal("1"),
+            margin_per_lot=Decimal("1000"),
+            volume_min=Decimal("0.01"),
+            volume_max=Decimal("10"),
+            volume_step=Decimal("0.01"),
+            max_spread_points=3,
+            default_spread_points=2,
+            max_entry_deviation_ticks=Decimal("2"),
+            max_risk_per_trade_fraction=Decimal("0.02"),
+            minimum_closed_trades=1,
+            minimum_profit_factor=Decimal("1"),
+        ),
+    )
+
+    def predictor(history, as_of_utc):
+        return {
+            "action": "BUY",
+            "entry_price": "1.1005",
+            "stop_loss": "1.0990",
+            "take_profit": "1.1010",
+            "volume": "0.1",
+            "expires_at_utc": (START + timedelta(days=1)).isoformat(),
+        }
+
+    result = WalkForwardEvaluator(sessions).run(
+        run_key="wf-simulator-001",
+        snapshot_id=snapshot_id,
+        observations=_observations(),
+        predictor=predictor,
+        scorer=simulator,
+        as_of_start_index=3,
+        final_holdout_bars=2,
+        seed=17,
+    )
+
+    assert result.final_holdout_accessed is False
+    assert result.metrics["trading_simulation"]["closed_trades"] == 3
+    assert result.metrics["trading_simulation"]["rejected_opportunities"] == 0
+    with sessions() as session:
+        run = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-simulator-001"))
+        assert run is not None
+        assert run.payload["passed"] is True
+        assert run.payload["final_holdout_accessed"] is False
     engine.dispose()

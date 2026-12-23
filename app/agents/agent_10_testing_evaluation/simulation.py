@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -153,7 +154,7 @@ class BarExecutionSimulator:
         self._max_drawdown = Decimal("0")
         self._finalized = False
 
-    def __call__(self, prediction: dict[str, Any], actual: BarObservation) -> dict[str, Any]:
+    def __call__(self, prediction: Mapping[str, Any], actual: BarObservation) -> dict[str, Any]:
         if self._finalized:
             raise SimulationInputError("simulator is already finalized")
         self._validate_bar(actual)
@@ -189,7 +190,7 @@ class BarExecutionSimulator:
         )
 
     def _open_from_prediction(
-        self, action: str, prediction: dict[str, Any], bar: BarObservation
+        self, action: str, prediction: Mapping[str, Any], bar: BarObservation
     ) -> None:
         model = self.cost_model
         volume = _decimal(prediction.get("volume"), "volume")
@@ -269,7 +270,7 @@ class BarExecutionSimulator:
             stop_hit = bar.low <= position.stop_loss
             target_hit = bar.high >= position.take_profit
             if stop_hit:
-                exit_reference = position.stop_loss
+                exit_reference = min(position.stop_loss, bar.open)
                 reason = "STOP_LOSS"
             elif target_hit:
                 exit_reference = position.take_profit
@@ -286,7 +287,7 @@ class BarExecutionSimulator:
             stop_hit = ask_high >= position.stop_loss
             target_hit = ask_low <= position.take_profit
             if stop_hit:
-                exit_reference = position.stop_loss
+                exit_reference = max(position.stop_loss, bar.open + spread)
                 reason = "STOP_LOSS"
             elif target_hit:
                 exit_reference = position.take_profit
