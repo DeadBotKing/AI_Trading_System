@@ -178,7 +178,7 @@ class RiskApprovalTokenService:
         if token.account_login != str(account.login) or token.account_server != account.server:
             raise RiskTokenError("risk approval token is bound to another demo account")
 
-        result = session.execute(
+        consumed_id = session.execute(
             update(RiskApprovalToken)
             .where(
                 RiskApprovalToken.id == token.id,
@@ -186,9 +186,10 @@ class RiskApprovalTokenService:
                 RiskApprovalToken.expires_at_utc > now_utc,
             )
             .values(consumed_at_utc=now_utc)
+            .returning(RiskApprovalToken.id)
             .execution_options(synchronize_session=False)
-        )
-        if result.rowcount != 1:
+        ).scalar_one_or_none()
+        if consumed_id is None:
             raise RiskTokenError("risk approval token was consumed concurrently or expired")
         session.add(
             AuditEvent(

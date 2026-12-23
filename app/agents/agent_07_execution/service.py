@@ -156,17 +156,17 @@ class Agent7ExecutionService:
             }
 
         with self._sessions.begin() as session:
-            event = session.scalar(
+            final_event = session.scalar(
                 select(TradingEvent)
                 .where(TradingEvent.idempotency_key == idempotency_key)
                 .with_for_update()
             )
-            if event is None:
+            if final_event is None:
                 raise RuntimeError("SUBMITTING event disappeared during broker submission")
-            event.event_kind = final_status
-            event.broker_ticket = ticket
-            event.occurred_at_utc = now_utc
-            event.payload = payload
+            final_event.event_kind = final_status
+            final_event.broker_ticket = ticket
+            final_event.occurred_at_utc = now_utc
+            final_event.payload = payload
         return ExecutionOutcome(
             status=final_status,
             idempotency_key=idempotency_key,
