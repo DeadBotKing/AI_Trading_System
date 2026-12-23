@@ -115,7 +115,8 @@ def parse_feed(
             if article_url.scheme != "https" or article_url.hostname is None:
                 raise NewsFeedError("article links must use an absolute HTTPS URL")
         language = item.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
-        identity = (url or title).strip()
+        stable_identity = _text(item, "{*}id", "id", "guid")
+        identity = (stable_identity or url or title).strip()
         if not identity or not title:
             raise NewsFeedError("feed item requires a title and stable identity")
         digest = hashlib.sha256((title + "\n" + summary).encode("utf-8")).hexdigest()

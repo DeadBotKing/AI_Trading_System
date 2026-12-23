@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_05_forecasting.baseline import ForecastDirection, ForecastResult
 from app.agents.agent_06_decision.engine import decide
 from app.agents.agent_06_decision.local_assessment import LocalDecisionExplainer

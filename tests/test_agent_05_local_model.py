@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 from app.agents.agent_05_forecasting.local_model import LocalScenarioForecaster
 from app.domain.enums import Timeframe

@@ -97,6 +97,7 @@ def _rss(summary: str = "Policy rate remains unchanged.") -> bytes:
     return (
         '<?xml version="1.0"?><rss version="2.0"><channel><item>'
         "<title>Central bank statement</title>"
+        "<guid>fixture-central-bank-1</guid>"
         f"<description>{summary}</description>"
         "<link>https://news.example.test/story/1</link>"
         "<pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>"
@@ -111,6 +112,23 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
     assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     assert articles[0].ingested_at_utc == ingested
     assert len(articles[0].content_hash) == 64
+
+
+
+def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:
+    first_payload = _rss().replace(
+        b"<link>https://news.example.test/story/1</link>", b""
+    )
+    revised_payload = first_payload.replace(
+        b"Central bank statement", b"Revised central bank headline"
+    )
+    as_of = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+
+    first = parse_feed(_news_config(), first_payload, ingested_at_utc=as_of)[0]
+    revised = parse_feed(_news_config(), revised_payload, ingested_at_utc=as_of)[0]
+
+    assert first.article_key == revised.article_key
+    assert first.content_hash != revised.content_hash
 
 
 def test_agent_3_preserves_external_https_article_links_without_fetching_them() -> None:
