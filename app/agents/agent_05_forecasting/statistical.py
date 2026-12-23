@@ -71,9 +71,7 @@ class StatisticalForecaster:
         if not 1 <= horizon_bars <= 1000:
             raise ValueError("horizon_bars must be between 1 and 1000")
         if len(bars) < _MIN_RETURN_OBSERVATIONS + 1:
-            raise ValueError(
-                f"at least {_MIN_RETURN_OBSERVATIONS + 1} closed bars are required"
-            )
+            raise ValueError(f"at least {_MIN_RETURN_OBSERVATIONS + 1} closed bars are required")
 
         interval = _TIMEFRAME_INTERVALS[timeframe]
         previous_time: datetime | None = None
@@ -99,9 +97,7 @@ class StatisticalForecaster:
             closes.append(bar.close)
             previous_time = bar.open_time_utc
 
-        log_returns = [
-            (right / left).ln() for left, right in zip(closes, closes[1:], strict=False)
-        ]
+        log_returns = [(right / left).ln() for left, right in zip(closes, closes[1:], strict=False)]
         observations = len(log_returns)
         mean_return = sum(log_returns, Decimal(0)) / Decimal(observations)
         squared_deviations = [(value - mean_return) ** 2 for value in log_returns]
