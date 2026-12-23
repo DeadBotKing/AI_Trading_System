@@ -119,7 +119,7 @@ def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
 
 
 
-def test_chikou_confirmation_compares_current_close_with_prior_high_and_low() -> None:
+def test_chikou_uses_prior_high_low_range() -> None:
     bars = _bars(100)
     prior_index = len(bars) - 1 - 26
     prior = bars[prior_index]
