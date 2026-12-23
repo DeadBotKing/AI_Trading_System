@@ -12,7 +12,6 @@ from app.agents.agent_09_research_learning.generator import (
 )
 from app.agents.agent_09_research_learning.service import ResearchArtifactError
 
-
 NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 SOURCE_URL = "https://example.org/research/volatility-breakouts"
 SOURCE_TEXT = (
