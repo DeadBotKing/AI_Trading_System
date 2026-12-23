@@ -72,6 +72,17 @@ class RiskApprovalTokenService:
         if ttl_seconds <= 0:
             raise ValueError("ttl_seconds must be positive")
 
+        approved_decision = session.scalar(
+            select(RiskDecisionRecord)
+            .where(
+                RiskDecisionRecord.proposal_sha256 == digest,
+                RiskDecisionRecord.approved.is_(True),
+            )
+            .order_by(RiskDecisionRecord.id.desc())
+        )
+        if approved_decision is None:
+            raise RiskTokenError("an approved risk decision must be persisted before token issue")
+
         stored_proposal = session.scalar(
             select(TradeProposalRecord)
             .where(TradeProposalRecord.proposal_sha256 == digest)
@@ -97,23 +108,6 @@ class RiskApprovalTokenService:
         expires_at = min(
             proposal.expires_at_utc,
             now_utc + timedelta(seconds=ttl_seconds),
-        )
-        session.add(
-            RiskDecisionRecord(
-                proposal_sha256=digest,
-                approved=True,
-                reason_codes=[],
-                created_at_utc=now_utc,
-                payload={
-                    "volume": str(assessment.volume),
-                    "risk_amount": str(assessment.risk_amount),
-                    "reward_risk_ratio": str(assessment.reward_risk_ratio),
-                    "required_margin": str(assessment.required_margin),
-                    "risk_budget": str(assessment.risk_budget),
-                    "account_login": str(account.login),
-                    "account_server": account.server,
-                },
-            )
         )
         session.add(
             RiskApprovalToken(

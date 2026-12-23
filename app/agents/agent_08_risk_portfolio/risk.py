@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, ROUND_DOWN
@@ -11,17 +9,12 @@ from decimal import Decimal, ROUND_DOWN
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
 from app.domain.contracts import MarketQuote, TradeDecision
 from app.domain.enums import DecisionAction
+from app.domain.hashing import model_payload_sha256
 
 
 def proposal_sha256(proposal: TradeDecision) -> str:
     """Hash the complete immutable proposal payload, including message identity."""
-    encoded = json.dumps(
-        proposal.model_dump(mode="json"),
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return model_payload_sha256(proposal)
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,6 +8,7 @@ from app.agents.agent_08_risk_portfolio.approval import (
     RiskApprovalTokenService,
     RiskTokenError,
 )
+from app.agents.agent_08_risk_portfolio.service import RiskPortfolioService
 from app.agents.agent_08_risk_portfolio.risk import (
     BrokerContractSpec,
     RiskAccountState,
@@ -326,6 +327,16 @@ def test_agent_8_token_is_bound_to_proposal_account_and_consumed_once() -> None:
             )
         )
         session.commit()
+        session.add(
+            RiskDecisionRecord(
+                proposal_sha256=digest,
+                approved=True,
+                reason_codes=[],
+                created_at_utc=NOW,
+                payload={"approved": True},
+            )
+        )
+        session.flush()
         raw = service.issue(
             session,
             proposal,
@@ -374,6 +385,16 @@ def test_agent_8_token_rejects_account_mismatch_and_expiry() -> None:
             )
         )
         session.commit()
+        session.add(
+            RiskDecisionRecord(
+                proposal_sha256=digest,
+                approved=True,
+                reason_codes=[],
+                created_at_utc=NOW,
+                payload={"approved": True},
+            )
+        )
+        session.flush()
         raw = service.issue(
             session,
             proposal,
@@ -457,4 +478,52 @@ def test_agent_8_refuses_to_issue_token_for_real_account_even_with_approved_asse
                 now_utc=NOW,
                 demo_config=_demo_config(),
             )
+    engine.dispose()
+
+
+def test_agent_8_persists_rejected_risk_decisions_without_issuing_tokens() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    proposal = _proposal()
+    service = RiskPortfolioService(_evaluator(), _demo_config())
+    with Session(engine) as session:
+        result = service.evaluate_and_issue(
+            session,
+            proposal,
+            account=_account(daily_loss=Decimal("250")),
+            contract=_contract(),
+            quote=_quote(),
+            now_utc=NOW,
+        )
+        session.commit()
+        assert result.assessment.approved is False
+        assert result.approval_token is None
+        record = session.scalars(select(RiskDecisionRecord)).one()
+        assert record.approved is False
+        assert "daily_loss_limit_reached" in record.reason_codes
+        assert len(session.scalars(select(TradeProposalRecord)).all()) == 1
+        assert len(session.scalars(select(RiskApprovalToken)).all()) == 0
+    engine.dispose()
+
+
+def test_agent_8_orchestrator_persists_approval_before_issuing_token() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    proposal = _proposal()
+    service = RiskPortfolioService(_evaluator(), _demo_config())
+    with Session(engine) as session:
+        result = service.evaluate_and_issue(
+            session,
+            proposal,
+            account=_account(),
+            contract=_contract(),
+            quote=_quote(),
+            now_utc=NOW,
+        )
+        session.commit()
+        assert result.assessment.approved is True
+        assert result.approval_token is not None
+        decisions = session.scalars(select(RiskDecisionRecord)).all()
+        assert len(decisions) == 1 and decisions[0].approved is True
+        assert len(session.scalars(select(RiskApprovalToken)).all()) == 1
     engine.dispose()
