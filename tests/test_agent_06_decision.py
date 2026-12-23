@@ -135,7 +135,7 @@ def test_agent_6_fails_closed_when_forecast_direction_is_invalid() -> None:
         ForecastDirection.UP,
         ForecastDirection.NEUTRAL,
     )
-    forecasts[2] = replace(forecasts[2], direction="UNKNOWN")  # type: ignore[arg-type]
+    forecasts[2] = replace(forecasts[2], direction="UNKNOWN")
 
     result = decide(forecasts)
 
