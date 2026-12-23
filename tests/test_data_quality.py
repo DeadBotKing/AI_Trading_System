@@ -13,6 +13,16 @@ def test_ohlc_inconsistency_is_flagged() -> None:
     assert {item.code for item in findings} == {"OHLC_HIGH_INVALID"}
 
 
+def test_non_positive_ohlc_prices_are_flagged() -> None:
+    findings = validate_ohlc(
+        open_price=Decimal("1.0"),
+        high=Decimal("1.2"),
+        low=Decimal("0"),
+        close=Decimal("1.1"),
+    )
+    assert [item.code for item in findings] == ["OHLC_NON_POSITIVE"]
+
+
 def test_availability_before_event_is_flagged() -> None:
     now = datetime.now(UTC)
     findings = validate_availability(
