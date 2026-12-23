@@ -215,9 +215,7 @@ class WalkForwardEvaluator:
         if callable(scorer_summary):
             metric_summary["trading_simulation"] = scorer_summary()
         acceptance_gate = getattr(scorer, "acceptance_passed", None)
-        passed = bool(scored) and all(
-            bool(item["outcome"].get("passed", False)) for item in scored
-        )
+        passed = bool(scored) and all(bool(item["outcome"].get("passed", False)) for item in scored)
         if callable(acceptance_gate):
             passed = passed and bool(acceptance_gate())
         final_payload = {

@@ -153,9 +153,7 @@ class BarExecutionSimulator:
         self._max_drawdown = Decimal("0")
         self._finalized = False
 
-    def __call__(
-        self, prediction: dict[str, Any], actual: BarObservation
-    ) -> dict[str, Any]:
+    def __call__(self, prediction: dict[str, Any], actual: BarObservation) -> dict[str, Any]:
         if self._finalized:
             raise SimulationInputError("simulator is already finalized")
         self._validate_bar(actual)
@@ -244,14 +242,10 @@ class BarExecutionSimulator:
             self.balance * model.max_risk_per_trade_fraction
         ):
             raise SimulationInputError("trade_risk_budget_exceeded")
-        if model.margin_per_lot * volume > (
-            self.balance * model.max_margin_usage_fraction
-        ):
+        if model.margin_per_lot * volume > (self.balance * model.max_margin_usage_fraction):
             raise SimulationInputError("margin_budget_exceeded")
 
-        entry_slippage = (
-            slippage_price / model.tick_size * model.tick_value_per_lot * volume
-        )
+        entry_slippage = slippage_price / model.tick_size * model.tick_value_per_lot * volume
         self._position = _OpenPosition(
             side=action,
             volume=volume,
@@ -421,9 +415,7 @@ class BarExecutionSimulator:
         if self._finalized:
             return
         if self._position is not None:
-            spread = (
-                Decimal(self._spread_points(last_development_bar)) * self.cost_model.point_size
-            )
+            spread = Decimal(self._spread_points(last_development_bar)) * self.cost_model.point_size
             exit_reference = (
                 last_development_bar.close
                 if self._position.side == "BUY"
@@ -459,16 +451,12 @@ class BarExecutionSimulator:
             "initial_balance": str(self.initial_balance),
             "final_balance": str(self.balance),
             "net_pnl": str(self.balance - self.initial_balance),
-            "return_fraction": str(
-                (self.balance - self.initial_balance) / self.initial_balance
-            ),
+            "return_fraction": str((self.balance - self.initial_balance) / self.initial_balance),
             "closed_trades": len(self._closed),
             "winning_trades": len(winners),
             "losing_trades": len(losers),
             "win_rate": (
-                str(Decimal(len(winners)) / Decimal(len(self._closed)))
-                if self._closed
-                else "0"
+                str(Decimal(len(winners)) / Decimal(len(self._closed))) if self._closed else "0"
             ),
             "gross_profit_after_costs": str(gross_profit),
             "gross_loss_after_costs": str(gross_loss),
