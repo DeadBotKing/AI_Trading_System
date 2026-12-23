@@ -36,6 +36,13 @@ class ConsumedRiskApproval:
     consumed_at_utc: datetime
 
 
+def _database_datetime_utc(value: datetime) -> datetime:
+    """Normalize SQLite's timezone-naive round-trip to the UTC contract."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 class RiskApprovalTokenService:
     """Issue and atomically consume opaque one-time approvals; caller owns transaction."""
 
@@ -165,7 +172,7 @@ class RiskApprovalTokenService:
             raise RiskTokenError("risk approval token was not found")
         if token.consumed_at_utc is not None:
             raise RiskTokenError("risk approval token has already been consumed")
-        if token.expires_at_utc <= now_utc:
+        if _database_datetime_utc(token.expires_at_utc) <= now_utc:
             raise RiskTokenError("risk approval token has expired")
         if token.proposal_sha256 != digest:
             raise RiskTokenError("risk approval token is bound to another proposal")
