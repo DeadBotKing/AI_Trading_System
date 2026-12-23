@@ -16,7 +16,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.data.models import DatasetSnapshot, EvaluationRun, FrozenPrediction
+from app.data.models import DatasetSnapshot, EvaluationRun, FrozenPrediction, MarketRecord
+from app.data.snapshots import market_record_snapshot_member
 from app.domain.hashing import canonical_payload_sha256
 
 
@@ -34,6 +35,8 @@ class BarObservation:
     high: Decimal
     low: Decimal
     close: Decimal
+    source_record_id: str
+    source_content_hash: str
     spread_points: int | None = None
     quality_flags: tuple[str, ...] = ()
 
@@ -51,8 +54,52 @@ class BarObservation:
             raise ValueError("bar high is inconsistent")
         if self.low > min(self.open, self.close, self.high):
             raise ValueError("bar low is inconsistent")
+        if not self.source_record_id.strip():
+            raise ValueError("source_record_id must not be empty")
+        if len(self.source_content_hash) != 64 or any(
+            character not in "0123456789abcdef" for character in self.source_content_hash
+        ):
+            raise ValueError("source_content_hash must be a lowercase SHA-256 digest")
         if self.spread_points is not None and self.spread_points < 0:
             raise ValueError("spread_points must not be negative")
+
+    def snapshot_member(self) -> dict[str, str]:
+        return {
+            "domain": "market",
+            "record_id": self.source_record_id,
+            "content_hash": self.source_content_hash,
+        }
+
+    @classmethod
+    def from_market_record(cls, record: MarketRecord) -> BarObservation:
+        """Build a point-in-time bar and its provenance from a persisted market revision."""
+        if any(value is None for value in (record.open, record.high, record.low, record.close)):
+            raise ValueError("market bar record is missing OHLC values")
+        member = market_record_snapshot_member(record)
+        event_time = record.event_time_utc
+        available_at = record.available_at_utc
+        if event_time.tzinfo is None:
+            event_time = event_time.replace(tzinfo=UTC)
+        else:
+            event_time = event_time.astimezone(UTC)
+        if available_at.tzinfo is None:
+            available_at = available_at.replace(tzinfo=UTC)
+        else:
+            available_at = available_at.astimezone(UTC)
+        return cls(
+            instrument=record.instrument,
+            timeframe=record.timeframe or "",
+            event_time_utc=event_time,
+            available_at_utc=available_at,
+            open=record.open,
+            high=record.high,
+            low=record.low,
+            close=record.close,
+            source_record_id=member["record_id"],
+            source_content_hash=member["content_hash"],
+            spread_points=record.spread_points,
+            quality_flags=tuple(record.quality_flags or ()),
+        )
 
 
 Predictor = Callable[[Sequence[BarObservation], datetime], Mapping[str, Any]]
@@ -120,6 +167,35 @@ class WalkForwardEvaluator:
                 raise EvaluationProtocolError("dataset snapshot does not exist")
             if not DatasetSnapshotHash.verify(snapshot):
                 raise EvaluationProtocolError("dataset snapshot hash verification failed")
+            snapshot_as_of = snapshot.as_of_utc
+            if snapshot_as_of.tzinfo is None:
+                snapshot_as_of = snapshot_as_of.replace(tzinfo=UTC)
+            else:
+                snapshot_as_of = snapshot_as_of.astimezone(UTC)
+            if snapshot_as_of < max(bar.available_at_utc for bar in ordered):
+                raise EvaluationProtocolError(
+                    "dataset snapshot predates one or more source bars"
+                )
+            query_instrument = snapshot.query_spec.get("instrument")
+            query_timeframe = snapshot.query_spec.get("timeframe")
+            if query_instrument not in (None, ordered[0].instrument):
+                raise EvaluationProtocolError("dataset snapshot instrument does not match bars")
+            if query_timeframe not in (None, ordered[0].timeframe):
+                raise EvaluationProtocolError("dataset snapshot timeframe does not match bars")
+            manifest = {
+                (str(member.get("record_id")), str(member.get("content_hash")))
+                for member in snapshot.member_manifest
+                if member.get("domain") == "market"
+            }
+            required_members = {
+                (bar.source_record_id, bar.source_content_hash) for bar in ordered
+            }
+            if not required_members.issubset(manifest):
+                raise EvaluationProtocolError(
+                    "dataset snapshot does not contain every source bar revision"
+                )
+            if len({bar.source_record_id for bar in ordered}) != len(ordered):
+                raise EvaluationProtocolError("source bar revision identifiers must be unique")
             existing = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == run_key))
             if existing is not None:
                 raise EvaluationProtocolError(

@@ -57,6 +57,8 @@ def _bar(
         high=Decimal(high),
         low=Decimal(low),
         close=Decimal(close),
+        source_record_id=f"simulator-fixture:{index}",
+        source_content_hash="a" * 64,
         spread_points=spread_points,
     )
 

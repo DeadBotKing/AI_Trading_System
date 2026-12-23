@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.data.models import DatasetSnapshot
+from app.data.models import DatasetSnapshot, MarketRecord
 
 
 def _utc_iso(value: datetime) -> str:
@@ -143,3 +143,33 @@ class SnapshotService:
             "member_manifest": row.member_manifest,
         }
         return canonical_sha256(payload) == row.snapshot_sha256
+
+
+def market_record_snapshot_member(record: MarketRecord) -> dict[str, Any]:
+    """Return a stable source-manifest entry for one immutable market revision."""
+    if record.record_kind != "bar":
+        raise ValueError("only market bar records can enter a walk-forward snapshot")
+    payload = {
+        "record_key": record.record_key,
+        "revision_no": record.revision_no,
+        "record_kind": record.record_kind,
+        "instrument": record.instrument,
+        "timeframe": record.timeframe,
+        "event_time_utc": _utc_iso(record.event_time_utc),
+        "available_at_utc": _utc_iso(record.available_at_utc),
+        "open": str(record.open) if record.open is not None else None,
+        "high": str(record.high) if record.high is not None else None,
+        "low": str(record.low) if record.low is not None else None,
+        "close": str(record.close) if record.close is not None else None,
+        "volume": str(record.volume) if record.volume is not None else None,
+        "tick_volume": record.tick_volume,
+        "spread_points": record.spread_points,
+        "source": record.source,
+        "quality_flags": record.quality_flags,
+        "source_metadata": record.source_metadata,
+    }
+    return {
+        "domain": "market",
+        "record_id": f"{record.record_key}#r{record.revision_no}",
+        "content_hash": canonical_sha256(payload),
+    }

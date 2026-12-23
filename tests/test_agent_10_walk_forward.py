@@ -14,6 +14,7 @@ from app.agents.agent_10_testing_evaluation.walk_forward import (
     WalkForwardEvaluator,
 )
 from app.data.models import Base, EvaluationRun, FrozenPrediction
+from app.domain.hashing import canonical_payload_sha256
 from app.data.snapshots import SnapshotService
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -32,6 +33,18 @@ def _observations(count: int = 12) -> tuple[BarObservation, ...]:
             high=Decimal("1.1010") + Decimal(index) / Decimal("10000"),
             low=Decimal("1.0990") + Decimal(index) / Decimal("10000"),
             close=Decimal("1.1005") + Decimal(index) / Decimal("10000"),
+            source_record_id=f"fixture:EURUSD:M15:{index}",
+            source_content_hash=canonical_payload_sha256(
+                {
+                    "instrument": "EURUSD",
+                    "timeframe": "M15",
+                    "index": index,
+                    "open": str(Decimal("1.1000") + Decimal(index) / Decimal("10000")),
+                    "high": str(Decimal("1.1010") + Decimal(index) / Decimal("10000")),
+                    "low": str(Decimal("1.0990") + Decimal(index) / Decimal("10000")),
+                    "close": str(Decimal("1.1005") + Decimal(index) / Decimal("10000")),
+                }
+            ),
         )
         for index in range(count)
     )
@@ -50,7 +63,7 @@ def test_walk_forward_freezes_before_scoring_and_never_uses_final_holdout() -> N
             snapshot_key="walk-forward-fixture",
             as_of_utc=START + timedelta(days=1),
             query_spec={"instrument": "EURUSD", "timeframe": "M15"},
-            members=[],
+            members=[bar.snapshot_member() for bar in _observations()],
         )
         snapshot_id = snapshot.id
     predictor_seen: list[datetime] = []
@@ -99,7 +112,7 @@ def test_walk_forward_rejects_unsorted_or_duplicate_time_bars() -> None:
             snapshot_key="wf-invalid-snapshot",
             as_of_utc=START + timedelta(days=1),
             query_spec={},
-            members=[],
+            members=[bar.snapshot_member() for bar in _observations()],
         )
         snapshot_id = snapshot.id
     bars = list(_observations())
@@ -125,7 +138,7 @@ def test_walk_forward_marks_run_failed_if_prediction_or_scoring_raises() -> None
             snapshot_key="wf-failure-snapshot",
             as_of_utc=START + timedelta(days=1),
             query_spec={},
-            members=[],
+            members=[bar.snapshot_member() for bar in _observations()],
         )
         snapshot_id = snapshot.id
 
@@ -157,7 +170,7 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
             snapshot_key="wf-simulator-snapshot",
             as_of_utc=START + timedelta(days=1),
             query_spec={"instrument": "EURUSD", "timeframe": "M15"},
-            members=[],
+            members=[bar.snapshot_member() for bar in _observations()],
         )
         snapshot_id = snapshot.id
 
@@ -214,4 +227,29 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
         assert run is not None
         assert run.payload["passed"] is True
         assert run.payload["final_holdout_accessed"] is False
+    engine.dispose()
+
+
+def test_walk_forward_rejects_snapshot_missing_source_bar_members() -> None:
+    engine, sessions = _session_factory()
+    observations = _observations()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-incomplete-manifest",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[],
+        )
+        snapshot_id = snapshot.id
+    with pytest.raises(EvaluationProtocolError, match="does not contain every source bar"):
+        WalkForwardEvaluator(sessions).run(
+            run_key="wf-incomplete-manifest-run",
+            snapshot_id=snapshot_id,
+            observations=observations,
+            predictor=lambda history, as_of: {"x": 1},
+            scorer=lambda prediction, actual: {"passed": True},
+            as_of_start_index=3,
+            final_holdout_bars=2,
+            seed=2,
+        )
     engine.dispose()
