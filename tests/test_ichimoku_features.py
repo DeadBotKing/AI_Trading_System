@@ -33,7 +33,7 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
         as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
     )
 
-    assert result.feature_version == "quant-v4"
+    assert result.feature_version == "quant-v5"
     assert result.values["ichimoku_tenkan_sen"] is not None
     assert result.values["ichimoku_kijun_sen"] is not None
     assert result.values["ichimoku_senkou_span_a_visible"] is not None
@@ -116,3 +116,29 @@ def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     )
     expected = (Decimal("7.5") * Decimal(13) + Decimal(15)) / Decimal(14)
     assert result.values["atr_14"] == expected
+
+
+
+def test_chikou_confirmation_compares_current_close_with_prior_high_and_low() -> None:
+    bars = _bars(100)
+    prior_index = len(bars) - 1 - 26
+    prior = bars[prior_index]
+    bars[prior_index] = PriceBar(
+        open_time_utc=prior.open_time_utc,
+        open=prior.open,
+        high=Decimal("111"),
+        low=prior.low,
+        close=prior.close,
+    )
+    result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+
+    # Current close is above the prior close but remains inside that bar's range.
+    # A close-only comparison would incorrectly call this bullish.
+    assert bars[-1].close > bars[prior_index].close
+    assert bars[-1].close < bars[prior_index].high
+    assert result.values["ichimoku_chikou_state"] == "neutral"
