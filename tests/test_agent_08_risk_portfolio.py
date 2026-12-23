@@ -11,9 +11,9 @@ from app.agents.agent_08_risk_portfolio.approval import (
 from app.agents.agent_08_risk_portfolio.risk import (
     BrokerContractSpec,
     RiskAccountState,
+    RiskAssessment,
     RiskEvaluator,
     RiskPolicy,
-    RiskAssessment,
     proposal_sha256,
 )
 from app.core.safety import AccountSnapshot, DemoOnlyConfig
@@ -196,7 +196,10 @@ def test_agent_8_fails_closed_on_demo_account_safety(
     ("account", "reason"),
     [
         (_account(daily_loss=Decimal("200")), "daily_loss_limit_reached"),
-        (_account(peak_equity=Decimal("11000"), equity=Decimal("10000")), "maximum_drawdown_reached"),
+        (
+            _account(peak_equity=Decimal("11000"), equity=Decimal("10000")),
+            "maximum_drawdown_reached",
+        ),
         (_account(open_positions=5), "maximum_open_positions_reached"),
         (_account(open_risk=Decimal("100")), "portfolio_open_risk_limit_reached"),
     ],

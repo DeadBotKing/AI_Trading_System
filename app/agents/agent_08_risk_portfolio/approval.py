@@ -73,7 +73,9 @@ class RiskApprovalTokenService:
             raise ValueError("ttl_seconds must be positive")
 
         stored_proposal = session.scalar(
-            select(TradeProposalRecord).where(TradeProposalRecord.proposal_sha256 == digest)
+            select(TradeProposalRecord)
+            .where(TradeProposalRecord.proposal_sha256 == digest)
+            .with_for_update()
         )
         if stored_proposal is None:
             raise RiskTokenError("proposal must be persisted before risk approval")
@@ -167,6 +169,7 @@ class RiskApprovalTokenService:
             select(RiskApprovalToken)
             .where(RiskApprovalToken.token_hash == token_hash)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if token is None:
             raise RiskTokenError("risk approval token was not found")
