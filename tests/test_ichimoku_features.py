@@ -118,7 +118,6 @@ def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     assert result.values["atr_14"] == expected
 
 
-
 def test_chikou_uses_prior_high_low_range() -> None:
     bars = _bars(100)
     prior_index = len(bars) - 1 - 26
