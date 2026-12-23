@@ -161,7 +161,12 @@ class ResearchArtifactService:
                 event_type=f"RESEARCH_STATUS_{target.value}",
                 correlation_id=None,
                 occurred_at_utc=now_utc,
-                payload={"version_key": version_key, "from": current.value, "to": target.value, "reason": reason},
+                payload={
+                    "version_key": version_key,
+                    "from": current.value,
+                    "to": target.value,
+                    "reason": reason,
+                },
             )
         )
         session.flush()
@@ -248,6 +253,7 @@ class ResearchArtifactService:
                 "approval_reference": approval_reference,
                 "approved_at_utc": now_utc.isoformat(),
                 "note": "approval recorded only; active runtime configuration unchanged",
+                "runtime_mutated": False,
             },
         }
         session.add(

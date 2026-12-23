@@ -3,16 +3,15 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from app.agents.agent_09_research_learning.service import (
     ResearchArtifactError,
     ResearchArtifactService,
     ResearchCandidateSpec,
     ResearchStatus,
 )
-from app.data.models import AuditEvent, Base, EvaluationRun, ResearchArtifact
+from app.data.models import AuditEvent, Base, EvaluationRun
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 
@@ -20,7 +19,10 @@ NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 def _spec() -> ResearchCandidateSpec:
     return ResearchCandidateSpec(
         title="Volatility-adjusted breakout filter",
-        hypothesis="A volatility-normalized breakout filter may reduce false breakouts in range regimes.",
+        hypothesis=(
+            "A volatility-normalized breakout filter may reduce false breakouts "
+            "in range regimes."
+        ),
         method="ATR-normalized close confirmation",
         sources=("https://example.org/paper",),
         assumptions=("OHLC bars are closed and point-in-time visible.",),
@@ -89,10 +91,18 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
             now_utc=NOW,
             reason="manual shortcut",
         )
+    from app.data.snapshots import SnapshotService
+
+    snapshot = SnapshotService(session).create(
+        snapshot_key="research-test-snapshot",
+        as_of_utc=NOW,
+        query_spec={"purpose": "test"},
+        members=[],
+    )
     session.add(
         EvaluationRun(
             run_key="eval-candidate-v2",
-            dataset_snapshot_id=1,
+            dataset_snapshot_id=snapshot.id,
             protocol_version="walk-forward-sequential-v1",
             seed=42,
             status="completed",
@@ -104,16 +114,6 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
         )
     )
     session.flush()
-    # Dataset FK requires an existing snapshot; create a minimal valid row.
-    from app.data.models import DatasetSnapshot
-    from app.data.snapshots import SnapshotService
-
-    snapshot = SnapshotService(session).create(
-        snapshot_key="research-test-snapshot",
-        as_of_utc=NOW,
-        query_spec={"purpose": "test"},
-        members=[],
-    )
     eval_row = session.scalar(
         select(EvaluationRun).where(EvaluationRun.run_key == "eval-candidate-v2")
     )
@@ -134,7 +134,7 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
         approval_reference="change-ticket-123",
         now_utc=NOW,
     )
-    assert validated.payload["promotion_approval"]["runtime_mutated"] if "runtime_mutated" in validated.payload["promotion_approval"] else True
+    assert validated.payload["promotion_approval"]["runtime_mutated"] is False
     assert session.scalars(select(AuditEvent)).all()
     session.rollback()
     engine.dispose()

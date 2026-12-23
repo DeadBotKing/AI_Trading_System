@@ -4,16 +4,15 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
-
 from app.agents.agent_10_testing_evaluation.walk_forward import (
     BarObservation,
     EvaluationProtocolError,
     WalkForwardEvaluator,
 )
-from app.data.models import Base, DatasetSnapshot, EvaluationRun, FrozenPrediction
+from app.data.models import Base, EvaluationRun, FrozenPrediction
 from app.data.snapshots import SnapshotService
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 

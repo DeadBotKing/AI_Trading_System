@@ -7,7 +7,6 @@ has been frozen). It is a replay/evaluation primitive, not a broker fill engine.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -100,7 +99,9 @@ class WalkForwardEvaluator:
         if minimum_observations < 1 or as_of_start_index < minimum_observations:
             raise EvaluationProtocolError("invalid initial training window")
         if len(observations) <= as_of_start_index + final_holdout_bars:
-            raise EvaluationProtocolError("not enough observations for train, validation and holdout")
+            raise EvaluationProtocolError(
+                "not enough observations for train, validation and holdout"
+            )
         ordered = tuple(observations)
         if any(
             ordered[index].event_time_utc >= ordered[index + 1].event_time_utc
@@ -108,18 +109,26 @@ class WalkForwardEvaluator:
         ):
             raise EvaluationProtocolError("observations must be strictly chronological")
         if len({(bar.instrument, bar.timeframe) for bar in ordered}) != 1:
-            raise EvaluationProtocolError("one run must contain exactly one instrument/timeframe")
+            raise EvaluationProtocolError(
+                "one run must contain exactly one instrument/timeframe"
+            )
         if any(bar.quality_flags for bar in ordered[: len(ordered) - final_holdout_bars]):
-            raise EvaluationProtocolError("development-window bars with quality flags are not eligible")
+            raise EvaluationProtocolError(
+                "development-window bars with quality flags are not eligible"
+            )
         with self._sessions.begin() as session:
             snapshot = session.get(DatasetSnapshot, snapshot_id)
             if snapshot is None:
                 raise EvaluationProtocolError("dataset snapshot does not exist")
             if not DatasetSnapshotHash.verify(snapshot):
                 raise EvaluationProtocolError("dataset snapshot hash verification failed")
-            existing = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == run_key))
+            existing = session.scalar(
+                select(EvaluationRun).where(EvaluationRun.run_key == run_key)
+            )
             if existing is not None:
-                raise EvaluationProtocolError("run_key already exists; evaluation runs are immutable")
+                raise EvaluationProtocolError(
+                    "run_key already exists; evaluation runs are immutable"
+                )
             run = EvaluationRun(
                 run_key=run_key,
                 dataset_snapshot_id=snapshot_id,
@@ -152,9 +161,13 @@ class WalkForwardEvaluator:
                 target = ordered[target_index]
                 history = ordered[:target_index]
                 if not history or history[-1].event_time_utc >= target.event_time_utc:
-                    raise EvaluationProtocolError("prediction history crosses the target boundary")
+                    raise EvaluationProtocolError(
+                        "prediction history crosses the target boundary"
+                    )
                 if any(bar.available_at_utc > target.event_time_utc for bar in history):
-                    raise EvaluationProtocolError("history contains data unavailable at prediction time")
+                    raise EvaluationProtocolError(
+                        "history contains data unavailable at prediction time"
+                    )
                 prediction = dict(predictor(history, history[-1].event_time_utc))
                 if not prediction:
                     raise EvaluationProtocolError("predictor returned an empty prediction")
