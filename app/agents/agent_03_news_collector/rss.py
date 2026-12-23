@@ -111,9 +111,9 @@ def parse_feed(
         if link_node is not None:
             url = link_node.attrib.get("href") or link_node.text
         if url:
-            article_host = urlparse(url).hostname
-            if article_host is None or article_host.lower() not in allowed:
-                raise NewsFeedError("article URL host is not allowlisted")
+            article_url = urlparse(url)
+            if article_url.scheme != "https" or article_url.hostname is None:
+                raise NewsFeedError("article links must use an absolute HTTPS URL")
         language = item.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
         identity = (url or title).strip()
         if not identity or not title:

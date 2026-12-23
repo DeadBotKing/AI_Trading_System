@@ -113,11 +113,23 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
     assert len(articles[0].content_hash) == 64
 
 
-def test_agent_3_rejects_unallowlisted_article_host() -> None:
+def test_agent_3_preserves_external_https_article_links_without_fetching_them() -> None:
     payload = _rss().replace(
-        b"https://news.example.test/story/1", b"https://other.example.test/story"
+        b"https://news.example.test/story/1", b"https://publisher.example.com/story"
     )
-    with pytest.raises(NewsFeedError, match="allowlisted"):
+    articles = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+    assert articles[0].url == "https://publisher.example.com/story"
+
+
+def test_agent_3_rejects_non_https_article_links() -> None:
+    payload = _rss().replace(
+        b"https://news.example.test/story/1", b"javascript:alert(1)"
+    )
+    with pytest.raises(NewsFeedError, match="absolute HTTPS"):
         parse_feed(
             _news_config(),
             payload,
