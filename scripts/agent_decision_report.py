@@ -173,9 +173,7 @@ def main() -> int:
     sessions = build_session_factory(engine)
     forecasts: dict[str, list[ForecastResult]] = {symbol: [] for symbol in symbols}
     scenario_forecasts: dict[str, list[ScenarioForecast]] = {symbol: [] for symbol in symbols}
-    statistical_forecasts: dict[str, list[StatisticalForecast]] = {
-        symbol: [] for symbol in symbols
-    }
+    statistical_forecasts: dict[str, list[StatisticalForecast]] = {symbol: [] for symbol in symbols}
     errors: dict[tuple[str, Timeframe], str] = {}
     scenario_errors: dict[tuple[str, Timeframe], str] = {}
     statistical_errors: dict[tuple[str, Timeframe], str] = {}
