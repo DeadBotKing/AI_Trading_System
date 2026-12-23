@@ -81,8 +81,7 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
         return _no_trade(instrument, "as_of_timestamp_mismatch")
     as_of_utc = forecasts[0].as_of_utc
     if any(
-        item.as_of_utc.tzinfo is None
-        or item.as_of_utc.utcoffset() != UTC.utcoffset(item.as_of_utc)
+        item.as_of_utc.tzinfo is None or item.as_of_utc.utcoffset() != UTC.utcoffset(item.as_of_utc)
         for item in forecasts
     ):
         return _no_trade(instrument, "invalid_as_of_timestamp")
