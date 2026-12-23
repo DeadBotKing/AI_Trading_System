@@ -69,6 +69,7 @@ All ten agents remain separate logical specialists with their own responsibiliti
 - Agent 5 may request a structured scenario forecast from the configured local LLM through the shared provider adapter. Its output schema includes bullish, bearish and neutral probabilities, price targets/ranges, forecast horizon, confidence/uncertainty, assumptions, invalidation conditions, evidence and model version.
 - The three scenario probabilities must validate to a total of 1.0. Instrument, timeframe and forecast timestamp must match the supplied market context. Price targets are validated against the latest observed close; malformed or mismatched outputs are rejected.
 - Quantitative inputs, including the latest close and ATR-derived features, are supplied by the deterministic analysis layer. The LLM must not invent missing market data.
+- A deterministic statistical benchmark is also available: naive random-walk price, historical log-return drift and Gaussian-approximation 80%/95% intervals. Its assumptions and lack of calibration are reported explicitly; it is a benchmark, not a probability guarantee.
 - A forecast is an uncertain scenario estimate, not a guaranteed price prediction or a calibrated probability unless a separate calibration evaluation has established that property.
 - Forecast failures and missing required features must be surfaced as unavailable. They must not silently become neutral forecasts or trigger a cloud fallback.
 
@@ -83,6 +84,6 @@ All ten agents remain separate logical specialists with their own responsibiliti
 ## 13. Current implementation boundary
 
 - Agent 5's local scenario forecaster and factory, Agent 6's scenario-consensus gate and the decision-report integration are implemented in the development branch. The report obtains local forecasts and applies the consensus gate before exposing a directional decision.
-- The separate local decision-narrative explainer is implemented as a component but is not currently wired into the decision-report pipeline. Do not represent it as an active report feature until an explicit integration and tests are added.
+- The local decision-narrative explainer is wired into the decision report. It may explain the deterministic action but cannot change it or create execution fields.
 - These components do not constitute a completed OpenBot/AG-UI integration. OpenBot remains a planned operator workspace connection; the repository's own workflow and safety controls remain authoritative.
 - All current trading execution remains demo-only. No live-order capability is enabled by these forecasting or consensus components.

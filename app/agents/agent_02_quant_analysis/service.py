@@ -140,6 +140,25 @@ class QuantAnalysisService:
             )
         return closed_records, bars
 
+    def load_closed_bars(
+        self,
+        *,
+        instrument: str,
+        timeframe: Timeframe,
+        as_of_utc: datetime,
+        availability_mode: MarketAvailabilityMode = "observed",
+        replay_delay: timedelta = timedelta(seconds=2),
+    ) -> tuple[PriceBar, ...]:
+        """Return the exact closed, point-in-time bars used by Agent 2."""
+        _, bars = self._load_closed_bars(
+            instrument=instrument,
+            timeframe=timeframe,
+            as_of_utc=as_of_utc,
+            availability_mode=availability_mode,
+            replay_delay=replay_delay,
+        )
+        return tuple(bars)
+
     def analyze(
         self,
         *,

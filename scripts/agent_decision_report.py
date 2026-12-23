@@ -11,6 +11,7 @@ from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.agents.agent_05_forecasting.baseline import ForecastResult, forecast_direction
 from app.agents.agent_05_forecasting.factory import build_local_scenario_forecaster
 from app.agents.agent_05_forecasting.local_model import ScenarioForecast
+from app.agents.agent_05_forecasting.statistical import StatisticalForecast, StatisticalForecaster
 from app.agents.agent_06_decision.factory import build_local_decision_explainer
 from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.data.db import build_engine, build_session_factory, session_scope
@@ -25,8 +26,10 @@ def _build_report(
     symbols: list[str],
     forecasts: dict[str, list[ForecastResult]],
     scenario_forecasts: dict[str, list[ScenarioForecast]],
+    statistical_forecasts: dict[str, list[StatisticalForecast]],
     errors: dict[tuple[str, Timeframe], str],
     scenario_errors: dict[tuple[str, Timeframe], str],
+    statistical_errors: dict[tuple[str, Timeframe], str],
     generated_at: datetime,
 ) -> str:
     lines = [
@@ -34,7 +37,7 @@ def _build_report(
         "",
         f"- زمان تولید (UTC): {generated_at.isoformat()}",
         "- تایم‌فریم‌های تصمیم: M5، M15 و H1",
-        "- Agent 05: تحلیل تکنیکال + سناریوهای مدل زبانی محلی",
+        "- Agent 05: تحلیل تکنیکال + خط مبنای آماری + سناریوهای مدل زبانی محلی",
         "- Agent 06: اجماع تکنیکال با تأیید مستقل سناریوهای مدل محلی",
         "- Agent 02: ویژگی‌های محاسبه‌شده و Snapshot منبع به‌صورت immutable ذخیره می‌شوند.",
         "- نوع اجرا: فقط تحلیل و گزارش؛ بدون ارسال سفارش",
@@ -52,6 +55,15 @@ def _build_report(
             error = errors.get((symbol, timeframe))
             result = next(
                 (item for item in symbol_forecasts if item.timeframe == timeframe.value),
+                None,
+            )
+            statistical_error = statistical_errors.get((symbol, timeframe))
+            statistical = next(
+                (
+                    item
+                    for item in statistical_forecasts.get(symbol, [])
+                    if item.timeframe == timeframe.value
+                ),
                 None,
             )
             scenario_error = scenario_errors.get((symbol, timeframe))
@@ -89,6 +101,17 @@ def _build_report(
                     f"افق {scenario.horizon_bars} کندل"
                 )
                 lines.append(f"  - عدم‌قطعیت: {scenario.uncertainty}")
+            if statistical_error is not None:
+                lines.append(f"  - خطای خط مبنای آماری: {statistical_error}")
+            elif statistical is not None:
+                lines.append(
+                    "  - خط مبنای آماری (بدون کالیبراسیون): "
+                    f"Random Walk={statistical.naive_price}; "
+                    f"Drift={statistical.drift_price}; "
+                    f"بازه 80٪=[{statistical.lower_80}, {statistical.upper_80}]؛ "
+                    f"بازه 95٪=[{statistical.lower_95}, {statistical.upper_95}]؛ "
+                    f"افق={statistical.horizon_bars} کندل"
+                )
 
         decision = decide_with_scenarios(
             symbol_forecasts,
@@ -119,6 +142,8 @@ def _build_report(
             "- نبود داده، تایم‌فریم ناقص یا داده ناکافی باید به NO_TRADE منتهی شود.",
             "- ایچیموکو با ابر قابل مشاهده در زمان جاری محاسبه می‌شود؛ "
             "داده آینده وارد محاسبات نشده است.",
+            "- بازه‌های آماری با فرض بازده لگاریتمی مستقل و تقریب نرمال محاسبه می‌شوند؛ "
+            "این بازه‌ها تضمین پوشش یا احتمال کالیبره‌شده نیستند.",
             "- پیش از استفاده عملی، مدل باید با داده تاریخی، تقسیم زمانی، "
             "walk-forward و آزمون خارج از نمونه ارزیابی شود.",
             "",
@@ -132,6 +157,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbols", default="EURUSD_i,XAUUSD_i")
     parser.add_argument("--output", default="reports/agent_decisions.md")
+    parser.add_argument("--horizon-bars", type=int, default=12)
     args = parser.parse_args()
 
     database_url = os.getenv("DATABASE_URL", "").strip()
@@ -147,9 +173,14 @@ def main() -> int:
     sessions = build_session_factory(engine)
     forecasts: dict[str, list[ForecastResult]] = {symbol: [] for symbol in symbols}
     scenario_forecasts: dict[str, list[ScenarioForecast]] = {symbol: [] for symbol in symbols}
+    statistical_forecasts: dict[str, list[StatisticalForecast]] = {
+        symbol: [] for symbol in symbols
+    }
     errors: dict[tuple[str, Timeframe], str] = {}
     scenario_errors: dict[tuple[str, Timeframe], str] = {}
+    statistical_errors: dict[tuple[str, Timeframe], str] = {}
     feature_sets_persisted = 0
+    statistical_forecaster = StatisticalForecaster()
     try:
         scenario_forecaster = build_local_scenario_forecaster()
         scenario_setup_error = None
@@ -161,14 +192,34 @@ def main() -> int:
             for timeframe in _REQUIRED_TIMEFRAMES:
                 try:
                     with session_scope(sessions) as session:
-                        persisted = QuantAnalysisService(session).analyze_and_persist(
+                        analysis_service = QuantAnalysisService(session)
+                        persisted = analysis_service.analyze_and_persist(
                             instrument=symbol,
                             timeframe=timeframe,
                             as_of_utc=generated_at,
                         )
                         features = persisted.features
+                        closed_bars = analysis_service.load_closed_bars(
+                            instrument=symbol,
+                            timeframe=timeframe,
+                            as_of_utc=generated_at,
+                        )
                     feature_sets_persisted += 1
                     forecasts[symbol].append(forecast_direction(features))
+                    try:
+                        statistical_forecasts[symbol].append(
+                            statistical_forecaster.forecast(
+                                instrument=symbol,
+                                timeframe=timeframe,
+                                bars=closed_bars,
+                                as_of_utc=generated_at,
+                                horizon_bars=args.horizon_bars,
+                            )
+                        )
+                    except Exception as statistical_exc:
+                        statistical_errors[(symbol, timeframe)] = (
+                            f"{type(statistical_exc).__name__}: {statistical_exc}"
+                        )
                     if scenario_forecaster is None:
                         scenario_errors[(symbol, timeframe)] = (
                             scenario_setup_error or "local model is not configured"
@@ -191,8 +242,10 @@ def main() -> int:
         symbols,
         forecasts,
         scenario_forecasts,
+        statistical_forecasts,
         errors,
         scenario_errors,
+        statistical_errors,
         generated_at,
     )
     # Optional local narrative: it may explain, but never alter, the deterministic action.
@@ -244,10 +297,13 @@ def main() -> int:
         for symbol in symbols
     )
     print(f"Decisions generated: {decisions}")
+    statistical_count = sum(len(items) for items in statistical_forecasts.values())
+    print(f"Statistical forecasts completed: {statistical_count}")
+    print(f"Statistical forecasts failed: {len(statistical_errors)}")
     scenario_count = sum(len(items) for items in scenario_forecasts.values())
     print(f"Local scenario forecasts completed: {scenario_count}")
     print(f"Local scenario forecasts failed: {len(scenario_errors)}")
-    return 1 if errors or scenario_errors else 0
+    return 1 if errors or scenario_errors or statistical_errors else 0
 
 
 if __name__ == "__main__":
