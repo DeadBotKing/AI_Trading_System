@@ -285,6 +285,8 @@ class Mt5ExecutionClient:
             float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
         )
         observed_at = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
+        if proposal.data_as_of_utc is not None and observed_at < proposal.data_as_of_utc:
+            raise Mt5OrderRejected("MT5 quote predates proposal data timestamp")
         if observed_at > now_utc or now_utc - observed_at > timedelta(
             seconds=self._max_quote_age
         ):

@@ -17,7 +17,7 @@ from app.adapters.mt5.execution import (
     Mt5ExecutionUnknown,
     Mt5OrderRejected,
 )
-from app.agents.agent_08_risk_portfolio.approval import RiskApprovalTokenService, RiskTokenError
+from app.agents.agent_08_risk_portfolio.approval import RiskApprovalTokenService
 from app.agents.agent_08_risk_portfolio.risk import proposal_sha256
 from app.core.safety import AccountSnapshot
 from app.data.models import TradingEvent

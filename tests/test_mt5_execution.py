@@ -239,7 +239,7 @@ def test_mt5_execution_rejects_stale_quote_and_wrong_side_stop() -> None:
     client = _client(wrong_stop)
     with pytest.raises(Mt5OrderRejected, match="wrong side"):
         client.submit_market_order(
-            _proposal(stop=Decimal("1.1010")),
+            _proposal(stop=Decimal("1.1001")),
             volume=Decimal("0.1"),
             now_utc=NOW + timedelta(seconds=1),
             idempotency_key="e" * 64,
