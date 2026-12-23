@@ -210,6 +210,7 @@ class DailyRiskState(Base):
         CheckConstraint("opening_balance > 0", name="ck_daily_risk_opening_balance"),
         CheckConstraint("opening_equity > 0", name="ck_daily_risk_opening_equity"),
         CheckConstraint("peak_equity >= opening_equity", name="ck_daily_risk_peak_equity"),
+        CheckConstraint("last_equity > 0", name="ck_daily_risk_last_equity"),
     )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     account_login: Mapped[str] = mapped_column(String(32), nullable=False)

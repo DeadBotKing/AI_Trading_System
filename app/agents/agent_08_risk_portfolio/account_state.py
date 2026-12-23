@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -98,6 +98,8 @@ class RiskAccountStateBuilder:
                 baseline_gap = now_utc - prior_updated
                 if baseline_gap < timedelta(0) or baseline_gap > self._max_daily_baseline_gap:
                     raise RiskSnapshotError("previous daily equity baseline is too old")
+                if prior_state.last_equity <= 0 or prior_state.peak_equity <= 0:
+                    raise RiskSnapshotError("previous daily equity baseline is invalid")
                 opening_equity = prior_state.last_equity
                 peak_equity = max(prior_state.peak_equity, metrics.equity)
             state = DailyRiskState(
@@ -113,7 +115,11 @@ class RiskAccountStateBuilder:
             session.add(state)
             session.flush()
         else:
-            if state.opening_equity <= 0 or state.opening_balance <= 0:
+            if (
+                state.opening_equity <= 0
+                or state.opening_balance <= 0
+                or state.last_equity <= 0
+            ):
                 raise RiskSnapshotError("persisted daily equity baseline is invalid")
             state.peak_equity = max(state.peak_equity, metrics.equity)
             state.last_equity = metrics.equity
@@ -129,17 +135,23 @@ class RiskAccountStateBuilder:
                 or position.side not in {"BUY", "SELL"}
                 or position.stop_loss is None
                 or position.stop_loss <= 0
+                or not position.volume.is_finite()
                 or position.volume <= 0
                 or spec.instrument != position.symbol
+                or not spec.tick_size.is_finite()
                 or spec.tick_size <= 0
+                or not spec.tick_value_per_lot.is_finite()
                 or spec.tick_value_per_lot <= 0
+                or not spec.conversion_rate_to_account.is_finite()
                 or spec.conversion_rate_to_account <= 0
+                or not spec.volume_step.is_finite()
                 or spec.volume_step <= 0
                 or spec.commission_per_lot_round_turn < 0
                 or spec.slippage_cost_per_lot < 0
                 or not spec.observed_at_utc.tzinfo
                 or spec.observed_at_utc > now_utc
                 or now_utc - spec.observed_at_utc.astimezone(UTC) > timedelta(days=1)
+                or not position.price_current.is_finite()
                 or position.price_current <= 0
                 or (
                     spec.tick_value_currency == metrics.currency

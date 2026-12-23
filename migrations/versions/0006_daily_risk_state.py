@@ -34,6 +34,7 @@ def upgrade() -> None:
         sa.CheckConstraint("opening_balance > 0", name="ck_daily_risk_opening_balance"),
         sa.CheckConstraint("opening_equity > 0", name="ck_daily_risk_opening_equity"),
         sa.CheckConstraint("peak_equity >= opening_equity", name="ck_daily_risk_peak_equity"),
+        sa.CheckConstraint("last_equity > 0", name="ck_daily_risk_last_equity"),
     )
 
 
