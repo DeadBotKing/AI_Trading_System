@@ -393,6 +393,68 @@ def test_available_history_returns_sorted_maximum_terminal_snapshot() -> None:
     client.close()
 
 
+def test_available_history_excludes_the_current_forming_bar() -> None:
+    now = datetime.now(UTC)
+    current_open = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)
+    closed_open = current_open - timedelta(minutes=5)
+
+    class FormingAndClosedRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            def row(open_time: datetime, close: float) -> object:
+                return SimpleNamespace(
+                    time=int(open_time.timestamp()),
+                    open=1.1,
+                    high=1.2,
+                    low=1.0,
+                    close=close,
+                    tick_volume=100,
+                    spread=2,
+                    real_volume=0,
+                )
+
+            return (row(current_open, 1.19), row(closed_open, 1.15))
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=FormingAndClosedRows(), broker_timezone="UTC")
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+
+    assert len(batch.bars) == 1
+    assert batch.bars[0].open_time_utc == closed_open
+    assert batch.bars[0].close == Decimal("1.15")
+    client.close()
+
+
+def test_history_ingestion_rejects_quality_flagged_ohlc_rows() -> None:
+    class InvalidOhlcRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            rows = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)
+            invalid = SimpleNamespace(**{**vars(rows[0]), "high": 1.14})
+            return (invalid, rows[1])
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=InvalidOhlcRows())
+    client.connect()
+    with Session(engine) as session:
+        report = ingest_available_history(
+            session, client, "EURUSD", Timeframe.M5, max_bars=10
+        )
+        session.commit()
+        assert report.returned_bars == 2
+        assert report.quality_flagged_bars == 1
+        assert report.rejected_bars == 1
+        assert report.inserted_bars == 1
+        stored = session.scalars(select(MarketRecord)).all()
+        assert len(stored) == 1
+        assert stored[0].close == Decimal("1.05")
+    client.close()
+    engine.dispose()
+
+
 def test_available_history_rejects_invalid_limit() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     client.connect()
