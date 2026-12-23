@@ -315,7 +315,6 @@ class Mt5ReadOnlyClient:
         self._require_connected()
         return self._read_account_snapshot()
 
-
     def account_metrics(self) -> Mt5AccountMetrics:
         """Return current balance/equity/margin metrics from the verified account."""
         self._require_connected()
