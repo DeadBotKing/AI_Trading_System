@@ -200,6 +200,17 @@ _TIMEFRAME_NAMES = {
     Timeframe.D1: "TIMEFRAME_D1",
     Timeframe.W1: "TIMEFRAME_W1",
 }
+_TIMEFRAME_INTERVALS = {
+    Timeframe.M1: timedelta(minutes=1),
+    Timeframe.M5: timedelta(minutes=5),
+    Timeframe.M15: timedelta(minutes=15),
+    Timeframe.M30: timedelta(minutes=30),
+    Timeframe.H1: timedelta(hours=1),
+    Timeframe.H4: timedelta(hours=4),
+    Timeframe.D1: timedelta(days=1),
+    Timeframe.W1: timedelta(days=7),
+}
+
 _MAX_HISTORY_BARS = 2_000_000
 
 
@@ -609,11 +620,20 @@ class Mt5ReadOnlyClient:
         if rows is None:
             raise self._fail(f"copy_rates_from_pos({symbol}, {timeframe.value})")
         normalized = self._normalize_bars(symbol, timeframe, rows)
+        # copy_rates_from_pos(..., start_pos=0, ...) includes the live candle.
+        # It must never enter append-only history: its OHLC values change until
+        # close, while a later finalized version would collide with revision 1.
+        as_of_utc = datetime.now(UTC)
+        closed_bars = tuple(
+            bar
+            for bar in normalized
+            if bar.open_time_utc + _TIMEFRAME_INTERVALS[timeframe] <= as_of_utc
+        )
         effective_limit = min(max_bars, terminal_limit) if terminal_limit else max_bars
         return HistoryBatch(
             instrument=symbol,
             timeframe=timeframe,
-            bars=normalized,
+            bars=closed_bars,
             requested_max_bars=max_bars,
             terminal_max_bars=terminal_limit,
             limit_reached=len(normalized) >= effective_limit,
