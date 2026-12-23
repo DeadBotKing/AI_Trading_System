@@ -193,6 +193,9 @@ class WalkForwardEvaluator:
                         "outcome": outcome,
                     }
                 )
+            finalize = getattr(scorer, "finalize", None)
+            if callable(finalize):
+                finalize(ordered[development_end - 1])
         except Exception as exc:
             with self._sessions.begin() as session:
                 failed_run = session.scalar(select(EvaluationRun).where(EvaluationRun.id == run_id))
@@ -208,7 +211,15 @@ class WalkForwardEvaluator:
             raise
 
         metric_summary = self._aggregate(scored)
-        passed = bool(scored) and all(bool(item["outcome"].get("passed", False)) for item in scored)
+        scorer_summary = getattr(scorer, "summary", None)
+        if callable(scorer_summary):
+            metric_summary["trading_simulation"] = scorer_summary()
+        acceptance_gate = getattr(scorer, "acceptance_passed", None)
+        passed = bool(scored) and all(
+            bool(item["outcome"].get("passed", False)) for item in scored
+        )
+        if callable(acceptance_gate):
+            passed = passed and bool(acceptance_gate())
         final_payload = {
             "candidate_version_key": candidate_version_key,
             "instrument": ordered[0].instrument,
