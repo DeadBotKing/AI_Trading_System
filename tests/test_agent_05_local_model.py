@@ -1,9 +1,8 @@
 """Tests for Agent 5's validated local-model scenario forecasts."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
-
-from dataclasses import replace
 
 import pytest
 

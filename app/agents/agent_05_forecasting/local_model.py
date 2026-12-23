@@ -46,7 +46,10 @@ class ScenarioForecast(BaseModel):
 
     @model_validator(mode="after")
     def validate_scenarios(self) -> ScenarioForecast:
-        if self.as_of_utc.tzinfo is None or self.as_of_utc.utcoffset() != UTC.utcoffset(self.as_of_utc):
+        if (
+            self.as_of_utc.tzinfo is None
+            or self.as_of_utc.utcoffset() != UTC.utcoffset(self.as_of_utc)
+        ):
             raise ValueError("as_of_utc must be UTC-aware")
         total = self.bullish_probability + self.bearish_probability + self.neutral_probability
         if abs(total - Decimal("1")) > Decimal("0.001"):
