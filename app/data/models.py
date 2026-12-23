@@ -1,6 +1,6 @@
 """Relational persistence models for the ten v1 data domains."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -8,6 +8,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -217,6 +218,7 @@ class DailyRiskState(Base):
     opening_balance: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
     opening_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
     peak_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    last_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
     updated_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

@@ -23,6 +23,7 @@ def upgrade() -> None:
         sa.Column("opening_balance", sa.Numeric(24, 8), nullable=False),
         sa.Column("opening_equity", sa.Numeric(24, 8), nullable=False),
         sa.Column("peak_equity", sa.Numeric(24, 8), nullable=False),
+        sa.Column("last_equity", sa.Numeric(24, 8), nullable=False),
         sa.Column("updated_at_utc", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint(
             "account_login",

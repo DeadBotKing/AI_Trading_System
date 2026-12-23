@@ -21,10 +21,16 @@ class RiskSnapshotError(ValueError):
 class RiskAccountStateBuilder:
     """Persist daily equity peaks and derive open risk from every protected position."""
 
-    def __init__(self, *, max_metrics_age_seconds: int = 5) -> None:
-        if max_metrics_age_seconds <= 0:
-            raise ValueError("max_metrics_age_seconds must be positive")
+    def __init__(
+        self,
+        *,
+        max_metrics_age_seconds: int = 5,
+        max_daily_baseline_gap_hours: int = 72,
+    ) -> None:
+        if max_metrics_age_seconds <= 0 or max_daily_baseline_gap_hours <= 0:
+            raise ValueError("risk snapshot age limits must be positive")
         self._max_metrics_age = max_metrics_age_seconds
+        self._max_daily_baseline_gap = timedelta(hours=max_daily_baseline_gap_hours)
 
     def build(
         self,
@@ -51,7 +57,12 @@ class RiskAccountStateBuilder:
         metrics_time = metrics.observed_at_utc.astimezone(UTC)
         if metrics_time > now_utc or (now_utc - metrics_time).total_seconds() > self._max_metrics_age:
             raise RiskSnapshotError("account financial metrics are stale or future-dated")
-        if metrics.equity <= 0 or metrics.free_margin < 0 or not metrics.currency.strip():
+        if (
+            metrics.equity <= 0
+            or metrics.balance <= 0
+            or metrics.free_margin < 0
+            or not metrics.currency.strip()
+        ):
             raise RiskSnapshotError("account equity, free margin or currency is invalid")
 
         trading_date: date = now_utc.date()
@@ -65,13 +76,38 @@ class RiskAccountStateBuilder:
             .with_for_update()
         )
         if state is None:
+            prior_state = session.scalar(
+                select(DailyRiskState)
+                .where(
+                    DailyRiskState.account_login == str(account.login),
+                    DailyRiskState.account_server == account.server,
+                    DailyRiskState.trading_date < trading_date,
+                )
+                .order_by(DailyRiskState.trading_date.desc())
+                .limit(1)
+                .with_for_update()
+            )
+            opening_equity = metrics.equity
+            peak_equity = metrics.equity
+            if prior_state is not None:
+                prior_updated = prior_state.updated_at_utc
+                if prior_updated.tzinfo is None:
+                    prior_updated = prior_updated.replace(tzinfo=UTC)
+                else:
+                    prior_updated = prior_updated.astimezone(UTC)
+                baseline_gap = now_utc - prior_updated
+                if baseline_gap < timedelta(0) or baseline_gap > self._max_daily_baseline_gap:
+                    raise RiskSnapshotError("previous daily equity baseline is too old")
+                opening_equity = prior_state.last_equity
+                peak_equity = max(prior_state.peak_equity, metrics.equity)
             state = DailyRiskState(
                 account_login=str(account.login),
                 account_server=account.server,
                 trading_date=trading_date,
                 opening_balance=metrics.balance,
-                opening_equity=metrics.equity,
-                peak_equity=metrics.equity,
+                opening_equity=opening_equity,
+                peak_equity=peak_equity,
+                last_equity=metrics.equity,
                 updated_at_utc=now_utc,
             )
             session.add(state)
@@ -80,6 +116,7 @@ class RiskAccountStateBuilder:
             if state.opening_equity <= 0 or state.opening_balance <= 0:
                 raise RiskSnapshotError("persisted daily equity baseline is invalid")
             state.peak_equity = max(state.peak_equity, metrics.equity)
+            state.last_equity = metrics.equity
             state.updated_at_utc = now_utc
             session.flush()
 
@@ -98,6 +135,12 @@ class RiskAccountStateBuilder:
                 or spec.tick_value_per_lot <= 0
                 or spec.conversion_rate_to_account <= 0
                 or spec.volume_step <= 0
+                or spec.commission_per_lot_round_turn < 0
+                or spec.slippage_cost_per_lot < 0
+                or not spec.observed_at_utc.tzinfo
+                or spec.observed_at_utc > now_utc
+                or now_utc - spec.observed_at_utc.astimezone(UTC) > timedelta(days=1)
+                or position.price_current <= 0
                 or (
                     spec.tick_value_currency == metrics.currency
                     and spec.conversion_rate_to_account != Decimal("1")

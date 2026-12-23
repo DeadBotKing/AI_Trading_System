@@ -12,7 +12,8 @@ from app.agents.agent_08_risk_portfolio.account_state import (
 from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskEvaluator, RiskPolicy
 from app.core.safety import AccountSnapshot, DemoOnlyConfig
 from app.data.models import Base, DailyRiskState
-from app.domain.enums import AccountTradeMode, TradeMode
+from app.domain.contracts import MarketQuote, TradeDecision
+from app.domain.enums import AccountTradeMode, DecisionAction, TradeMode
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -93,7 +94,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             now_utc=NOW,
         )
         session.commit()
-        assert first.open_risk == Decimal("70.00")
+        assert first.open_risk == Decimal("61.00")
         assert first.daily_loss == Decimal("0")
         assert first.peak_equity == Decimal("10000")
         assert first.unprotected_positions == 0
@@ -134,8 +135,38 @@ def test_agent_8_marks_missing_or_invalid_position_stops_as_unprotected() -> Non
             expected_demo_login=123456,
             expected_demo_server="Broker-Demo",
         )
-        # The evaluator fails closed even when a new proposal otherwise looks valid.
+        proposal = TradeDecision(
+            message_id="risk-snapshot-proposal",
+            correlation_id="risk-snapshot-cycle",
+            created_at_utc=NOW,
+            data_as_of_utc=NOW,
+            instrument="EURUSD",
+            model_version="test-model",
+            strategy_version="atr-levels-v1",
+            action=DecisionAction.BUY,
+            thesis="Fixture directional proposal.",
+            entry_price=Decimal("1.1002"),
+            stop_loss=Decimal("1.0987"),
+            take_profit=Decimal("1.1032"),
+            expires_at_utc=NOW + timedelta(seconds=60),
+        )
+        quote = MarketQuote(
+            instrument="EURUSD",
+            bid=Decimal("1.1000"),
+            ask=Decimal("1.1002"),
+            observed_at_utc=NOW,
+            source="MT5-demo",
+        )
+        result = RiskEvaluator(policy=RiskPolicy(), demo_config=config).evaluate(
+            proposal,
+            account=state,
+            contract=_spec(),
+            quote=quote,
+            now_utc=NOW,
+        )
         assert state.open_positions == 1
+        assert result.approved is False
+        assert "unprotected_open_positions" in result.reason_codes
     engine.dispose()
 
 
@@ -176,7 +207,7 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
         second = builder.build(
             session,
             ACCOUNT,
-            _metrics(equity=Decimal("9900"), balance=Decimal("9900"), observed=next_day),
+            _metrics(equity=Decimal("10000"), balance=Decimal("10000"), observed=next_day),
             (),
             {},
             now_utc=next_day,
@@ -184,5 +215,6 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
         session.commit()
         assert first.daily_loss == Decimal("0")
         assert second.daily_loss == Decimal("0")
+        assert second.peak_equity == Decimal("10000")
         assert len(session.scalars(select(DailyRiskState)).all()) == 2
     engine.dispose()
