@@ -99,9 +99,7 @@ class ResearchArtifactService:
             return existing
         if parent_version_key is not None:
             parent = session.scalar(
-                select(ResearchArtifact).where(
-                    ResearchArtifact.version_key == parent_version_key
-                )
+                select(ResearchArtifact).where(ResearchArtifact.version_key == parent_version_key)
             )
             if parent is None:
                 raise ResearchArtifactError("parent research version does not exist")

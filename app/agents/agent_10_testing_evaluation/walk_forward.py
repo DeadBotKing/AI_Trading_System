@@ -109,9 +109,7 @@ class WalkForwardEvaluator:
         ):
             raise EvaluationProtocolError("observations must be strictly chronological")
         if len({(bar.instrument, bar.timeframe) for bar in ordered}) != 1:
-            raise EvaluationProtocolError(
-                "one run must contain exactly one instrument/timeframe"
-            )
+            raise EvaluationProtocolError("one run must contain exactly one instrument/timeframe")
         if any(bar.quality_flags for bar in ordered[: len(ordered) - final_holdout_bars]):
             raise EvaluationProtocolError(
                 "development-window bars with quality flags are not eligible"
@@ -122,9 +120,7 @@ class WalkForwardEvaluator:
                 raise EvaluationProtocolError("dataset snapshot does not exist")
             if not DatasetSnapshotHash.verify(snapshot):
                 raise EvaluationProtocolError("dataset snapshot hash verification failed")
-            existing = session.scalar(
-                select(EvaluationRun).where(EvaluationRun.run_key == run_key)
-            )
+            existing = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == run_key))
             if existing is not None:
                 raise EvaluationProtocolError(
                     "run_key already exists; evaluation runs are immutable"
@@ -161,9 +157,7 @@ class WalkForwardEvaluator:
                 target = ordered[target_index]
                 history = ordered[:target_index]
                 if not history or history[-1].event_time_utc >= target.event_time_utc:
-                    raise EvaluationProtocolError(
-                        "prediction history crosses the target boundary"
-                    )
+                    raise EvaluationProtocolError("prediction history crosses the target boundary")
                 if any(bar.available_at_utc > target.event_time_utc for bar in history):
                     raise EvaluationProtocolError(
                         "history contains data unavailable at prediction time"

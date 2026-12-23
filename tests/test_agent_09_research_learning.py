@@ -20,8 +20,7 @@ def _spec() -> ResearchCandidateSpec:
     return ResearchCandidateSpec(
         title="Volatility-adjusted breakout filter",
         hypothesis=(
-            "A volatility-normalized breakout filter may reduce false breakouts "
-            "in range regimes."
+            "A volatility-normalized breakout filter may reduce false breakouts in range regimes."
         ),
         method="ATR-normalized close confirmation",
         sources=("https://example.org/paper",),
