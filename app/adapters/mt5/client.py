@@ -360,9 +360,7 @@ class Mt5ReadOnlyClient:
             else:
                 side = "UNKNOWN"
             epoch_ms = _value(row, "time_msc")
-            epoch_seconds = (
-                float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time"))
-            )
+            epoch_seconds = float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time"))
             opened = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
             output.append(
                 Mt5PositionSnapshot(
@@ -400,9 +398,7 @@ class Mt5ReadOnlyClient:
         output: list[Mt5OrderSnapshot] = []
         for row in rows:
             epoch_ms = _value(row, "time_setup_msc")
-            epoch_seconds = (
-                float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time_setup"))
-            )
+            epoch_seconds = float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time_setup"))
             setup = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
             output.append(
                 Mt5OrderSnapshot(
