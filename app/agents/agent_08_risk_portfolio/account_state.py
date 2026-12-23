@@ -118,11 +118,7 @@ class RiskAccountStateBuilder:
             session.add(state)
             session.flush()
         else:
-            if (
-                state.opening_equity <= 0
-                or state.opening_balance <= 0
-                or state.last_equity <= 0
-            ):
+            if state.opening_equity <= 0 or state.opening_balance <= 0 or state.last_equity <= 0:
                 raise RiskSnapshotError("persisted daily equity baseline is invalid")
             state.peak_equity = max(state.peak_equity, metrics.equity)
             state.last_equity = metrics.equity
