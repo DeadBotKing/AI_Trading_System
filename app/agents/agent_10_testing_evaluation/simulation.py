@@ -453,7 +453,7 @@ class BarExecutionSimulator:
         profit_factor = (
             gross_profit / gross_loss
             if gross_loss > 0
-            else (None if gross_profit == 0 else None)
+            else (Decimal("Infinity") if gross_profit > 0 else None)
         )
         return {
             "initial_balance": str(self.initial_balance),
