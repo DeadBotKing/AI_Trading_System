@@ -110,7 +110,7 @@ def fetch_feed_payload(
         except (URLError, TimeoutError, OSError) as exc:
             raise TransientNewsFeedError(f"news feed request failed: {exc}") from exc
     if not isinstance(payload, bytes):
-        raise TypeError("news feed fetcher must return bytes")
+        raise ValueError("news feed fetcher must return bytes")
     if len(payload) > max_bytes:
         raise ValueError("news feed response exceeds configured size limit")
     return payload
