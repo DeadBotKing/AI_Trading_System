@@ -129,7 +129,6 @@ def test_agent_6_fails_closed_on_mismatched_instruments() -> None:
     assert result.reason_codes == ("instrument_mismatch",)
 
 
-
 def test_agent_6_fails_closed_when_forecast_direction_is_invalid() -> None:
     forecasts = _set(
         ForecastDirection.UP,
