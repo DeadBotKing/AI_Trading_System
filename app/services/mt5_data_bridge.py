@@ -151,7 +151,10 @@ def persist_bars(
     rejected = 0
     persistable = []
     for bar in bars:
-        if bar.high < bar.low:
+        # The MT5 adapter attaches explicit quality flags for malformed OHLC,
+        # negative volume, and negative spread. Never persist these rows into
+        # the append-only canonical market history.
+        if bar.quality_flags:
             rejected += 1
         else:
             persistable.append(bar)
