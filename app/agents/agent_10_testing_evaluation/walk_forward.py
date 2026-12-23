@@ -73,12 +73,7 @@ class BarObservation:
     @classmethod
     def from_market_record(cls, record: MarketRecord) -> BarObservation:
         """Build a point-in-time bar and its provenance from a persisted market revision."""
-        if (
-            record.open is None
-            or record.high is None
-            or record.low is None
-            or record.close is None
-        ):
+        if record.open is None or record.high is None or record.low is None or record.close is None:
             raise ValueError("market bar record is missing OHLC values")
         member = market_record_snapshot_member(record)
         event_time = record.event_time_utc
@@ -178,9 +173,7 @@ class WalkForwardEvaluator:
             else:
                 snapshot_as_of = snapshot_as_of.astimezone(UTC)
             if snapshot_as_of < max(bar.available_at_utc for bar in ordered):
-                raise EvaluationProtocolError(
-                    "dataset snapshot predates one or more source bars"
-                )
+                raise EvaluationProtocolError("dataset snapshot predates one or more source bars")
             query_instrument = snapshot.query_spec.get("instrument")
             query_timeframe = snapshot.query_spec.get("timeframe")
             if query_instrument not in (None, ordered[0].instrument):
@@ -192,9 +185,7 @@ class WalkForwardEvaluator:
                 for member in snapshot.member_manifest
                 if member.get("domain") == "market"
             }
-            required_members = {
-                (bar.source_record_id, bar.source_content_hash) for bar in ordered
-            }
+            required_members = {(bar.source_record_id, bar.source_content_hash) for bar in ordered}
             if not required_members.issubset(manifest):
                 raise EvaluationProtocolError(
                     "dataset snapshot does not contain every source bar revision"
