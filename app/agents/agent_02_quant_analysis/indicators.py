@@ -10,7 +10,7 @@ from statistics import pstdev
 
 from app.domain.enums import Timeframe
 
-FEATURE_VERSION = "quant-v4"
+FEATURE_VERSION = "quant-v5"
 _ICHIMOKU_DISPLACEMENT = 26
 _TIMEFRAME_INTERVALS = {
     Timeframe.M1: timedelta(minutes=1),
@@ -314,12 +314,12 @@ def _ichimoku_features(
 
     chikou_state: str | None = None
     if len(bars) > _ICHIMOKU_DISPLACEMENT:
-        historical_close = bars[-(_ICHIMOKU_DISPLACEMENT + 1)].close
+        historical_bar = bars[-(_ICHIMOKU_DISPLACEMENT + 1)]
         chikou_state = (
             "bullish"
-            if close > historical_close
+            if close > historical_bar.high
             else "bearish"
-            if close < historical_close
+            if close < historical_bar.low
             else "neutral"
         )
 
