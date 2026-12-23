@@ -195,11 +195,13 @@ class WalkForwardEvaluator:
                 )
         except Exception as exc:
             with self._sessions.begin() as session:
-                run = session.scalar(select(EvaluationRun).where(EvaluationRun.id == run_id))
-                if run is not None:
-                    run.status = "failed"
-                    run.payload = {
-                        **run.payload,
+                failed_run = session.scalar(
+                    select(EvaluationRun).where(EvaluationRun.id == run_id)
+                )
+                if failed_run is not None:
+                    failed_run.status = "failed"
+                    failed_run.payload = {
+                        **failed_run.payload,
                         "predictions_frozen": len(frozen),
                         "scored_steps": len(scored),
                         "failure_type": type(exc).__name__,
@@ -225,11 +227,13 @@ class WalkForwardEvaluator:
             "run_metadata": dict(run_metadata or {}),
         }
         with self._sessions.begin() as session:
-            run = session.scalar(select(EvaluationRun).where(EvaluationRun.id == run_id))
-            if run is None:
+            completed_run = session.scalar(
+                select(EvaluationRun).where(EvaluationRun.id == run_id)
+            )
+            if completed_run is None:
                 raise RuntimeError("evaluation run disappeared")
-            run.status = "completed"
-            run.payload = final_payload
+            completed_run.status = "completed"
+            completed_run.payload = final_payload
         return WalkForwardResult(
             run_key=run_key,
             status="completed",
