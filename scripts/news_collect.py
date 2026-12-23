@@ -19,10 +19,25 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("config/news_sources.toml"),
         help="TOML source registry path",
     )
+    parser.add_argument(
+        "--retry-attempts",
+        type=int,
+        default=2,
+        help="Retries after the initial request for transient transport errors (0..5)",
+    )
+    parser.add_argument(
+        "--retry-backoff-seconds",
+        type=float,
+        default=1.0,
+        help="Initial exponential retry delay in seconds (0..30)",
+    )
     args = parser.parse_args(argv)
     registry = NewsSourceRegistry.from_toml(args.config)
     with session_scope() as session:
-        batch = NewsCollectorRunner(session, registry).collect_all()
+        batch = NewsCollectorRunner(session, registry).collect_all(
+            retry_attempts=args.retry_attempts,
+            retry_backoff_seconds=args.retry_backoff_seconds,
+        )
     for report in batch.reports:
         print(
             f"{report.source_key}: parsed={report.parsed}, inserted={report.inserted}, "
