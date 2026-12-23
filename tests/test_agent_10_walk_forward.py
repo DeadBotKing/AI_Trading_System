@@ -13,8 +13,7 @@ from app.agents.agent_10_testing_evaluation.walk_forward import (
     EvaluationProtocolError,
     WalkForwardEvaluator,
 )
-from app.data.models import Base, EvaluationRun, FrozenPrediction
-from app.domain.hashing import canonical_payload_sha256
+from app.data.models import Base, EvaluationRun, FrozenPrediction, MarketRecord
 from app.data.snapshots import SnapshotService
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -23,31 +22,30 @@ START = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def _observations(count: int = 12) -> tuple[BarObservation, ...]:
-    return tuple(
-        BarObservation(
+    bars: list[BarObservation] = []
+    for index in range(count):
+        event = START + timedelta(minutes=15 * index)
+        record = MarketRecord(
+            record_key=f"fixture:EURUSD:M15:{index}",
+            revision_no=1,
+            record_kind="bar",
             instrument="EURUSD",
             timeframe="M15",
-            event_time_utc=START + timedelta(minutes=15 * index),
-            available_at_utc=START + timedelta(minutes=15 * index + 2),
+            event_time_utc=event,
+            available_at_utc=event + timedelta(seconds=2),
             open=Decimal("1.1000") + Decimal(index) / Decimal("10000"),
             high=Decimal("1.1010") + Decimal(index) / Decimal("10000"),
             low=Decimal("1.0990") + Decimal(index) / Decimal("10000"),
             close=Decimal("1.1005") + Decimal(index) / Decimal("10000"),
-            source_record_id=f"fixture:EURUSD:M15:{index}",
-            source_content_hash=canonical_payload_sha256(
-                {
-                    "instrument": "EURUSD",
-                    "timeframe": "M15",
-                    "index": index,
-                    "open": str(Decimal("1.1000") + Decimal(index) / Decimal("10000")),
-                    "high": str(Decimal("1.1010") + Decimal(index) / Decimal("10000")),
-                    "low": str(Decimal("1.0990") + Decimal(index) / Decimal("10000")),
-                    "close": str(Decimal("1.1005") + Decimal(index) / Decimal("10000")),
-                }
-            ),
+            volume=Decimal("0"),
+            tick_volume=100,
+            spread_points=2,
+            source="fixture",
+            quality_flags=[],
+            source_metadata={},
         )
-        for index in range(count)
-    )
+        bars.append(BarObservation.from_market_record(record))
+    return tuple(bars)
 
 
 def _session_factory():

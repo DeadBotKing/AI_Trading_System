@@ -73,7 +73,12 @@ class BarObservation:
     @classmethod
     def from_market_record(cls, record: MarketRecord) -> BarObservation:
         """Build a point-in-time bar and its provenance from a persisted market revision."""
-        if any(value is None for value in (record.open, record.high, record.low, record.close)):
+        if (
+            record.open is None
+            or record.high is None
+            or record.low is None
+            or record.close is None
+        ):
             raise ValueError("market bar record is missing OHLC values")
         member = market_record_snapshot_member(record)
         event_time = record.event_time_utc
