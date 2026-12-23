@@ -219,6 +219,8 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
     assert result.final_holdout_accessed is False
     assert result.metrics["trading_simulation"]["closed_trades"] == 7
     assert result.metrics["trading_simulation"]["rejected_opportunities"] == 0
+    assert result.metrics["trading_simulation"]["cost_model"]["max_spread_points"] == 3
+    assert result.metrics["trading_simulation"]["cost_model"]["tick_size"] == "0.0001"
     with sessions() as session:
         statement = select(EvaluationRun).where(EvaluationRun.run_key == "wf-simulator-001")
         run = session.scalar(statement)

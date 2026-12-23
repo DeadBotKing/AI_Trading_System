@@ -482,4 +482,31 @@ class BarExecutionSimulator:
                 "slippage": "adverse_per_side",
                 "swap": "configured_per_lot_per_bar",
             },
+            "cost_model": {
+                "tick_size": str(self.cost_model.tick_size),
+                "tick_value_per_lot": str(self.cost_model.tick_value_per_lot),
+                "point_size": str(self.cost_model.point_size),
+                "commission_per_lot_round_turn": str(
+                    self.cost_model.commission_per_lot_round_turn
+                ),
+                "slippage_points_per_side": str(self.cost_model.slippage_points_per_side),
+                "margin_per_lot": str(self.cost_model.margin_per_lot),
+                "volume_min": str(self.cost_model.volume_min),
+                "volume_max": str(self.cost_model.volume_max),
+                "volume_step": str(self.cost_model.volume_step),
+                "max_spread_points": self.cost_model.max_spread_points,
+                "default_spread_points": self.cost_model.default_spread_points,
+                "max_entry_deviation_ticks": str(
+                    self.cost_model.max_entry_deviation_ticks
+                ),
+                "max_risk_per_trade_fraction": str(
+                    self.cost_model.max_risk_per_trade_fraction
+                ),
+                "max_margin_usage_fraction": str(
+                    self.cost_model.max_margin_usage_fraction
+                ),
+                "stops_level_points": self.cost_model.stops_level_points,
+                "swap_per_lot_per_bar": str(self.cost_model.swap_per_lot_per_bar),
+                "max_holding_bars": self.cost_model.max_holding_bars,
+            },
         }
