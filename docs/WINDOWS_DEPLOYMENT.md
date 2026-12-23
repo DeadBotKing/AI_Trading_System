@@ -88,3 +88,17 @@ Backup/restore and incremental update procedures must include immutable decision
 **Pass criteria:** exact configured demo login/server verified; symbol discovery matches the terminal; quote and bar timestamps are UTC; history coverage is recorded per symbol/timeframe; repeated synchronization adds no duplicate rows; API rejects missing/invalid bearer tokens and all write methods; no external network bind is possible.
 
 **Not covered by M3:** placing, modifying or closing orders; reading positions as an execution precondition; real-money account access; unattended monitoring; Windows installer/update commissioning. Do not treat successful mock/CI tests as proof of real broker connectivity.
+
+
+## 12. Agent 3 — scheduled news collection
+
+Agent 3 is a one-shot worker. On Windows 11, use Windows Task Scheduler rather than keeping a Python process alive indefinitely.
+
+1. Complete PostgreSQL setup and migrations, then verify the project environment can run `python -m scripts.news_collect --help`.
+2. Open **Task Scheduler → Create Task**. Use a descriptive name such as `AI Trading System — News Collection`.
+3. Configure a trigger at the desired cadence (the recommended starting interval is 15 minutes). Avoid overlapping instances; set the task policy to **Do not start a new instance** when one is already running.
+4. Set the action to start the project's virtual-environment Python executable, with arguments `-m scripts.news_collect --retry-attempts 2 --retry-backoff-seconds 1`.
+5. Set **Start in** to the repository root so `config/news_sources.toml` resolves consistently. Run under the Windows account that has access to the local PostgreSQL service and project directory.
+6. Run the task manually once and inspect its Last Run Result and output/logging configuration before enabling the recurring trigger.
+
+Transport retries are bounded and apply only to network failures and retryable HTTP responses (408, 425, 429 and 5xx). Invalid XML, unsafe redirects, invalid configuration and oversized payloads are not retried. The worker remains idempotent: repeating a successful collection does not create duplicate article revisions when content is unchanged. The scheduler must not be configured to launch overlapping worker instances.
