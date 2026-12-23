@@ -28,7 +28,7 @@ def _features(
         instrument="EURUSD",
         timeframe=Timeframe.M5,
         as_of_utc=datetime(2026, 12, 21, 12, 0, tzinfo=UTC),
-        feature_version="quant-v4",
+        feature_version="quant-v5",
         sample_size=sample_size,
         values={
             "market_regime": regime,
@@ -53,7 +53,7 @@ def test_agent_5_returns_up_when_four_components_agree() -> None:
     assert result.total_votes == 4
     assert len(result.evidence) == 4
     assert result.warnings == ()
-    assert result.model_version == "forecast-rules-ichimoku-v2"
+    assert result.model_version == "forecast-rules-ichimoku-v3"
 
 
 def test_agent_5_returns_up_with_three_votes_and_neutral_ichimoku() -> None:
