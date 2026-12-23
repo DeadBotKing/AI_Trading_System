@@ -1,11 +1,10 @@
 """Tests for grounded local-model research candidate generation."""
 
+import hashlib
 from datetime import UTC, datetime
 from decimal import Decimal
-import hashlib
 
 import pytest
-
 from app.agents.agent_09_research_learning.generator import (
     ClosedTradeReviewEvidence,
     ResearchCandidateGenerator,
@@ -74,7 +73,9 @@ class FakeResearchProvider:
         return self.payload
 
 
-def _generator(payload: dict[str, object]) -> tuple[ResearchCandidateGenerator, FakeResearchProvider]:
+def _generator(
+    payload: dict[str, object],
+) -> tuple[ResearchCandidateGenerator, FakeResearchProvider]:
     provider = FakeResearchProvider(payload)
     return ResearchCandidateGenerator(provider, model_version="unsloth-local-test"), provider
 

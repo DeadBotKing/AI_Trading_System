@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.agents.agent_09_research_learning.service import (
@@ -51,7 +51,7 @@ class ResearchEvidence(BaseModel):
 
     @field_validator("content_sha256")
     @classmethod
-    def verify_content_digest(cls, value: str, info) -> str:
+    def verify_content_digest(cls, value: str, info: ValidationInfo) -> str:
         content = info.data.get("text")
         if isinstance(content, str):
             actual = hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -178,7 +178,10 @@ class ResearchCandidateGenerator:
         model_sources = raw.get("sources", list(supplied_sources))
         if not isinstance(model_sources, (list, tuple)) or not model_sources:
             raise ResearchArtifactError("model must return at least one source reference")
-        if any(not isinstance(source, str) or source not in supplied_sources for source in model_sources):
+        if any(
+            not isinstance(source, str) or source not in supplied_sources
+            for source in model_sources
+        ):
             raise ResearchArtifactError("model referenced a source that was not supplied")
         raw["sources"] = tuple(dict.fromkeys(model_sources))
         raw["instrument_scope"] = tuple(instrument_scope)
