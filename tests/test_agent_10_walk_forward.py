@@ -1,0 +1,147 @@
+"""Tests for Agent 10 sequential prediction freeze and holdout isolation."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app.agents.agent_10_testing_evaluation.walk_forward import (
+    BarObservation,
+    EvaluationProtocolError,
+    WalkForwardEvaluator,
+)
+from app.data.models import Base, DatasetSnapshot, EvaluationRun, FrozenPrediction
+from app.data.snapshots import SnapshotService
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _observations(count: int = 12) -> tuple[BarObservation, ...]:
+    return tuple(
+        BarObservation(
+            instrument="EURUSD",
+            timeframe="M15",
+            event_time_utc=START + timedelta(minutes=15 * index),
+            available_at_utc=START + timedelta(minutes=15 * index + 2),
+            open=Decimal("1.1000") + Decimal(index) / Decimal("10000"),
+            high=Decimal("1.1010") + Decimal(index) / Decimal("10000"),
+            low=Decimal("1.0990") + Decimal(index) / Decimal("10000"),
+            close=Decimal("1.1005") + Decimal(index) / Decimal("10000"),
+        )
+        for index in range(count)
+    )
+
+
+def _session_factory():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    return engine, sessionmaker(engine, expire_on_commit=False)
+
+
+def test_walk_forward_freezes_before_scoring_and_never_uses_final_holdout() -> None:
+    engine, sessions = _session_factory()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="walk-forward-fixture",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[],
+        )
+        snapshot_id = snapshot.id
+    predictor_seen: list[datetime] = []
+    scorer_seen: list[datetime] = []
+
+    def predictor(history, as_of_utc):
+        assert len(history) >= 3
+        assert history[-1].event_time_utc == as_of_utc
+        predictor_seen.append(as_of_utc)
+        return {"predicted_close": str(history[-1].close + Decimal("0.0001"))}
+
+    def scorer(prediction, actual):
+        scorer_seen.append(actual.event_time_utc)
+        return {
+            "passed": Decimal(prediction["predicted_close"]) <= actual.high,
+            "absolute_error": abs(Decimal(prediction["predicted_close"]) - actual.close),
+        }
+
+    result = WalkForwardEvaluator(sessions).run(
+        run_key="wf-fixture-001",
+        snapshot_id=snapshot_id,
+        observations=_observations(),
+        predictor=predictor,
+        scorer=scorer,
+        as_of_start_index=3,
+        final_holdout_bars=2,
+        seed=42,
+    )
+    assert result.status == "completed"
+    assert result.final_holdout_accessed is False
+    assert result.predictions_frozen == 7
+    assert result.scored_steps == 7
+    assert len(predictor_seen) == len(scorer_seen) == 7
+    with sessions() as session:
+        run = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-fixture-001"))
+        freezes = session.scalars(select(FrozenPrediction)).all()
+        assert run is not None and run.payload["final_holdout_accessed"] is False
+        assert len(freezes) == 7
+    engine.dispose()
+
+
+def test_walk_forward_rejects_unsorted_or_duplicate_time_bars() -> None:
+    engine, sessions = _session_factory()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-invalid-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={},
+            members=[],
+        )
+        snapshot_id = snapshot.id
+    bars = list(_observations())
+    bars[4], bars[5] = bars[5], bars[4]
+    with pytest.raises(EvaluationProtocolError, match="strictly chronological"):
+        WalkForwardEvaluator(sessions).run(
+            run_key="wf-invalid",
+            snapshot_id=snapshot_id,
+            observations=bars,
+            predictor=lambda history, as_of: {"x": 1},
+            scorer=lambda prediction, actual: {"passed": True},
+            as_of_start_index=3,
+            final_holdout_bars=2,
+            seed=1,
+        )
+    engine.dispose()
+
+
+def test_walk_forward_marks_run_failed_if_prediction_or_scoring_raises() -> None:
+    engine, sessions = _session_factory()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-failure-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={},
+            members=[],
+        )
+        snapshot_id = snapshot.id
+
+    def broken(history, as_of):
+        raise RuntimeError("fixture failure")
+
+    with pytest.raises(RuntimeError, match="fixture failure"):
+        WalkForwardEvaluator(sessions).run(
+            run_key="wf-failure",
+            snapshot_id=snapshot_id,
+            observations=_observations(),
+            predictor=broken,
+            scorer=lambda prediction, actual: {"passed": True},
+            as_of_start_index=3,
+            final_holdout_bars=2,
+            seed=7,
+        )
+    with sessions() as session:
+        row = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-failure"))
+        assert row is not None and row.status == "failed"
+        assert row.payload["final_holdout_accessed"] is False
+    engine.dispose()
