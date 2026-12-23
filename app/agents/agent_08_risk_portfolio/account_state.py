@@ -55,7 +55,10 @@ class RiskAccountStateBuilder:
         if metrics.observed_at_utc.tzinfo is None:
             raise RiskSnapshotError("account metrics timestamp must be timezone-aware")
         metrics_time = metrics.observed_at_utc.astimezone(UTC)
-        if metrics_time > now_utc or (now_utc - metrics_time).total_seconds() > self._max_metrics_age:
+        if (
+            metrics_time > now_utc
+            or (now_utc - metrics_time).total_seconds() > self._max_metrics_age
+        ):
             raise RiskSnapshotError("account financial metrics are stale or future-dated")
         if (
             metrics.equity <= 0

@@ -102,7 +102,11 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
         second = builder.build(
             session,
             ACCOUNT,
-            _metrics(equity=Decimal("9800"), balance=Decimal("9800"), observed=NOW + timedelta(seconds=1)),
+            _metrics(
+                equity=Decimal("9800"),
+                balance=Decimal("9800"),
+                observed=NOW + timedelta(seconds=1),
+            ),
             (_position(),),
             {"EURUSD": _spec()},
             now_utc=NOW + timedelta(seconds=1),
