@@ -10,13 +10,14 @@ from app.agents.agent_09_research_learning.service import (
     ResearchStatus,
 )
 from app.data.models import AuditEvent, Base, EvaluationRun
+from app.data.snapshots import SnapshotService
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 
 
-def _spec() -> ResearchCandidateSpec:
+def _spec(snapshot_sha256: str) -> ResearchCandidateSpec:
     return ResearchCandidateSpec(
         title="Volatility-adjusted breakout filter",
         hypothesis=(
@@ -29,7 +30,7 @@ def _spec() -> ResearchCandidateSpec:
         timeframe_scope=("M15",),
         market_regimes=("range", "transition"),
         parameters={"atr_multiple": 1.5, "confirmation_bars": 2},
-        dataset_snapshot_sha256="a" * 64,
+        dataset_snapshot_sha256=snapshot_sha256,
         limitations=("The sample may not represent all market regimes.",),
         implementation_reference="commit:abc123",
     )
@@ -41,28 +42,38 @@ def _db():
     return engine, Session(engine, expire_on_commit=False)
 
 
+def _snapshot(session: Session, key: str):
+    return SnapshotService(session).create(
+        snapshot_key=key,
+        as_of_utc=NOW,
+        query_spec={"purpose": "research-candidate"},
+        members=[],
+    )
+
+
 def test_agent9_creates_content_addressed_investigation_idempotently() -> None:
     engine, session = _db()
+    snapshot = _snapshot(session, "research-create-snapshot")
     service = ResearchArtifactService()
     first = service.create_investigation(
         session,
         version_key="breakout-filter-v1",
         artifact_kind="strategy",
-        spec=_spec(),
+        spec=_spec(snapshot.snapshot_sha256),
         now_utc=NOW,
     )
     second = service.create_investigation(
         session,
         version_key="breakout-filter-v1",
         artifact_kind="strategy",
-        spec=_spec(),
+        spec=_spec(snapshot.snapshot_sha256),
         now_utc=NOW,
     )
     assert first.id == second.id
     assert first.status == ResearchStatus.INVESTIGATING.value
     assert first.artifact_sha256 == second.artifact_sha256
     assert service.verify_artifact(first)
-    assert service.candidate_spec(first) == _spec()
+    assert service.candidate_spec(first) == _spec(snapshot.snapshot_sha256)
     service.transition(
         session,
         version_key="breakout-filter-v1",
@@ -77,12 +88,13 @@ def test_agent9_creates_content_addressed_investigation_idempotently() -> None:
 
 def test_agent9_requires_agent10_validation_and_human_approval() -> None:
     engine, session = _db()
+    snapshot = _snapshot(session, "research-validation-snapshot")
     service = ResearchArtifactService()
     service.create_investigation(
         session,
         version_key="candidate-v2",
         artifact_kind="model",
-        spec=_spec(),
+        spec=_spec(snapshot.snapshot_sha256),
         now_utc=NOW,
     )
     service.transition(
@@ -100,14 +112,6 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
             now_utc=NOW,
             reason="manual shortcut",
         )
-    from app.data.snapshots import SnapshotService
-
-    snapshot = SnapshotService(session).create(
-        snapshot_key="research-test-snapshot",
-        as_of_utc=NOW,
-        query_spec={"purpose": "test"},
-        members=[],
-    )
     session.add(
         EvaluationRun(
             run_key="eval-candidate-v2",
@@ -122,12 +126,6 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
             },
         )
     )
-    session.flush()
-    eval_row = session.scalar(
-        select(EvaluationRun).where(EvaluationRun.run_key == "eval-candidate-v2")
-    )
-    assert eval_row is not None
-    eval_row.dataset_snapshot_id = snapshot.id
     session.flush()
     validated = service.record_validation(
         session,
@@ -151,15 +149,18 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
 
 def test_agent9_rejects_immutable_version_key_reuse_with_changed_content() -> None:
     engine, session = _db()
+    snapshot = _snapshot(session, "research-immutable-snapshot")
     service = ResearchArtifactService()
     service.create_investigation(
         session,
         version_key="same-key",
         artifact_kind="strategy",
-        spec=_spec(),
+        spec=_spec(snapshot.snapshot_sha256),
         now_utc=NOW,
     )
-    changed = _spec().model_copy(update={"title": "Different strategy candidate"})
+    changed = _spec(snapshot.snapshot_sha256).model_copy(
+        update={"title": "Different strategy candidate"}
+    )
     with pytest.raises(ResearchArtifactError, match="different content"):
         service.create_investigation(
             session,
@@ -174,17 +175,77 @@ def test_agent9_rejects_immutable_version_key_reuse_with_changed_content() -> No
 
 def test_agent9_detects_candidate_payload_tampering() -> None:
     engine, session = _db()
+    snapshot = _snapshot(session, "research-tamper-snapshot")
     service = ResearchArtifactService()
     row = service.create_investigation(
         session,
         version_key="tamper-check-v1",
         artifact_kind="strategy",
-        spec=_spec(),
+        spec=_spec(snapshot.snapshot_sha256),
         now_utc=NOW,
     )
     row.payload["candidate"]["title"] = "tampered title"
     assert service.verify_artifact(row) is False
     with pytest.raises(ResearchArtifactError, match="hash verification"):
         service.candidate_spec(row)
+    session.rollback()
+    engine.dispose()
+
+
+def test_agent9_rejects_candidate_without_verified_dataset_snapshot() -> None:
+    engine, session = _db()
+    with pytest.raises(ResearchArtifactError, match="existing, verified dataset snapshot"):
+        ResearchArtifactService().create_investigation(
+            session,
+            version_key="missing-snapshot-candidate",
+            artifact_kind="strategy",
+            spec=_spec("f" * 64),
+            now_utc=NOW,
+        )
+    session.rollback()
+    engine.dispose()
+
+
+def test_agent9_rejects_evaluation_from_different_dataset_snapshot() -> None:
+    engine, session = _db()
+    candidate_snapshot = _snapshot(session, "research-candidate-snapshot")
+    other_snapshot = _snapshot(session, "research-other-snapshot")
+    service = ResearchArtifactService()
+    service.create_investigation(
+        session,
+        version_key="snapshot-bound-candidate",
+        artifact_kind="strategy",
+        spec=_spec(candidate_snapshot.snapshot_sha256),
+        now_utc=NOW,
+    )
+    service.transition(
+        session,
+        version_key="snapshot-bound-candidate",
+        target=ResearchStatus.CANDIDATE,
+        now_utc=NOW,
+        reason="candidate is ready for independent evaluation",
+    )
+    session.add(
+        EvaluationRun(
+            run_key="wrong-snapshot-evaluation",
+            dataset_snapshot_id=other_snapshot.id,
+            protocol_version="walk-forward-sequential-v1",
+            seed=42,
+            status="completed",
+            payload={
+                "candidate_version_key": "snapshot-bound-candidate",
+                "passed": True,
+                "final_holdout_accessed": False,
+            },
+        )
+    )
+    session.flush()
+    with pytest.raises(ResearchArtifactError, match="exact verified dataset snapshot"):
+        service.record_validation(
+            session,
+            version_key="snapshot-bound-candidate",
+            evaluation_run_key="wrong-snapshot-evaluation",
+            now_utc=NOW,
+        )
     session.rollback()
     engine.dispose()

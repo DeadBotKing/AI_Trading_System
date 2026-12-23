@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.data.models import AuditEvent, EvaluationRun, ResearchArtifact
+from app.data.models import AuditEvent, DatasetSnapshot, EvaluationRun, ResearchArtifact
+from app.data.snapshots import SnapshotService
 from app.domain.hashing import canonical_payload_sha256
 
 
@@ -112,6 +113,15 @@ class ResearchArtifactService:
             raise ResearchArtifactError("version_key must contain 1..160 characters")
         if not artifact_kind.strip() or len(artifact_kind) > 24:
             raise ResearchArtifactError("artifact_kind must contain 1..24 characters")
+        snapshot = session.scalar(
+            select(DatasetSnapshot).where(
+                DatasetSnapshot.snapshot_sha256 == spec.dataset_snapshot_sha256
+            )
+        )
+        if snapshot is None or not SnapshotService.verify(snapshot):
+            raise ResearchArtifactError(
+                "candidate must reference an existing, verified dataset snapshot"
+            )
         candidate_payload = spec.model_dump(mode="json")
         digest = canonical_payload_sha256(candidate_payload)
         payload = {"candidate": candidate_payload, "lifecycle": {}}
@@ -227,6 +237,21 @@ class ResearchArtifactService:
         )
         if run is None or run.status != "completed":
             raise ResearchArtifactError("a completed Agent 10 evaluation is required")
+        candidate_payload = row.payload.get("candidate")
+        candidate_snapshot_hash = (
+            candidate_payload.get("dataset_snapshot_sha256")
+            if isinstance(candidate_payload, dict)
+            else None
+        )
+        run_snapshot = session.get(DatasetSnapshot, run.dataset_snapshot_id)
+        if (
+            run_snapshot is None
+            or not SnapshotService.verify(run_snapshot)
+            or run_snapshot.snapshot_sha256 != candidate_snapshot_hash
+        ):
+            raise ResearchArtifactError(
+                "evaluation run must use the candidate's exact verified dataset snapshot"
+            )
         run_payload = run.payload
         if run_payload.get("candidate_version_key") != version_key:
             raise ResearchArtifactError("evaluation run does not belong to this candidate")
