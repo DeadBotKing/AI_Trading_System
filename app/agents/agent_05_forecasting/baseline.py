@@ -40,7 +40,7 @@ class ForecastResult:
     source_feature_version: str
 
 
-MODEL_VERSION = "forecast-rules-ichimoku-v2"
+MODEL_VERSION = "forecast-rules-ichimoku-v3"
 _MIN_SAMPLE_SIZE = 78
 _TOTAL_VOTES = 4
 
