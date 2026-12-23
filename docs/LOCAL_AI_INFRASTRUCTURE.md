@@ -84,6 +84,7 @@ All ten agents remain separate logical specialists with their own responsibiliti
 ## 13. Current implementation boundary
 
 - Agent 5's local scenario forecaster and factory, Agent 6's scenario-consensus gate and the decision-report integration are implemented in the development branch. The report obtains local forecasts and applies the consensus gate before exposing a directional decision.
-- The local decision-narrative explainer is wired into the decision report. It may explain the deterministic action but cannot change it or create execution fields.
+- The local decision-narrative explainer is wired into the decision report and receives both technical and LLM scenario evidence. It may explain the deterministic action but cannot change it or create execution fields.
+- Agent 6's `build_trade_decision` creates expiring, non-executable trade proposals from a deterministic BUY/SELL result, a matching point-in-time feature set and a fresh quote. The initial price-level policy uses an ATR stop, a fixed reward/risk ratio and a spread/quote-freshness guard. It does not size positions, approve risk or submit orders.
 - These components do not constitute a completed OpenBot/AG-UI integration. OpenBot remains a planned operator workspace connection; the repository's own workflow and safety controls remain authoritative.
 - All current trading execution remains demo-only. No live-order capability is enabled by these forecasting or consensus components.

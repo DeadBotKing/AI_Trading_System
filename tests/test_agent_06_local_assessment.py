@@ -13,8 +13,10 @@ from app.domain.enums import DecisionAction
 class FakeProvider:
     def __init__(self, result):
         self.result = result
+        self.last_text = ""
 
     def analyze(self, *, title, text, schema):
+        self.last_text = text
         return self.result
 
 
@@ -85,3 +87,38 @@ def test_agent_6_does_not_accept_extra_execution_fields():
     result["entry_price"] = "1.1"
     with pytest.raises(ValueError):
         LocalDecisionExplainer(FakeProvider(result)).explain(decision, forecasts)
+
+
+def test_agent_6_explainer_receives_scenario_forecasts_as_separate_context() -> None:
+    from app.agents.agent_05_forecasting.local_model import ScenarioForecast
+
+    forecasts = [
+        _forecast("M5", ForecastDirection.UP),
+        _forecast("M15", ForecastDirection.UP),
+        _forecast("H1", ForecastDirection.NEUTRAL),
+    ]
+    decision = decide(forecasts)
+    scenario = ScenarioForecast(
+        instrument="EURUSD",
+        timeframe="M5",
+        as_of_utc=AS_OF,
+        horizon_bars=12,
+        bullish_probability=Decimal("0.6"),
+        bearish_probability=Decimal("0.2"),
+        neutral_probability=Decimal("0.2"),
+        bullish_target=Decimal("1.11"),
+        bearish_target=Decimal("1.09"),
+        neutral_low=Decimal("1.099"),
+        neutral_high=Decimal("1.101"),
+        confidence=Decimal("0.6"),
+        uncertainty="medium",
+        assumptions=("fixture",),
+        invalidation_conditions=("below 1.09",),
+        evidence=("fixture evidence",),
+        model_version="local-scenario-v1",
+    )
+    provider = FakeProvider(_narrative())
+    LocalDecisionExplainer(provider).explain(decision, forecasts, [scenario])
+
+    assert '"bullish_probability": "0.6"' in provider.last_text
+    assert '"model_version": "local-scenario-v1"' in provider.last_text

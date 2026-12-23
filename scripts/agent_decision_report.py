@@ -261,7 +261,11 @@ def main() -> int:
             narrative_lines.append(f"- {symbol}: توضیح در دسترس نیست ({setup_error}).")
             continue
         try:
-            narrative = explainer.explain(decision, forecasts[symbol])
+            narrative = explainer.explain(
+                decision,
+                forecasts[symbol],
+                scenario_forecasts[symbol],
+            )
             narrative_lines.extend(
                 [
                     f"### {symbol}",

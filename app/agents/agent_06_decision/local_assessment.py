@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.agents.agent_05_forecasting.baseline import ForecastResult
+from app.agents.agent_05_forecasting.local_model import ScenarioForecast
 from app.agents.agent_06_decision.engine import DecisionResult
 from app.domain.enums import DecisionAction
 
@@ -36,6 +37,7 @@ class LocalDecisionExplainer:
         self,
         decision: DecisionResult,
         forecasts: Sequence[ForecastResult],
+        scenario_forecasts: Sequence[ScenarioForecast] = (),
     ) -> DecisionNarrative:
         context: dict[str, Any] = {
             "instrument": decision.instrument,
@@ -54,6 +56,24 @@ class LocalDecisionExplainer:
                     "model_version": item.model_version,
                 }
                 for item in forecasts
+            ],
+            "scenario_forecasts": [
+                {
+                    "timeframe": item.timeframe,
+                    "bullish_probability": str(item.bullish_probability),
+                    "bearish_probability": str(item.bearish_probability),
+                    "neutral_probability": str(item.neutral_probability),
+                    "bullish_target": str(item.bullish_target),
+                    "bearish_target": str(item.bearish_target),
+                    "neutral_low": str(item.neutral_low),
+                    "neutral_high": str(item.neutral_high),
+                    "horizon_bars": item.horizon_bars,
+                    "uncertainty": item.uncertainty,
+                    "assumptions": list(item.assumptions),
+                    "invalidation_conditions": list(item.invalidation_conditions),
+                    "model_version": item.model_version,
+                }
+                for item in scenario_forecasts
             ],
         }
         result = self._provider.analyze(
