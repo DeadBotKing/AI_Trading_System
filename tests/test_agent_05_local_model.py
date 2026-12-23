@@ -114,3 +114,24 @@ def test_local_forecaster_exposes_unclassified_gap_as_model_uncertainty():
     provider = FakeProvider(_result())
     LocalScenarioForecaster(provider, model_version="test").forecast(features)
     assert '"data_quality_status": "gap_candidate"' in provider.calls[0][1]
+
+
+def test_local_forecaster_rejects_implausibly_distant_targets() -> None:
+    result = _result()
+    result["bullish_target"] = "1.5"
+    with pytest.raises(ValueError, match="ATR-scaled horizon bound"):
+        LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
+
+
+def test_local_forecaster_rejects_neutral_range_outside_atr_bound() -> None:
+    result = _result()
+    result["neutral_high"] = "1.2"
+    with pytest.raises(ValueError, match="neutral high exceeds"):
+        LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
+
+
+def test_local_forecaster_rejects_naive_as_of_timestamp() -> None:
+    result = _result()
+    result["as_of_utc"] = "2026-12-21T12:00:00"
+    with pytest.raises(ValueError, match="UTC-aware"):
+        LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())

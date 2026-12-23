@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -46,6 +46,8 @@ class ScenarioForecast(BaseModel):
 
     @model_validator(mode="after")
     def validate_scenarios(self) -> ScenarioForecast:
+        if self.as_of_utc.tzinfo is None or self.as_of_utc.utcoffset() != UTC.utcoffset(self.as_of_utc):
+            raise ValueError("as_of_utc must be UTC-aware")
         total = self.bullish_probability + self.bearish_probability + self.neutral_probability
         if abs(total - Decimal("1")) > Decimal("0.001"):
             raise ValueError("scenario probabilities must sum to 1")
@@ -118,4 +120,18 @@ class LocalScenarioForecaster:
             raise ValueError("bullish target must be above the latest close")
         if not forecast.neutral_low <= close <= forecast.neutral_high:
             raise ValueError("neutral range must contain the latest close")
+
+        # Broad ATR-scaled plausibility bounds reject malformed model outputs;
+        # they are engineering guardrails, not statistical confidence intervals.
+        horizon_scale = Decimal(forecast.horizon_bars).sqrt()
+        directional_limit = atr * horizon_scale * Decimal("6")
+        neutral_limit = atr * horizon_scale * Decimal("3")
+        if forecast.bullish_target - close > directional_limit:
+            raise ValueError("bullish target exceeds the ATR-scaled horizon bound")
+        if close - forecast.bearish_target > directional_limit:
+            raise ValueError("bearish target exceeds the ATR-scaled horizon bound")
+        if close - forecast.neutral_low > neutral_limit:
+            raise ValueError("neutral low exceeds the ATR-scaled horizon bound")
+        if forecast.neutral_high - close > neutral_limit:
+            raise ValueError("neutral high exceeds the ATR-scaled horizon bound")
         return forecast.model_copy(update={"model_version": self._model_version})
