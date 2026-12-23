@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.safety import AccountSnapshot
+from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
 from app.data.models import (
     AuditEvent,
     RiskApprovalToken,
@@ -47,6 +47,7 @@ class RiskApprovalTokenService:
         account: AccountSnapshot,
         *,
         now_utc: datetime,
+        demo_config: DemoOnlyConfig,
         ttl_seconds: int = 30,
     ) -> str:
         self._validate_now(now_utc)
@@ -55,8 +56,10 @@ class RiskApprovalTokenService:
             raise RiskTokenError("risk assessment is not approved")
         if assessment.proposal_sha256 != digest:
             raise RiskTokenError("risk assessment does not match the proposal")
-        if account.login is None or account.server is None or not account.connected:
-            raise RiskTokenError("a connected identified demo account is required")
+        try:
+            DemoOnlyGuard.validate(demo_config, account)
+        except SafetyViolation as exc:
+            raise RiskTokenError("risk token can only be issued for the configured demo account") from exc
         if proposal.expires_at_utc is None or proposal.expires_at_utc <= now_utc:
             raise RiskTokenError("proposal is expired")
         if ttl_seconds <= 0:

@@ -260,9 +260,20 @@ def test_agent_8_rejects_reward_risk_below_policy() -> None:
     assert result.reason_codes == ("minimum_reward_risk_not_met",)
 
 
-def test_agent_8_rejects_live_or_non_directional_proposal() -> None:
+def test_agent_8_rejects_non_directional_proposal() -> None:
+    proposal = TradeDecision(
+        message_id="no-trade-001",
+        correlation_id="cycle-001",
+        created_at_utc=NOW,
+        data_as_of_utc=AS_OF,
+        instrument="EURUSD",
+        model_version="test-model",
+        strategy_version="atr-levels-v1",
+        action=DecisionAction.NO_TRADE,
+        thesis="No directional agreement.",
+    )
     result = _evaluator().evaluate(
-        _proposal(action=DecisionAction.NO_TRADE, entry=Decimal("1"), stop=Decimal("1"), target=Decimal("1")),
+        proposal,
         account=_account(),
         contract=_contract(),
         quote=_quote(),
@@ -318,6 +329,7 @@ def test_agent_8_token_is_bound_to_proposal_account_and_consumed_once() -> None:
             assessment,
             account,
             now_utc=NOW,
+            demo_config=_demo_config(),
         )
         session.commit()
         token_record = session.scalars(select(RiskApprovalToken)).one()
@@ -365,6 +377,7 @@ def test_agent_8_token_rejects_account_mismatch_and_expiry() -> None:
             assessment,
             _account().account,
             now_utc=NOW,
+            demo_config=_demo_config(),
         )
         session.commit()
         wrong_account = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO)
@@ -403,5 +416,42 @@ def test_agent_8_cannot_issue_token_for_unapproved_risk() -> None:
                 rejected,
                 _account().account,
                 now_utc=NOW,
+                demo_config=_demo_config(),
+            )
+    engine.dispose()
+
+
+def test_agent_8_refuses_to_issue_token_for_real_account_even_with_approved_assessment() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    proposal = _proposal()
+    assessment = _evaluator().evaluate(
+        proposal,
+        account=_account(),
+        contract=_contract(),
+        quote=_quote(),
+        now_utc=NOW,
+    )
+    with Session(engine) as session:
+        session.add(
+            TradeProposalRecord(
+                correlation_id=proposal.correlation_id,
+                proposal_sha256=assessment.proposal_sha256,
+                instrument=proposal.instrument or "",
+                decision=proposal.action.value,
+                payload=proposal.model_dump(mode="json"),
+                created_at_utc=NOW,
+            )
+        )
+        session.commit()
+        real_account = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.REAL)
+        with pytest.raises(RiskTokenError, match="configured demo account"):
+            RiskApprovalTokenService().issue(
+                session,
+                proposal,
+                assessment,
+                real_account,
+                now_utc=NOW,
+                demo_config=_demo_config(),
             )
     engine.dispose()

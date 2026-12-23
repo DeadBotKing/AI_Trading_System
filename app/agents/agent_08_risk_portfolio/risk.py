@@ -10,7 +10,7 @@ from decimal import Decimal, ROUND_DOWN
 
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
 from app.domain.contracts import MarketQuote, TradeDecision
-from app.domain.enums import AccountTradeMode, DecisionAction
+from app.domain.enums import DecisionAction
 
 
 def proposal_sha256(proposal: TradeDecision) -> str:
@@ -60,6 +60,8 @@ class RiskPolicy:
         ):
             if value > 1:
                 raise ValueError(f"{field_name} must not exceed 1")
+        if self.min_reward_risk_ratio < Decimal("1.0"):
+            raise ValueError("min_reward_risk_ratio must be at least 1")
         if self.max_open_positions < 1:
             raise ValueError("max_open_positions must be positive")
         if min(self.max_quote_age_seconds, self.max_contract_spec_age_seconds) <= 0:
@@ -233,10 +235,12 @@ class RiskEvaluator:
             or contract.stops_level_points < 0
         ):
             reasons.append("invalid_broker_cost_or_stop_metadata")
-        if (
+        if all(
+            _positive_decimal(value)
+            for value in (contract.volume_min, contract.volume_max, contract.volume_step)
+        ) and (
             contract.volume_min > contract.volume_max
             or contract.volume_min % contract.volume_step != 0
-            or contract.volume_max < contract.volume_min
         ):
             reasons.append("invalid_broker_volume_limits")
         if (
