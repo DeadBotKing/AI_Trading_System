@@ -296,7 +296,9 @@ class RiskEvaluator:
             reasons.append("stop_distance_below_broker_minimum")
 
         if reasons:
-            return RiskAssessment(False, digest, tuple(dict.fromkeys(reasons)), None, None, None, None, None)
+            return RiskAssessment(
+                False, digest, tuple(dict.fromkeys(reasons)), None, None, None, None, None
+            )
 
         tick_value = contract.tick_value_per_lot * contract.conversion_rate_to_account
         round_turn_cost = (
