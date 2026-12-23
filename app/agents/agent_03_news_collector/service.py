@@ -7,17 +7,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.agent_03_news_collector.rss import (
-    NewsSourceConfig,
-    parse_feed,
-)
+from app.agents.agent_03_news_collector.rss import NewsSourceConfig, parse_feed
 from app.data.models import NewsArticleRevision, NewsSource
 from app.data.repositories import DuplicateRecord, NewsRepository
 
@@ -29,6 +26,10 @@ class NewsIngestionReport:
     inserted: int
     unchanged: int
     revisions: int
+
+
+class TransientNewsFeedError(RuntimeError):
+    """A network failure or retryable HTTP response while retrieving a feed."""
 
 
 class _AllowlistedRedirectHandler(HTTPRedirectHandler):
@@ -51,6 +52,10 @@ class _AllowlistedRedirectHandler(HTTPRedirectHandler):
         if parsed.hostname.lower() not in self._allowed_hosts:
             raise ValueError("news feed redirect host is not allowlisted")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _is_retryable_http_status(code: int) -> bool:
+    return code in {408, 425, 429} or 500 <= code <= 599
 
 
 def fetch_feed_payload(
@@ -80,7 +85,10 @@ def fetch_feed_payload(
     if not 1 <= max_bytes <= 10_000_000:
         raise ValueError("max_bytes must be between 1 and 10000000")
     if fetcher is not None:
-        payload = fetcher(config.feed_url, timeout_seconds, max_bytes, allowed_hosts)
+        try:
+            payload = fetcher(config.feed_url, timeout_seconds, max_bytes, allowed_hosts)
+        except (URLError, TimeoutError, OSError) as exc:
+            raise TransientNewsFeedError(f"news feed request failed: {exc}") from exc
     else:
         request = Request(
             config.feed_url,
@@ -93,8 +101,14 @@ def fetch_feed_payload(
         try:
             with opener.open(request, timeout=timeout_seconds) as response:
                 payload = response.read(max_bytes + 1)
-        except (URLError, TimeoutError, OSError, ValueError) as exc:
-            raise ValueError(f"news feed request failed: {exc}") from exc
+        except HTTPError as exc:
+            if _is_retryable_http_status(exc.code):
+                raise TransientNewsFeedError(
+                    f"news feed returned retryable HTTP status {exc.code}"
+                ) from exc
+            raise ValueError(f"news feed returned HTTP status {exc.code}") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise TransientNewsFeedError(f"news feed request failed: {exc}") from exc
     if not isinstance(payload, bytes):
         raise TypeError("news feed fetcher must return bytes")
     if len(payload) > max_bytes:
