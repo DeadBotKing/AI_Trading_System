@@ -8,7 +8,6 @@ from app.agents.agent_08_risk_portfolio.approval import (
     RiskApprovalTokenService,
     RiskTokenError,
 )
-from app.agents.agent_08_risk_portfolio.service import RiskPortfolioService
 from app.agents.agent_08_risk_portfolio.risk import (
     BrokerContractSpec,
     RiskAccountState,
@@ -17,6 +16,7 @@ from app.agents.agent_08_risk_portfolio.risk import (
     RiskPolicy,
     proposal_sha256,
 )
+from app.agents.agent_08_risk_portfolio.service import RiskPortfolioService
 from app.core.safety import AccountSnapshot, DemoOnlyConfig
 from app.data.models import (
     AuditEvent,
@@ -319,7 +319,7 @@ def test_agent_8_token_is_bound_to_proposal_account_and_consumed_once() -> None:
         session.add(
             TradeProposalRecord(
                 correlation_id=proposal.correlation_id,
-                proposal_sha256=digest,
+                proposal_sha256=assessment.proposal_sha256,
                 instrument=proposal.instrument or "",
                 decision=proposal.action.value,
                 payload=proposal.model_dump(mode="json"),
@@ -329,7 +329,7 @@ def test_agent_8_token_is_bound_to_proposal_account_and_consumed_once() -> None:
         session.commit()
         session.add(
             RiskDecisionRecord(
-                proposal_sha256=digest,
+                proposal_sha256=assessment.proposal_sha256,
                 approved=True,
                 reason_codes=[],
                 created_at_utc=NOW,
@@ -387,7 +387,7 @@ def test_agent_8_token_rejects_account_mismatch_and_expiry() -> None:
         session.commit()
         session.add(
             RiskDecisionRecord(
-                proposal_sha256=digest,
+                proposal_sha256=assessment.proposal_sha256,
                 approved=True,
                 reason_codes=[],
                 created_at_utc=NOW,
