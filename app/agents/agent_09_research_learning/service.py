@@ -76,7 +76,9 @@ class ResearchArtifactService:
     @staticmethod
     def verify_artifact(row: ResearchArtifact) -> bool:
         candidate = row.payload.get("candidate")
-        return isinstance(candidate, dict) and canonical_payload_sha256(candidate) == row.artifact_sha256
+        if not isinstance(candidate, dict):
+            return False
+        return canonical_payload_sha256(candidate) == row.artifact_sha256
 
     @staticmethod
     def candidate_spec(row: ResearchArtifact) -> ResearchCandidateSpec:
