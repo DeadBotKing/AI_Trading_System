@@ -99,6 +99,7 @@ class RiskPortfolioService:
                 "open_risk": str(account.open_risk),
                 "open_positions": account.open_positions,
                 "account_currency": account.account_currency,
+                "unprotected_positions": account.unprotected_positions,
             },
             "contract": {
                 "instrument": contract.instrument,

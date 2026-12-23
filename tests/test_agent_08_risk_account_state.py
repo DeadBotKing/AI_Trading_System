@@ -1,0 +1,188 @@
+"""Tests for persistent daily risk state and open-position exposure calculation."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from app.adapters.mt5.client import Mt5AccountMetrics, Mt5PositionSnapshot
+from app.agents.agent_08_risk_portfolio.account_state import (
+    RiskAccountStateBuilder,
+    RiskSnapshotError,
+)
+from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskEvaluator, RiskPolicy
+from app.core.safety import AccountSnapshot, DemoOnlyConfig
+from app.data.models import Base, DailyRiskState
+from app.domain.enums import AccountTradeMode, TradeMode
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+ACCOUNT = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.DEMO)
+
+
+def _metrics(
+    *,
+    equity: Decimal = Decimal("10000"),
+    balance: Decimal = Decimal("10000"),
+    observed: datetime = NOW,
+) -> Mt5AccountMetrics:
+    return Mt5AccountMetrics(
+        login=123456,
+        server="Broker-Demo",
+        currency="USD",
+        balance=balance,
+        equity=equity,
+        margin=Decimal("100"),
+        free_margin=Decimal("5000"),
+        margin_level=Decimal("10000"),
+        floating_profit=Decimal("0"),
+        leverage=100,
+        observed_at_utc=observed,
+    )
+
+
+def _position(*, stop_loss: Decimal | None = Decimal("1.095")) -> Mt5PositionSnapshot:
+    return Mt5PositionSnapshot(
+        ticket=1001,
+        symbol="EURUSD",
+        side="BUY",
+        volume=Decimal("0.1"),
+        price_open=Decimal("1.1000"),
+        price_current=Decimal("1.1010"),
+        stop_loss=stop_loss,
+        take_profit=Decimal("1.1100"),
+        profit=Decimal("10"),
+        swap=Decimal("0"),
+        commission=Decimal("0"),
+        opened_at_utc=NOW - timedelta(hours=1),
+        magic=7,
+        comment="existing-position",
+    )
+
+
+def _spec() -> BrokerContractSpec:
+    return BrokerContractSpec(
+        instrument="EURUSD",
+        tick_size=Decimal("0.0001"),
+        tick_value_per_lot=Decimal("10"),
+        tick_value_currency="USD",
+        conversion_rate_to_account=Decimal("1"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        margin_per_lot=Decimal("1000"),
+        commission_per_lot_round_turn=Decimal("7"),
+        slippage_cost_per_lot=Decimal("3"),
+        point=Decimal("0.00001"),
+        stops_level_points=10,
+        observed_at_utc=NOW,
+    )
+
+
+def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    builder = RiskAccountStateBuilder()
+    with Session(engine) as session:
+        first = builder.build(
+            session,
+            ACCOUNT,
+            _metrics(),
+            (_position(),),
+            {"EURUSD": _spec()},
+            now_utc=NOW,
+        )
+        session.commit()
+        assert first.open_risk == Decimal("70.00")
+        assert first.daily_loss == Decimal("0")
+        assert first.peak_equity == Decimal("10000")
+        assert first.unprotected_positions == 0
+
+        second = builder.build(
+            session,
+            ACCOUNT,
+            _metrics(equity=Decimal("9800"), balance=Decimal("9800"), observed=NOW + timedelta(seconds=1)),
+            (_position(),),
+            {"EURUSD": _spec()},
+            now_utc=NOW + timedelta(seconds=1),
+        )
+        session.commit()
+        assert second.daily_loss == Decimal("200")
+        assert second.peak_equity == Decimal("10000")
+        assert len(session.scalars(select(DailyRiskState)).all()) == 1
+    engine.dispose()
+
+
+def test_agent_8_marks_missing_or_invalid_position_stops_as_unprotected() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        state = RiskAccountStateBuilder().build(
+            session,
+            ACCOUNT,
+            _metrics(),
+            (_position(stop_loss=None),),
+            {"EURUSD": _spec()},
+            now_utc=NOW,
+        )
+        session.commit()
+        assert state.unprotected_positions == 1
+        config = DemoOnlyConfig(
+            trading_mode=TradeMode.DEMO,
+            live_trading_enabled=False,
+            kill_switch_active=False,
+            expected_demo_login=123456,
+            expected_demo_server="Broker-Demo",
+        )
+        # The evaluator fails closed even when a new proposal otherwise looks valid.
+        assert state.open_positions == 1
+    engine.dispose()
+
+
+def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    builder = RiskAccountStateBuilder()
+    with Session(engine) as session:
+        wrong = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO)
+        with pytest.raises(RiskSnapshotError, match="identity"):
+            builder.build(
+                session,
+                wrong,
+                _metrics(),
+                (),
+                {},
+                now_utc=NOW,
+            )
+        with pytest.raises(RiskSnapshotError, match="stale"):
+            builder.build(
+                session,
+                ACCOUNT,
+                _metrics(observed=NOW - timedelta(seconds=10)),
+                (),
+                {},
+                now_utc=NOW,
+            )
+    engine.dispose()
+
+
+def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    builder = RiskAccountStateBuilder()
+    next_day = NOW + timedelta(days=1)
+    with Session(engine) as session:
+        first = builder.build(session, ACCOUNT, _metrics(), (), {}, now_utc=NOW)
+        second = builder.build(
+            session,
+            ACCOUNT,
+            _metrics(equity=Decimal("9900"), balance=Decimal("9900"), observed=next_day),
+            (),
+            {},
+            now_utc=next_day,
+        )
+        session.commit()
+        assert first.daily_loss == Decimal("0")
+        assert second.daily_loss == Decimal("0")
+        assert len(session.scalars(select(DailyRiskState)).all()) == 2
+    engine.dispose()

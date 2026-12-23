@@ -1,0 +1,137 @@
+"""Build a point-in-time Agent 8 account and open-risk snapshot from MT5."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.adapters.mt5.client import Mt5AccountMetrics, Mt5PositionSnapshot
+from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskAccountState
+from app.core.safety import AccountSnapshot
+from app.data.models import DailyRiskState
+
+
+class RiskSnapshotError(ValueError):
+    """The live MT5 account snapshot is incomplete or inconsistent."""
+
+
+class RiskAccountStateBuilder:
+    """Persist daily equity peaks and derive open risk from every protected position."""
+
+    def __init__(self, *, max_metrics_age_seconds: int = 5) -> None:
+        if max_metrics_age_seconds <= 0:
+            raise ValueError("max_metrics_age_seconds must be positive")
+        self._max_metrics_age = max_metrics_age_seconds
+
+    def build(
+        self,
+        session: Session,
+        account: AccountSnapshot,
+        metrics: Mt5AccountMetrics,
+        positions: tuple[Mt5PositionSnapshot, ...],
+        contract_specs: dict[str, BrokerContractSpec],
+        *,
+        now_utc: datetime,
+    ) -> RiskAccountState:
+        if now_utc.tzinfo is None or now_utc.utcoffset() != UTC.utcoffset(now_utc):
+            raise ValueError("now_utc must be UTC-aware")
+        if (
+            not account.connected
+            or account.login is None
+            or account.server is None
+            or account.login != metrics.login
+            or account.server != metrics.server
+        ):
+            raise RiskSnapshotError("MT5 account identity does not match financial metrics")
+        if metrics.observed_at_utc.tzinfo is None:
+            raise RiskSnapshotError("account metrics timestamp must be timezone-aware")
+        metrics_time = metrics.observed_at_utc.astimezone(UTC)
+        if metrics_time > now_utc or (now_utc - metrics_time).total_seconds() > self._max_metrics_age:
+            raise RiskSnapshotError("account financial metrics are stale or future-dated")
+        if metrics.equity <= 0 or metrics.free_margin < 0 or not metrics.currency.strip():
+            raise RiskSnapshotError("account equity, free margin or currency is invalid")
+
+        trading_date: date = now_utc.date()
+        state = session.scalar(
+            select(DailyRiskState)
+            .where(
+                DailyRiskState.account_login == str(account.login),
+                DailyRiskState.account_server == account.server,
+                DailyRiskState.trading_date == trading_date,
+            )
+            .with_for_update()
+        )
+        if state is None:
+            state = DailyRiskState(
+                account_login=str(account.login),
+                account_server=account.server,
+                trading_date=trading_date,
+                opening_balance=metrics.balance,
+                opening_equity=metrics.equity,
+                peak_equity=metrics.equity,
+                updated_at_utc=now_utc,
+            )
+            session.add(state)
+            session.flush()
+        else:
+            if state.opening_equity <= 0 or state.opening_balance <= 0:
+                raise RiskSnapshotError("persisted daily equity baseline is invalid")
+            state.peak_equity = max(state.peak_equity, metrics.equity)
+            state.updated_at_utc = now_utc
+            session.flush()
+
+        open_risk = Decimal("0")
+        unprotected_positions = 0
+        for position in positions:
+            spec = contract_specs.get(position.symbol)
+            if (
+                spec is None
+                or position.side not in {"BUY", "SELL"}
+                or position.stop_loss is None
+                or position.stop_loss <= 0
+                or position.volume <= 0
+                or spec.instrument != position.symbol
+                or spec.tick_size <= 0
+                or spec.tick_value_per_lot <= 0
+                or spec.conversion_rate_to_account <= 0
+                or spec.volume_step <= 0
+                or (
+                    spec.tick_value_currency == metrics.currency
+                    and spec.conversion_rate_to_account != Decimal("1")
+                )
+            ):
+                unprotected_positions += 1
+                continue
+            if position.side == "BUY" and position.stop_loss >= position.price_current:
+                unprotected_positions += 1
+                continue
+            if position.side == "SELL" and position.stop_loss <= position.price_current:
+                unprotected_positions += 1
+                continue
+            distance_ticks = abs(position.price_current - position.stop_loss) / spec.tick_size
+            tick_value = spec.tick_value_per_lot * spec.conversion_rate_to_account
+            risk_per_lot = (
+                distance_ticks * tick_value
+                + spec.commission_per_lot_round_turn
+                + spec.slippage_cost_per_lot
+            )
+            if not risk_per_lot.is_finite() or risk_per_lot <= 0:
+                unprotected_positions += 1
+                continue
+            open_risk += risk_per_lot * position.volume
+
+        daily_loss = max(Decimal("0"), state.opening_equity - metrics.equity)
+        return RiskAccountState(
+            account=account,
+            equity=metrics.equity,
+            free_margin=metrics.free_margin,
+            daily_loss=daily_loss,
+            peak_equity=state.peak_equity,
+            open_risk=open_risk,
+            open_positions=len(positions),
+            account_currency=metrics.currency,
+            unprotected_positions=unprotected_positions,
+        )

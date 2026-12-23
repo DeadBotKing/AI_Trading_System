@@ -200,6 +200,26 @@ class RiskDecisionRecord(Base):
     created_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class DailyRiskState(Base):
+    __tablename__ = "daily_risk_states"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_login", "account_server", "trading_date", name="uq_daily_risk_account_day"
+        ),
+        CheckConstraint("opening_balance > 0", name="ck_daily_risk_opening_balance"),
+        CheckConstraint("opening_equity > 0", name="ck_daily_risk_opening_equity"),
+        CheckConstraint("peak_equity >= opening_equity", name="ck_daily_risk_peak_equity"),
+    )
+    id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
+    account_login: Mapped[str] = mapped_column(String(32), nullable=False)
+    account_server: Mapped[str] = mapped_column(String(128), nullable=False)
+    trading_date: Mapped[date] = mapped_column(Date, nullable=False)
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    opening_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    peak_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    updated_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class RiskApprovalToken(Base):
     __tablename__ = "risk_approval_tokens"
     __table_args__ = (

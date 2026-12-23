@@ -93,6 +93,7 @@ class RiskAccountState:
     open_risk: Decimal
     open_positions: int
     account_currency: str
+    unprotected_positions: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,8 +206,11 @@ class RiskEvaluator:
             or not account.open_risk.is_finite()
             or account.open_risk < 0
             or account.open_positions < 0
+            or account.unprotected_positions < 0
         ):
             reasons.append("invalid_portfolio_snapshot")
+        if account.unprotected_positions > 0:
+            reasons.append("unprotected_open_positions")
         if not account.account_currency.strip():
             reasons.append("account_currency_missing")
 
