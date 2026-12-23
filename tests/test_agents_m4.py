@@ -116,9 +116,7 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
 
 
 def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:
-    first_payload = _rss().replace(
-        b"<link>https://news.example.test/story/1</link>", b""
-    )
+    first_payload = _rss().replace(b"<link>https://news.example.test/story/1</link>", b"")
     revised_payload = first_payload.replace(
         b"Central bank statement", b"Revised central bank headline"
     )
