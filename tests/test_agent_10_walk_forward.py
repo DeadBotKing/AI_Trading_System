@@ -188,8 +188,8 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
         return {
             "action": "BUY",
             "entry_price": str(history[-1].close - Decimal("0.0002")),
-            "stop_loss": "1.0990",
-            "take_profit": "1.1010",
+            "stop_loss": str(history[-1].close - Decimal("0.0017")),
+            "take_profit": str(history[-1].close - Decimal("0.0002") + Decimal("0.0005")),
             "volume": "0.1",
             "expires_at_utc": (START + timedelta(days=1)).isoformat(),
         }
@@ -206,7 +206,7 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
     )
 
     assert result.final_holdout_accessed is False
-    assert result.metrics["trading_simulation"]["closed_trades"] == 3
+    assert result.metrics["trading_simulation"]["closed_trades"] == 7
     assert result.metrics["trading_simulation"]["rejected_opportunities"] == 0
     with sessions() as session:
         run = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-simulator-001"))
