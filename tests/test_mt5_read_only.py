@@ -30,6 +30,8 @@ class FakeMt5:
     ACCOUNT_TRADE_MODE_CONTEST = 1
     ACCOUNT_TRADE_MODE_REAL = 2
     TIMEFRAME_M5 = 5
+    POSITION_TYPE_BUY = 0
+    POSITION_TYPE_SELL = 1
 
     def __init__(self, *, login: int = 123456, trade_mode: int = 0) -> None:
         self.login = login
@@ -46,7 +48,56 @@ class FakeMt5:
         return SimpleNamespace(connected=True, maxbars=1000)
 
     def account_info(self) -> object:
-        return SimpleNamespace(login=self.login, server="Broker-Demo", trade_mode=self.trade_mode)
+        return SimpleNamespace(
+            login=self.login,
+            server="Broker-Demo",
+            trade_mode=self.trade_mode,
+            currency="USD",
+            balance=10000.0,
+            equity=10100.0,
+            margin=100.0,
+            margin_free=9000.0,
+            margin_level=10100.0,
+            profit=100.0,
+            leverage=100,
+        )
+
+    def positions_get(self) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                ticket=101,
+                symbol="EURUSD",
+                type=0,
+                volume=0.1,
+                price_open=1.1,
+                price_current=1.101,
+                sl=1.095,
+                tp=1.11,
+                profit=10.0,
+                swap=-0.2,
+                commission=-0.5,
+                time=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                magic=77,
+                comment="fixture-position",
+            ),
+        )
+
+    def orders_get(self) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                ticket=202,
+                symbol="EURUSD",
+                type=2,
+                volume_initial=0.2,
+                volume_current=0.2,
+                price_open=1.09,
+                sl=1.08,
+                tp=1.11,
+                time_setup=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                magic=77,
+                comment="fixture-order",
+            ),
+        )
 
     def last_error(self) -> tuple[int, str]:
         return (0, "ok")
@@ -612,3 +663,25 @@ def test_agent_1_rejects_duplicate_symbols_and_invalid_history_limit() -> None:
             timeframes=(Timeframe.M5,),
             max_bars=0,
         )  # type: ignore[arg-type]
+
+
+def test_read_only_client_exposes_account_metrics_positions_and_orders() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metrics = client.account_metrics()
+    positions = client.positions()
+    orders = client.orders()
+
+    assert metrics.login == 123456
+    assert metrics.currency == "USD"
+    assert metrics.equity == Decimal("10100.0")
+    assert metrics.free_margin == Decimal("9000.0")
+    assert len(positions) == 1
+    assert positions[0].side == "BUY"
+    assert positions[0].stop_loss == Decimal("1.095")
+    assert positions[0].commission == Decimal("-0.5")
+    assert len(orders) == 1
+    assert orders[0].ticket == 202
+    assert orders[0].volume_current == Decimal("0.2")
+    assert not hasattr(client, "order_send")
+    client.close()

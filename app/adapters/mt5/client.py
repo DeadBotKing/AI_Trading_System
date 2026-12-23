@@ -104,6 +104,54 @@ class BrokerSymbolMetadata:
 
 
 @dataclass(frozen=True, slots=True)
+class Mt5AccountMetrics:
+    login: int
+    server: str
+    currency: str
+    balance: Decimal
+    equity: Decimal
+    margin: Decimal
+    free_margin: Decimal
+    margin_level: Decimal | None
+    floating_profit: Decimal
+    leverage: int
+    observed_at_utc: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Mt5PositionSnapshot:
+    ticket: int
+    symbol: str
+    side: str
+    volume: Decimal
+    price_open: Decimal
+    price_current: Decimal
+    stop_loss: Decimal | None
+    take_profit: Decimal | None
+    profit: Decimal
+    swap: Decimal
+    commission: Decimal
+    opened_at_utc: datetime
+    magic: int
+    comment: str
+
+
+@dataclass(frozen=True, slots=True)
+class Mt5OrderSnapshot:
+    ticket: int
+    symbol: str
+    order_type: int
+    volume_initial: Decimal
+    volume_current: Decimal
+    price_open: Decimal
+    stop_loss: Decimal | None
+    take_profit: Decimal | None
+    setup_at_utc: datetime
+    magic: int
+    comment: str
+
+
+@dataclass(frozen=True, slots=True)
 class Mt5Bar:
     instrument: str
     timeframe: Timeframe
@@ -266,6 +314,116 @@ class Mt5ReadOnlyClient:
     def account_snapshot(self) -> AccountSnapshot:
         self._require_connected()
         return self._read_account_snapshot()
+
+
+    def account_metrics(self) -> Mt5AccountMetrics:
+        """Return current balance/equity/margin metrics from the verified account."""
+        self._require_connected()
+        raw = self._module().account_info()
+        if raw is None:
+            raise self._fail("account_info")
+        snapshot = self._read_account_snapshot()
+        if snapshot.login is None or snapshot.server is None:
+            raise Mt5ReadError("verified account identity is incomplete")
+        margin_level = _decimal(_value(raw, "margin_level"))
+        return Mt5AccountMetrics(
+            login=snapshot.login,
+            server=snapshot.server,
+            currency=str(_value(raw, "currency", "")),
+            balance=_required_decimal(_value(raw, "balance"), "balance"),
+            equity=_required_decimal(_value(raw, "equity"), "equity"),
+            margin=_required_decimal(_value(raw, "margin", 0), "margin"),
+            free_margin=_required_decimal(_value(raw, "margin_free"), "margin_free"),
+            margin_level=margin_level,
+            floating_profit=_required_decimal(_value(raw, "profit", 0), "profit"),
+            leverage=int(_value(raw, "leverage", 0)),
+            observed_at_utc=datetime.now(UTC),
+        )
+
+    def positions(self) -> tuple[Mt5PositionSnapshot, ...]:
+        """Read all open positions; no modification or close operation is exposed."""
+        self._require_connected()
+        try:
+            rows = self._module().positions_get()
+        except Exception as exc:
+            raise self._fail("positions_get") from exc
+        if rows is None:
+            raise self._fail("positions_get")
+        module = self._module()
+        output: list[Mt5PositionSnapshot] = []
+        for row in rows:
+            raw_type = _value(row, "type")
+            if raw_type == getattr(module, "POSITION_TYPE_BUY", 0):
+                side = "BUY"
+            elif raw_type == getattr(module, "POSITION_TYPE_SELL", 1):
+                side = "SELL"
+            else:
+                side = "UNKNOWN"
+            epoch_ms = _value(row, "time_msc")
+            epoch_seconds = (
+                float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time"))
+            )
+            opened = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
+            output.append(
+                Mt5PositionSnapshot(
+                    ticket=int(_value(row, "ticket")),
+                    symbol=str(_value(row, "symbol", "")),
+                    side=side,
+                    volume=_required_decimal(_value(row, "volume"), "position.volume"),
+                    price_open=_required_decimal(_value(row, "price_open"), "position.price_open"),
+                    price_current=_required_decimal(
+                        _value(row, "price_current"), "position.price_current"
+                    ),
+                    stop_loss=_decimal(_value(row, "sl")),
+                    take_profit=_decimal(_value(row, "tp")),
+                    profit=_required_decimal(_value(row, "profit", 0), "position.profit"),
+                    swap=_required_decimal(_value(row, "swap", 0), "position.swap"),
+                    commission=_required_decimal(
+                        _value(row, "commission", 0), "position.commission"
+                    ),
+                    opened_at_utc=opened,
+                    magic=int(_value(row, "magic", 0)),
+                    comment=str(_value(row, "comment", "")),
+                )
+            )
+        return tuple(sorted(output, key=lambda item: (item.symbol, item.ticket)))
+
+    def orders(self) -> tuple[Mt5OrderSnapshot, ...]:
+        """Read all active/pending orders without exposing order mutation methods."""
+        self._require_connected()
+        try:
+            rows = self._module().orders_get()
+        except Exception as exc:
+            raise self._fail("orders_get") from exc
+        if rows is None:
+            raise self._fail("orders_get")
+        output: list[Mt5OrderSnapshot] = []
+        for row in rows:
+            epoch_ms = _value(row, "time_setup_msc")
+            epoch_seconds = (
+                float(epoch_ms) / 1000 if epoch_ms else float(_value(row, "time_setup"))
+            )
+            setup = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
+            output.append(
+                Mt5OrderSnapshot(
+                    ticket=int(_value(row, "ticket")),
+                    symbol=str(_value(row, "symbol", "")),
+                    order_type=int(_value(row, "type", -1)),
+                    volume_initial=_required_decimal(
+                        _value(row, "volume_initial"), "order.volume_initial"
+                    ),
+                    volume_current=_required_decimal(
+                        _value(row, "volume_current"), "order.volume_current"
+                    ),
+                    price_open=_required_decimal(_value(row, "price_open"), "order.price_open"),
+                    stop_loss=_decimal(_value(row, "sl")),
+                    take_profit=_decimal(_value(row, "tp")),
+                    setup_at_utc=setup,
+                    magic=int(_value(row, "magic", 0)),
+                    comment=str(_value(row, "comment", "")),
+                )
+            )
+        return tuple(sorted(output, key=lambda item: (item.symbol, item.ticket)))
 
     def symbols(self) -> tuple[str, ...]:
         self._require_connected()

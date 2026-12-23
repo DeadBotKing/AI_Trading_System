@@ -23,6 +23,9 @@ dev = [
   "ruff==0.17.8",
   "mypy==2.5.0",
 ]
+mt5 = [
+  "MetaTrader5>=5.0.45,<6; platform_system == 'Windows'",
+]
 workspace = [
   "ag-ui-protocol>=0.1,<2",
   "fastapi>=0.115,<1",
