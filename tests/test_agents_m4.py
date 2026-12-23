@@ -524,3 +524,67 @@ def test_agent_3_runner_does_not_retry_invalid_feed_payloads() -> None:
         assert batch.errors[0].error_type == "NewsFeedError"
 
     engine.dispose()
+
+
+def test_agent_1_collects_each_unique_symbol_timeframe_pair(monkeypatch) -> None:
+    from typing import cast
+
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.services.mt5_data_bridge import HistoryIngestionReport
+
+    calls: list[tuple[str, Timeframe, int]] = []
+    sentinel = cast(HistoryIngestionReport, object())
+
+    def fake_ingest(
+        session: Session,
+        client: object,
+        symbol: str,
+        timeframe: Timeframe,
+        *,
+        max_bars: int,
+    ) -> HistoryIngestionReport:
+        calls.append((symbol, timeframe, max_bars))
+        return sentinel
+
+    monkeypatch.setattr(collector_module, "ingest_available_history", fake_ingest)
+    collector = MarketDataCollector(client=object())  # type: ignore[arg-type]
+    reports = collector.collect(
+        object(),  # type: ignore[arg-type]
+        symbols=("EURUSD", "XAUUSD"),
+        timeframes=(Timeframe.M5, Timeframe.H1),
+        max_bars=1234,
+    )
+
+    assert calls == [
+        ("EURUSD", Timeframe.M5, 1234),
+        ("EURUSD", Timeframe.H1, 1234),
+        ("XAUUSD", Timeframe.M5, 1234),
+        ("XAUUSD", Timeframe.H1, 1234),
+    ]
+    assert reports == (sentinel, sentinel, sentinel, sentinel)
+
+
+@pytest.mark.parametrize(
+    ("symbols", "timeframes", "max_bars", "message"),
+    [
+        (("EURUSD", "EURUSD"), (Timeframe.M5,), 100, "symbols must be unique"),
+        (("EURUSD",), (Timeframe.M5, Timeframe.M5), 100, "timeframes must be unique"),
+        ((" ",), (Timeframe.M5,), 100, "empty values"),
+        (("EURUSD",), (Timeframe.M5,), 0, "max_bars"),
+        (("EURUSD",), (Timeframe.M5,), 2_000_001, "max_bars"),
+    ],
+)
+def test_agent_1_rejects_invalid_collection_configuration(
+    symbols: tuple[str, ...],
+    timeframes: tuple[Timeframe, ...],
+    max_bars: int,
+    message: str,
+) -> None:
+    collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=message):
+        collector.collect(
+            object(),  # type: ignore[arg-type]
+            symbols=symbols,
+            timeframes=timeframes,
+            max_bars=max_bars,
+        )
