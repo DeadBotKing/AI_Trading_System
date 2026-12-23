@@ -187,6 +187,7 @@ class RiskApprovalTokenService:
                 RiskApprovalToken.expires_at_utc > now_utc,
             )
             .values(consumed_at_utc=now_utc)
+            .execution_options(synchronize_session=False)
         )
         if result.rowcount != 1:
             raise RiskTokenError("risk approval token was consumed concurrently or expired")
