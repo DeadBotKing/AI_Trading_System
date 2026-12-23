@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from importlib import import_module
 from typing import Any
 
-from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
+from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard
 from app.domain.contracts import TradeDecision
 from app.domain.enums import AccountTradeMode, DecisionAction
 from app.services.broker_time import DEFAULT_BROKER_TIMEZONE, broker_epoch_to_utc
@@ -185,10 +185,9 @@ class Mt5ExecutionClient:
         take_profit: Decimal,
         tick_size: Decimal,
     ) -> bool:
-        module = self._module()
         try:
             rows = (
-                module.positions_get(ticket=position_ticket)
+                self._module().positions_get(ticket=position_ticket)
                 if position_ticket
                 else module.positions_get(symbol=symbol)
             )
@@ -203,8 +202,15 @@ class Mt5ExecutionClient:
                 continue
             if str(_value(row, "comment", "")) != comment:
                 continue
-            actual_sl = _decimal(_value(row, "sl", 0), "position.sl")
-            actual_tp = _decimal(_value(row, "tp", 0), "position.tp")
+            raw_sl = _value(row, "sl")
+            raw_tp = _value(row, "tp")
+            if raw_sl in (None, 0, 0.0) or raw_tp in (None, 0, 0.0):
+                return False
+            try:
+                actual_sl = _decimal(raw_sl, "position.sl")
+                actual_tp = _decimal(raw_tp, "position.tp")
+            except Mt5OrderRejected:
+                return False
             tolerance = tick_size / Decimal("2")
             return (
                 abs(actual_sl - stop_loss) <= tolerance
@@ -221,7 +227,7 @@ class Mt5ExecutionClient:
         idempotency_key: str,
     ) -> Mt5ExecutionResult:
         """Submit exactly once after validating account, quote, contract and protection."""
-        account = self.account_snapshot()
+        self.account_snapshot()
         if not _utc(now_utc):
             raise ValueError("now_utc must be UTC-aware")
         if proposal.action not in (DecisionAction.BUY, DecisionAction.SELL):
@@ -303,12 +309,16 @@ class Mt5ExecutionClient:
             order_type = int(getattr(module, "ORDER_TYPE_SELL"))
         if not all(
             (price / tick_size) == (price / tick_size).to_integral_value()
-            for price in (proposal.stop_loss, proposal.take_profit)
+            for price in (proposal.entry_price, proposal.stop_loss, proposal.take_profit)
         ):
             raise Mt5OrderRejected("SL/TP prices are not aligned to broker tick size")
         stops_level = int(_value(symbol_info, "trade_stops_level", 0))
-        if abs(expected_entry - proposal.stop_loss) < point * Decimal(stops_level):
-            raise Mt5OrderRejected("stop loss is closer than broker minimum distance")
+        minimum_stop_distance = point * Decimal(stops_level)
+        if min(
+            abs(expected_entry - proposal.stop_loss),
+            abs(proposal.take_profit - expected_entry),
+        ) < minimum_stop_distance:
+            raise Mt5OrderRejected("SL/TP is closer than broker minimum distance")
 
         comment = f"AITS-{idempotency_key[:20]}"
         request = {
