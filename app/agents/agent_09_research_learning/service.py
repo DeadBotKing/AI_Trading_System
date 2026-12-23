@@ -73,6 +73,17 @@ def _require_utc(value: datetime) -> None:
 class ResearchArtifactService:
     """Persist research candidates without writing to active strategy/model settings."""
 
+    @staticmethod
+    def verify_artifact(row: ResearchArtifact) -> bool:
+        candidate = row.payload.get("candidate")
+        return isinstance(candidate, dict) and canonical_payload_sha256(candidate) == row.artifact_sha256
+
+    @staticmethod
+    def candidate_spec(row: ResearchArtifact) -> ResearchCandidateSpec:
+        if not ResearchArtifactService.verify_artifact(row):
+            raise ResearchArtifactError("research artifact content hash verification failed")
+        return ResearchCandidateSpec.model_validate(row.payload["candidate"])
+
     def create_investigation(
         self,
         session: Session,
@@ -88,21 +99,26 @@ class ResearchArtifactService:
             raise ResearchArtifactError("version_key must contain 1..160 characters")
         if not artifact_kind.strip() or len(artifact_kind) > 24:
             raise ResearchArtifactError("artifact_kind must contain 1..24 characters")
-        payload = spec.model_dump(mode="json")
-        digest = canonical_payload_sha256(payload)
+        candidate_payload = spec.model_dump(mode="json")
+        digest = canonical_payload_sha256(candidate_payload)
+        payload = {"candidate": candidate_payload, "lifecycle": {}}
         existing = session.scalar(
             select(ResearchArtifact).where(ResearchArtifact.version_key == version_key)
         )
         if existing is not None:
-            if existing.artifact_sha256 != digest or existing.artifact_kind != artifact_kind:
+            if (
+                not self.verify_artifact(existing)
+                or existing.artifact_sha256 != digest
+                or existing.artifact_kind != artifact_kind
+            ):
                 raise ResearchArtifactError("version_key already identifies different content")
             return existing
         if parent_version_key is not None:
             parent = session.scalar(
                 select(ResearchArtifact).where(ResearchArtifact.version_key == parent_version_key)
             )
-            if parent is None:
-                raise ResearchArtifactError("parent research version does not exist")
+            if parent is None or not self.verify_artifact(parent):
+                raise ResearchArtifactError("parent research version is missing or corrupted")
         row = ResearchArtifact(
             artifact_kind=artifact_kind,
             version_key=version_key,
@@ -135,6 +151,8 @@ class ResearchArtifactService:
         )
         if row is None:
             raise ResearchArtifactError("research artifact was not found")
+        if not self.verify_artifact(row):
+            raise ResearchArtifactError("research artifact content hash verification failed")
         current = ResearchStatus(row.status)
         if target not in _ALLOWED_TRANSITIONS[current]:
             raise ResearchArtifactError(
@@ -187,6 +205,8 @@ class ResearchArtifactService:
         )
         if row is None:
             raise ResearchArtifactError("research artifact was not found")
+        if not self.verify_artifact(row):
+            raise ResearchArtifactError("research artifact content hash verification failed")
         if ResearchStatus(row.status) is not ResearchStatus.CANDIDATE:
             raise ResearchArtifactError("only CANDIDATE artifacts can be validated")
         run = session.scalar(
@@ -240,7 +260,9 @@ class ResearchArtifactService:
             .where(ResearchArtifact.version_key == version_key)
             .with_for_update()
         )
-        if row is None or ResearchStatus(row.status) is not ResearchStatus.VALIDATED:
+        if row is None or not self.verify_artifact(row):
+            raise ResearchArtifactError("research artifact is missing or corrupted")
+        if ResearchStatus(row.status) is not ResearchStatus.VALIDATED:
             raise ResearchArtifactError("only a VALIDATED candidate can receive approval")
         if row.payload.get("promotion_approval") is not None:
             raise ResearchArtifactError("promotion approval is already recorded")

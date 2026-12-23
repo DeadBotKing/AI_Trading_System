@@ -61,6 +61,16 @@ def test_agent9_creates_content_addressed_investigation_idempotently() -> None:
     assert first.id == second.id
     assert first.status == ResearchStatus.INVESTIGATING.value
     assert first.artifact_sha256 == second.artifact_sha256
+    assert service.verify_artifact(first)
+    assert service.candidate_spec(first) == _spec()
+    service.transition(
+        session,
+        version_key="breakout-filter-v1",
+        target=ResearchStatus.CANDIDATE,
+        now_utc=NOW,
+        reason="candidate package assembled",
+    )
+    assert service.verify_artifact(first)
     session.rollback()
     engine.dispose()
 
@@ -158,5 +168,23 @@ def test_agent9_rejects_immutable_version_key_reuse_with_changed_content() -> No
             spec=changed,
             now_utc=NOW,
         )
+    session.rollback()
+    engine.dispose()
+
+
+def test_agent9_detects_candidate_payload_tampering() -> None:
+    engine, session = _db()
+    service = ResearchArtifactService()
+    row = service.create_investigation(
+        session,
+        version_key="tamper-check-v1",
+        artifact_kind="strategy",
+        spec=_spec(),
+        now_utc=NOW,
+    )
+    row.payload["candidate"]["title"] = "tampered title"
+    assert service.verify_artifact(row) is False
+    with pytest.raises(ResearchArtifactError, match="hash verification"):
+        service.candidate_spec(row)
     session.rollback()
     engine.dispose()
