@@ -64,15 +64,11 @@ def build_trade_decision(
         raise ValueError("narrative action conflicts with deterministic decision")
 
     model_versions = tuple(dict.fromkeys(item.model_version for item in forecasts))
-    model_version = (
-        ",".join(model_versions)[:128] if model_versions else "deterministic-consensus"
-    )
+    model_version = ",".join(model_versions)[:128] if model_versions else "deterministic-consensus"
     provenance = [f"decision:{decision.decision_version}"]
     if features is not None:
         provenance.append(f"features:{features.feature_version}")
-    provenance.extend(
-        f"forecast:{item.timeframe}:{item.model_version}" for item in forecasts
-    )
+    provenance.extend(f"forecast:{item.timeframe}:{item.model_version}" for item in forecasts)
 
     thesis = (
         narrative.thesis
@@ -82,9 +78,7 @@ def build_trade_decision(
             f"{', '.join(decision.reason_codes) or 'no directional consensus'}."
         )
     )
-    invalidation = (
-        narrative.invalidation_conditions if narrative is not None else ()
-    )
+    invalidation = narrative.invalidation_conditions if narrative is not None else ()
     if narrative is not None:
         provenance.extend(f"narrative-evidence:{item}" for item in narrative.evidence)
     common = {
