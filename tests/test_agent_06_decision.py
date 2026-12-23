@@ -1,7 +1,7 @@
 """Unit tests for Agent 6's fail-closed multi-timeframe decision engine."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.agents.agent_05_forecasting.baseline import ForecastDirection, ForecastResult
@@ -150,7 +150,7 @@ def test_agent_6_fails_closed_when_as_of_timestamp_is_not_utc() -> None:
         ForecastDirection.UP,
         ForecastDirection.NEUTRAL,
     )
-    non_utc = datetime(2026, 12, 21, 14, 0).astimezone()
+    non_utc = datetime(2026, 12, 21, 14, 0, tzinfo=timezone(timedelta(hours=2)))
     forecasts = [replace(item, as_of_utc=non_utc) for item in forecasts]
 
     result = decide(forecasts)
