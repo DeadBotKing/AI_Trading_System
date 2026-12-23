@@ -464,3 +464,63 @@ def test_agent_3_refuses_automated_fetch_for_manual_only_source() -> None:
     with pytest.raises(ValueError, match="disabled"):
         fetch_feed_payload(manual, fetcher=forbidden_fetcher)
     assert called is False
+
+
+def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backoff() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls = 0
+    delays: list[float] = []
+
+    def flaky_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise TimeoutError("temporary network timeout")
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=flaky_fetcher,
+            retry_attempts=2,
+            retry_backoff_seconds=0.25,
+            sleep_fn=delays.append,
+        )
+        session.commit()
+
+        assert (batch.attempted, batch.succeeded, batch.failed) == (1, 1, 0)
+        assert calls == 3
+        assert delays == [0.25, 0.5]
+        assert len(session.scalars(select(NewsArticleRevision)).all()) == 1
+
+    engine.dispose()
+
+
+def test_agent_3_runner_does_not_retry_invalid_feed_payloads() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls = 0
+
+    def invalid_feed(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal calls
+        calls += 1
+        return b"not valid XML"
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            fetcher=invalid_feed,
+            retry_attempts=4,
+            sleep_fn=lambda delay: pytest.fail("invalid feed must not be retried"),
+        )
+        assert (batch.attempted, batch.succeeded, batch.failed) == (1, 0, 1)
+        assert calls == 1
+        assert batch.errors[0].error_type == "NewsFeedError"
+
+    engine.dispose()
