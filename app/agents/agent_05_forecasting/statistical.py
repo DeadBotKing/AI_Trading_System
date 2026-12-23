@@ -100,7 +100,7 @@ class StatisticalForecaster:
             previous_time = bar.open_time_utc
 
         log_returns = [
-            (right / left).ln() for left, right in zip(closes, closes[1:])
+            (right / left).ln() for left, right in zip(closes, closes[1:], strict=False)
         ]
         observations = len(log_returns)
         mean_return = sum(log_returns, Decimal(0)) / Decimal(observations)
