@@ -127,3 +127,33 @@ def test_agent_6_fails_closed_on_mismatched_instruments() -> None:
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("instrument_mismatch",)
+
+
+
+def test_agent_6_fails_closed_when_forecast_direction_is_invalid() -> None:
+    forecasts = _set(
+        ForecastDirection.UP,
+        ForecastDirection.UP,
+        ForecastDirection.NEUTRAL,
+    )
+    forecasts[2] = replace(forecasts[2], direction="UNKNOWN")  # type: ignore[arg-type]
+
+    result = decide(forecasts)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("invalid_forecast_direction",)
+
+
+def test_agent_6_fails_closed_when_as_of_timestamp_is_not_utc() -> None:
+    forecasts = _set(
+        ForecastDirection.UP,
+        ForecastDirection.UP,
+        ForecastDirection.NEUTRAL,
+    )
+    non_utc = datetime(2026, 12, 21, 14, 0).astimezone()
+    forecasts = [replace(item, as_of_utc=non_utc) for item in forecasts]
+
+    result = decide(forecasts)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("invalid_as_of_timestamp",)
