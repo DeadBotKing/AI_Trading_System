@@ -102,3 +102,15 @@ Agent 3 is a one-shot worker. On Windows 11, use Windows Task Scheduler rather t
 6. Run the task manually once and inspect its Last Run Result and output/logging configuration before enabling the recurring trigger.
 
 Transport retries are bounded and apply only to network failures and retryable HTTP responses (408, 425, 429 and 5xx). Invalid XML, unsafe redirects, invalid configuration and oversized payloads are not retried. The worker remains idempotent: repeating a successful collection does not create duplicate article revisions when content is unchanged. The scheduler must not be configured to launch overlapping worker instances.
+
+
+## 13. Agents 3–4 — news ingestion and local analysis
+
+Run the two stages separately so ingestion failures and model-analysis failures remain distinguishable:
+
+- Collect configured RSS/Atom feeds: `python -m scripts.news_collect --retry-attempts 2 --retry-backoff-seconds 1`
+- Analyze all news revisions visible at the current UTC time with the configured local model: `python -m scripts.news_intelligence_analyze`
+- Reproduce a historical point-in-time analysis: `python -m scripts.news_intelligence_analyze --as-of 2026-12-23T08:00:00Z`
+- Restrict analysis to selected stable article keys: `python -m scripts.news_intelligence_analyze --article-keys "source:key1,source:key2"`
+
+The analysis command reads only revisions visible at its as-of cutoff, persists append-only model assessments and reuses an existing assessment only when both the model version and sanitized source-metadata hash match. It uses the configured local OpenAI-compatible endpoint; no cloud fallback is enabled. Keep the local model service available before running Agent 4.
