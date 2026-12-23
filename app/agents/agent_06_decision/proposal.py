@@ -96,7 +96,7 @@ def build_trade_decision(
     }
 
     if decision.action not in (DecisionAction.BUY, DecisionAction.SELL):
-        return TradeDecision(action=decision.action, **common)
+        return TradeDecision.model_validate({"action": decision.action, **common})
 
     if features is None or quote is None:
         raise ValueError("directional proposal requires current features and a market quote")
@@ -147,16 +147,16 @@ def build_trade_decision(
         if narrative is not None
         else ("Supporting multi-timeframe directional consensus is no longer valid.",)
     )
-    return TradeDecision(
-        action=decision.action,
-        **{
+    return TradeDecision.model_validate(
+        {
+            "action": decision.action,
             **common,
             "provenance": tuple(provenance),
             "thesis": thesis,
             "invalidation_conditions": invalidation,
-        },
-        entry_price=entry,
-        stop_loss=stop_loss,
-        take_profit=take_profit,
-        expires_at_utc=expires_at,
+            "entry_price": entry,
+            "stop_loss": stop_loss,
+            "take_profit": take_profit,
+            "expires_at_utc": expires_at,
+        }
     )
