@@ -209,7 +209,8 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
     assert result.metrics["trading_simulation"]["closed_trades"] == 7
     assert result.metrics["trading_simulation"]["rejected_opportunities"] == 0
     with sessions() as session:
-        run = session.scalar(select(EvaluationRun).where(EvaluationRun.run_key == "wf-simulator-001"))
+        statement = select(EvaluationRun).where(EvaluationRun.run_key == "wf-simulator-001")
+        run = session.scalar(statement)
         assert run is not None
         assert run.payload["passed"] is True
         assert run.payload["final_holdout_accessed"] is False
