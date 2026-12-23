@@ -187,7 +187,7 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
     def predictor(history, as_of_utc):
         return {
             "action": "BUY",
-            "entry_price": "1.1005",
+            "entry_price": str(history[-1].close - Decimal("0.0002")),
             "stop_loss": "1.0990",
             "take_profit": "1.1010",
             "volume": "0.1",
