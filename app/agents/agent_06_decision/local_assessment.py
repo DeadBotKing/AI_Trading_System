@@ -84,4 +84,15 @@ class LocalDecisionExplainer:
         narrative = DecisionNarrative.model_validate(result)
         if narrative.action is not decision.action:
             raise ValueError("LLM narrative action conflicts with deterministic decision")
+        allowed_evidence = {
+            evidence for item in forecasts for evidence in item.evidence if evidence.strip()
+        }
+        allowed_evidence.update(
+            evidence
+            for item in scenario_forecasts
+            for evidence in item.evidence
+            if evidence.strip()
+        )
+        if any(evidence not in allowed_evidence for evidence in narrative.evidence):
+            raise ValueError("LLM narrative evidence must exactly match supplied forecast evidence")
         return narrative

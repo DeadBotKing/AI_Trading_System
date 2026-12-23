@@ -174,3 +174,8 @@ def test_agent_6_rejects_non_positive_atr() -> None:
 def test_agent_6_rejects_invalid_policy_reward_risk() -> None:
     with pytest.raises(ValueError, match="at least 1.5"):
         ProposalPolicy(reward_risk_ratio=Decimal("1.0"))
+
+
+def test_agent_6_rejects_non_finite_proposal_policy_values() -> None:
+    with pytest.raises(ValueError, match="finite positive Decimal"):
+        ProposalPolicy(stop_atr_multiple=Decimal("NaN"))

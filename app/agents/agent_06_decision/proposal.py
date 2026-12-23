@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -27,12 +28,16 @@ class ProposalPolicy:
     strategy_version: str = "atr-levels-v1"
 
     def __post_init__(self) -> None:
-        if self.stop_atr_multiple <= 0:
-            raise ValueError("stop_atr_multiple must be positive")
+        decimal_fields = (
+            ("stop_atr_multiple", self.stop_atr_multiple),
+            ("reward_risk_ratio", self.reward_risk_ratio),
+            ("max_spread_atr_ratio", self.max_spread_atr_ratio),
+        )
+        for field_name, value in decimal_fields:
+            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+                raise ValueError(f"{field_name} must be a finite positive Decimal")
         if self.reward_risk_ratio < Decimal("1.5"):
             raise ValueError("reward_risk_ratio must be at least 1.5")
-        if self.max_spread_atr_ratio <= 0:
-            raise ValueError("max_spread_atr_ratio must be positive")
         if self.max_quote_age_seconds <= 0 or self.expiry_seconds <= 0:
             raise ValueError("quote age and proposal expiry must be positive")
         if not self.strategy_version.strip():
@@ -46,7 +51,7 @@ def build_trade_decision(
     now_utc: datetime,
     features: QuantFeatureSet | None = None,
     quote: MarketQuote | None = None,
-    forecasts: tuple[ForecastResult, ...] = (),
+    forecasts: Sequence[ForecastResult] = (),
     narrative: DecisionNarrative | None = None,
     policy: ProposalPolicy = ProposalPolicy(),
 ) -> TradeDecision:
@@ -73,12 +78,15 @@ def build_trade_decision(
         narrative.thesis
         if narrative is not None
         else (
-            f"{decision.action.value}: {', '.join(decision.reason_codes) or 'no directional consensus'}."
+            f"{decision.action.value}: "
+            f"{', '.join(decision.reason_codes) or 'no directional consensus'}."
         )
     )
     invalidation = (
         narrative.invalidation_conditions if narrative is not None else ()
     )
+    if narrative is not None:
+        provenance.extend(f"narrative-evidence:{item}" for item in narrative.evidence)
     common = {
         "message_id": str(uuid4()),
         "correlation_id": correlation_id,

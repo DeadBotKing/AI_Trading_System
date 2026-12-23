@@ -46,7 +46,7 @@ def _narrative(action="BUY"):
         "action": action,
         "thesis": "Two timeframes support the same direction.",
         "invalidation_conditions": ["A confirmed reversal in the supporting timeframes."],
-        "evidence": ["M5 and M15 directional agreement."],
+        "evidence": ["quant evidence"],
         "uncertainty": "Market conditions can change rapidly.",
     }
 
@@ -122,3 +122,16 @@ def test_agent_6_explainer_receives_scenario_forecasts_as_separate_context() -> 
 
     assert '"bullish_probability": "0.6"' in provider.last_text
     assert '"model_version": "local-scenario-v1"' in provider.last_text
+
+
+def test_agent_6_rejects_hallucinated_narrative_evidence() -> None:
+    forecasts = [
+        _forecast("M5", ForecastDirection.UP),
+        _forecast("M15", ForecastDirection.UP),
+        _forecast("H1", ForecastDirection.NEUTRAL),
+    ]
+    decision = decide(forecasts)
+    payload = _narrative()
+    payload["evidence"] = ["unsupported event headline"]
+    with pytest.raises(ValueError, match="exactly match"):
+        LocalDecisionExplainer(FakeProvider(payload)).explain(decision, forecasts)
