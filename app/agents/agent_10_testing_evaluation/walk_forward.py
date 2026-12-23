@@ -96,7 +96,7 @@ class BarObservation:
         if availability_mode == "bar_close_replay":
             interval = _TIMEFRAME_LENGTHS.get(record.timeframe or "")
             if interval is None or replay_delay < timedelta(0):
-                raise ValueError("bar_close_replay requires a supported timeframe and non-negative delay")
+                raise ValueError("invalid bar-close replay timeframe or delay")
             available_at = event_time + interval + replay_delay
         elif availability_mode != "observed":
             raise ValueError(f"unsupported availability_mode: {availability_mode!r}")
