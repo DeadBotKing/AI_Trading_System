@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_05_forecasting.statistical import StatisticalForecaster
 from app.domain.enums import Timeframe
