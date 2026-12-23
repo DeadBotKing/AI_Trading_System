@@ -114,7 +114,6 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
     assert len(articles[0].content_hash) == 64
 
 
-
 def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:
     first_payload = _rss().replace(b"<link>https://news.example.test/story/1</link>", b"")
     revised_payload = first_payload.replace(
