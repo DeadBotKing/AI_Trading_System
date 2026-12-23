@@ -39,8 +39,19 @@ class ResearchCandidateSpec(BaseModel):
     dataset_snapshot_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     limitations: tuple[str, ...] = Field(min_length=1, max_length=40)
     implementation_reference: str | None = Field(default=None, max_length=512)
+    research_model_version: str = Field(default="unspecified", min_length=1, max_length=128)
+    evidence_spans: tuple[str, ...] = Field(default=(), max_length=30)
+    trade_review_keys: tuple[str, ...] = Field(default=(), max_length=100)
 
-    @field_validator("sources", "assumptions", "instrument_scope", "timeframe_scope", "limitations")
+    @field_validator(
+        "sources",
+        "assumptions",
+        "instrument_scope",
+        "timeframe_scope",
+        "limitations",
+        "evidence_spans",
+        "trade_review_keys",
+    )
     @classmethod
     def reject_blank_items(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         if any(not value.strip() for value in values):
