@@ -27,12 +27,16 @@ def _config() -> DemoOnlyConfig:
     )
 
 
-def _proposal(*, stop: Decimal = Decimal("1.0987")) -> TradeDecision:
+def _proposal(
+    *,
+    stop: Decimal = Decimal("1.0987"),
+    data_as_of: datetime = NOW - timedelta(seconds=3),
+) -> TradeDecision:
     return TradeDecision(
         message_id="proposal-execution-1",
         correlation_id="cycle-execution-1",
         created_at_utc=NOW - timedelta(seconds=2),
-        data_as_of_utc=NOW - timedelta(seconds=3),
+        data_as_of_utc=data_as_of,
         instrument="EURUSD",
         model_version="test-model",
         strategy_version="atr-levels-v1",
@@ -227,7 +231,7 @@ def test_mt5_execution_rejects_stale_quote_and_wrong_side_stop() -> None:
     client = _client(stale)
     with pytest.raises(Mt5OrderRejected, match="stale or future"):
         client.submit_market_order(
-            _proposal(),
+            _proposal(data_as_of=NOW - timedelta(seconds=20)),
             volume=Decimal("0.1"),
             now_utc=NOW,
             idempotency_key="d" * 64,
