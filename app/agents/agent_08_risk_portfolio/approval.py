@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.agents.agent_08_risk_portfolio.risk import RiskAssessment, proposal_sha256
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
 from app.data.models import (
     AuditEvent,
@@ -18,7 +19,6 @@ from app.data.models import (
     TradeProposalRecord,
 )
 from app.domain.contracts import TradeDecision
-from app.agents.agent_08_risk_portfolio.risk import RiskAssessment, proposal_sha256
 
 
 class RiskTokenError(RuntimeError):
@@ -66,7 +66,9 @@ class RiskApprovalTokenService:
         try:
             DemoOnlyGuard.validate(demo_config, account)
         except SafetyViolation as exc:
-            raise RiskTokenError("risk token can only be issued for the configured demo account") from exc
+            raise RiskTokenError(
+                "risk token can only be issued for the configured demo account"
+            ) from exc
         if proposal.expires_at_utc is None or proposal.expires_at_utc <= now_utc:
             raise RiskTokenError("proposal is expired")
         if ttl_seconds <= 0:

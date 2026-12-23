@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal
 
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard, SafetyViolation
 from app.domain.contracts import MarketQuote, TradeDecision
@@ -157,7 +157,11 @@ class RiskEvaluator:
 
         if proposal.action not in (DecisionAction.BUY, DecisionAction.SELL):
             reasons.append("non_directional_proposal")
-        if proposal.entry_price is None or proposal.stop_loss is None or proposal.take_profit is None:
+        if (
+            proposal.entry_price is None
+            or proposal.stop_loss is None
+            or proposal.take_profit is None
+        ):
             reasons.append("proposal_missing_price_levels")
         if proposal.expires_at_utc is None or proposal.expires_at_utc <= now_utc:
             reasons.append("proposal_expired_or_missing_expiry")
@@ -245,7 +249,9 @@ class RiskEvaluator:
             reasons.append("tick_value_currency_missing")
 
         if reasons:
-            return RiskAssessment(False, digest, tuple(dict.fromkeys(reasons)), None, None, None, None, None)
+            return RiskAssessment(
+                False, digest, tuple(dict.fromkeys(reasons)), None, None, None, None, None
+            )
 
         # The preceding guards narrow all optional proposal levels and validate decimals.
         assert proposal.entry_price is not None

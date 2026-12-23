@@ -169,10 +169,10 @@ class Mt5ExecutionClient:
         fok_flag = int(getattr(module, "SYMBOL_FILLING_FOK", 1))
         ioc_flag = int(getattr(module, "SYMBOL_FILLING_IOC", 2))
         if flags & fok_flag:
-            return int(getattr(module, "ORDER_FILLING_FOK"))
+            return int(module.ORDER_FILLING_FOK)
         if flags & ioc_flag:
-            return int(getattr(module, "ORDER_FILLING_IOC"))
-        return int(getattr(module, "ORDER_FILLING_RETURN"))
+            return int(module.ORDER_FILLING_IOC)
+        return int(module.ORDER_FILLING_RETURN)
 
     def _verify_protection(
         self,
@@ -189,7 +189,7 @@ class Mt5ExecutionClient:
             rows = (
                 self._module().positions_get(ticket=position_ticket)
                 if position_ticket
-                else module.positions_get(symbol=symbol)
+                else self._module().positions_get(symbol=symbol)
             )
         except Exception:
             return False
@@ -304,11 +304,11 @@ class Mt5ExecutionClient:
         if proposal.action is DecisionAction.BUY:
             if not (proposal.stop_loss < bid and proposal.take_profit > ask):
                 raise Mt5OrderRejected("BUY protection levels are on the wrong side of market")
-            order_type = int(getattr(module, "ORDER_TYPE_BUY"))
+            order_type = int(module.ORDER_TYPE_BUY)
         else:
             if not (proposal.stop_loss > ask and proposal.take_profit < bid):
                 raise Mt5OrderRejected("SELL protection levels are on the wrong side of market")
-            order_type = int(getattr(module, "ORDER_TYPE_SELL"))
+            order_type = int(module.ORDER_TYPE_SELL)
         if not all(
             (price / tick_size) == (price / tick_size).to_integral_value()
             for price in (proposal.entry_price, proposal.stop_loss, proposal.take_profit)
@@ -324,7 +324,7 @@ class Mt5ExecutionClient:
 
         comment = f"AITS-{idempotency_key[:20]}"
         request = {
-            "action": int(getattr(module, "TRADE_ACTION_DEAL")),
+            "action": int(module.TRADE_ACTION_DEAL),
             "symbol": symbol,
             "volume": float(volume),
             "type": order_type,
@@ -334,7 +334,7 @@ class Mt5ExecutionClient:
             "deviation": self._deviation,
             "magic": self._magic,
             "comment": comment,
-            "type_time": int(getattr(module, "ORDER_TIME_GTC")),
+            "type_time": int(module.ORDER_TIME_GTC),
             "type_filling": self._filling_type(symbol_info),
         }
         try:

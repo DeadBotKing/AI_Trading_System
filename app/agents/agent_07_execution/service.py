@@ -59,7 +59,7 @@ class Agent7ExecutionService:
             raise ValueError("now_utc must be UTC-aware")
         proposal_hash = proposal_sha256(proposal)
         idempotency_key = hashlib.sha256(
-            f"{proposal_hash}:mt5-market-order-v1".encode("utf-8")
+            f"{proposal_hash}:mt5-market-order-v1".encode()
         ).hexdigest()
         verified_account = self._mt5.account_snapshot()
         if verified_account != expected_account:
