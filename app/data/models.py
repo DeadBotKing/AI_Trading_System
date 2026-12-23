@@ -200,6 +200,31 @@ class RiskDecisionRecord(Base):
     created_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class RiskApprovalToken(Base):
+    __tablename__ = "risk_approval_tokens"
+    __table_args__ = (
+        CheckConstraint("expires_at_utc > created_at_utc", name="ck_risk_token_expiry"),
+        CheckConstraint(
+            "consumed_at_utc IS NULL OR consumed_at_utc >= created_at_utc",
+            name="ck_risk_token_consumed_time",
+        ),
+        Index("ix_risk_tokens_proposal_expiry", "proposal_sha256", "expires_at_utc"),
+    )
+    id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    proposal_sha256: Mapped[str] = mapped_column(
+        ForeignKey("trade_proposals.proposal_sha256"), nullable=False
+    )
+    account_login: Mapped[str] = mapped_column(String(32), nullable=False)
+    account_server: Mapped[str] = mapped_column(String(128), nullable=False)
+    instrument: Mapped[str] = mapped_column(String(32), nullable=False)
+    side: Mapped[str] = mapped_column(String(16), nullable=False)
+    volume: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class TradingEvent(Base):
     __tablename__ = "trading_events"
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
