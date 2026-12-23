@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_10_testing_evaluation.simulation import (
     BarExecutionSimulator,
     ExecutionCostModel,
