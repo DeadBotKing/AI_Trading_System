@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.data.models import DatasetSnapshot, EvaluationRun, FrozenPrediction, MarketRecord
+from app.data.point_in_time import MarketAvailabilityMode
 from app.data.snapshots import market_record_snapshot_member
 from app.domain.hashing import canonical_payload_sha256
 
@@ -71,8 +72,14 @@ class BarObservation:
         }
 
     @classmethod
-    def from_market_record(cls, record: MarketRecord) -> BarObservation:
-        """Build a point-in-time bar and its provenance from a persisted market revision."""
+    def from_market_record(
+        cls,
+        record: MarketRecord,
+        *,
+        availability_mode: MarketAvailabilityMode = "observed",
+        replay_delay: timedelta = timedelta(seconds=2),
+    ) -> BarObservation:
+        """Build a bar and provenance, optionally using synthetic candle-close replay."""
         if record.open is None or record.high is None or record.low is None or record.close is None:
             raise ValueError("market bar record is missing OHLC values")
         member = market_record_snapshot_member(record)
@@ -86,6 +93,13 @@ class BarObservation:
             available_at = available_at.replace(tzinfo=UTC)
         else:
             available_at = available_at.astimezone(UTC)
+        if availability_mode == "bar_close_replay":
+            interval = _TIMEFRAME_LENGTHS.get(record.timeframe or "")
+            if interval is None or replay_delay < timedelta(0):
+                raise ValueError("bar_close_replay requires a supported timeframe and non-negative delay")
+            available_at = event_time + interval + replay_delay
+        elif availability_mode != "observed":
+            raise ValueError(f"unsupported availability_mode: {availability_mode!r}")
         return cls(
             instrument=record.instrument,
             timeframe=record.timeframe or "",
@@ -101,6 +115,17 @@ class BarObservation:
             quality_flags=tuple(record.quality_flags or ()),
         )
 
+
+_TIMEFRAME_LENGTHS = {
+    "M1": timedelta(minutes=1),
+    "M5": timedelta(minutes=5),
+    "M15": timedelta(minutes=15),
+    "M30": timedelta(minutes=30),
+    "H1": timedelta(hours=1),
+    "H4": timedelta(hours=4),
+    "D1": timedelta(days=1),
+    "W1": timedelta(days=7),
+}
 
 Predictor = Callable[[Sequence[BarObservation], datetime], Mapping[str, Any]]
 Scorer = Callable[[Mapping[str, Any], BarObservation], Mapping[str, Any]]
@@ -234,12 +259,12 @@ class WalkForwardEvaluator:
                     raise EvaluationProtocolError(
                         "history contains data unavailable at prediction time"
                     )
-                prediction = dict(predictor(history, history[-1].event_time_utc))
+                prediction = dict(predictor(history, target.event_time_utc))
                 if not prediction:
                     raise EvaluationProtocolError("predictor returned an empty prediction")
                 prediction_payload = {
                     "step_index": target_index,
-                    "as_of_utc": history[-1].event_time_utc.isoformat(),
+                    "as_of_utc": target.event_time_utc.isoformat(),
                     "target_event_time_utc": target.event_time_utc.isoformat(),
                     "prediction": prediction,
                 }

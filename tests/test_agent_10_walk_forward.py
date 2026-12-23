@@ -69,7 +69,8 @@ def test_walk_forward_freezes_before_scoring_and_never_uses_final_holdout() -> N
 
     def predictor(history, as_of_utc):
         assert len(history) >= 3
-        assert history[-1].event_time_utc == as_of_utc
+        assert as_of_utc > history[-1].event_time_utc
+        assert history[-1].available_at_utc <= as_of_utc
         predictor_seen.append(as_of_utc)
         return {"predicted_close": str(history[-1].close + Decimal("0.0001"))}
 
@@ -253,3 +254,33 @@ def test_walk_forward_rejects_snapshot_missing_source_bar_members() -> None:
             seed=2,
         )
     engine.dispose()
+
+
+def test_bar_observation_from_market_record_supports_candle_close_replay() -> None:
+    event = START
+    record = MarketRecord(
+        record_key="fixture:replay-bar",
+        revision_no=1,
+        record_kind="bar",
+        instrument="EURUSD",
+        timeframe="M15",
+        event_time_utc=event,
+        available_at_utc=event + timedelta(days=30),
+        open=Decimal("1.1000"),
+        high=Decimal("1.1010"),
+        low=Decimal("1.0990"),
+        close=Decimal("1.1005"),
+        volume=Decimal("0"),
+        tick_volume=100,
+        spread_points=2,
+        source="fixture",
+        quality_flags=[],
+        source_metadata={},
+    )
+    bar = BarObservation.from_market_record(
+        record,
+        availability_mode="bar_close_replay",
+        replay_delay=timedelta(seconds=3),
+    )
+    assert bar.available_at_utc == event + timedelta(minutes=15, seconds=3)
+    assert bar.source_record_id == "fixture:replay-bar#r1"
