@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.agents.agent_05_forecasting.baseline import ForecastDirection, ForecastResult
 from app.domain.enums import DecisionAction
 
 REQUIRED_TIMEFRAMES = ("M5", "M15", "H1")
-DECISION_VERSION = "multi-timeframe-consensus-v1"
+DECISION_VERSION = "multi-timeframe-consensus-v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +67,8 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
     if len(instruments) != 1:
         return _no_trade("", "instrument_mismatch")
     instrument = forecasts[0].instrument
+    if not instrument.strip():
+        return _no_trade(instrument, "invalid_instrument")
 
     timeframe_names = [item.timeframe for item in forecasts]
     if len(timeframe_names) != len(set(timeframe_names)):
@@ -78,6 +80,14 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
     if len(timestamps) != 1:
         return _no_trade(instrument, "as_of_timestamp_mismatch")
     as_of_utc = forecasts[0].as_of_utc
+    if any(
+        item.as_of_utc.tzinfo is None
+        or item.as_of_utc.utcoffset() != UTC.utcoffset(item.as_of_utc)
+        for item in forecasts
+    ):
+        return _no_trade(instrument, "invalid_as_of_timestamp")
+    if any(not isinstance(item.direction, ForecastDirection) for item in forecasts):
+        return _no_trade(instrument, "invalid_forecast_direction")
 
     ordered = {item.timeframe: item for item in forecasts}
     if any(item.direction is ForecastDirection.INSUFFICIENT_DATA for item in forecasts):
