@@ -14,9 +14,7 @@ from app.agents.agent_09_research_learning.service import ResearchArtifactError
 
 NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 SOURCE_URL = "https://example.org/research/volatility-breakouts"
-SOURCE_TEXT = (
-    "Volatility-normalized breakout filters reduced false signals in range-bound markets."
-)
+SOURCE_TEXT = "Volatility-normalized breakout filters reduced false signals in range-bound markets."
 
 
 def _evidence() -> ResearchEvidence:
