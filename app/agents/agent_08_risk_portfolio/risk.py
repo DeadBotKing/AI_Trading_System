@@ -278,9 +278,7 @@ class RiskEvaluator:
         spread_ticks = (quote.ask - quote.bid) / contract.tick_size
         if spread_ticks > self._policy.max_spread_ticks:
             reasons.append("spread_limit_exceeded")
-        expected_entry = (
-            quote.ask if proposal.action is DecisionAction.BUY else quote.bid
-        )
+        expected_entry = quote.ask if proposal.action is DecisionAction.BUY else quote.bid
         if abs(proposal.entry_price - expected_entry) > contract.tick_size:
             reasons.append("proposal_entry_price_moved")
         if not all(
@@ -301,9 +299,7 @@ class RiskEvaluator:
             )
 
         tick_value = contract.tick_value_per_lot * contract.conversion_rate_to_account
-        round_turn_cost = (
-            contract.commission_per_lot_round_turn + contract.slippage_cost_per_lot
-        )
+        round_turn_cost = contract.commission_per_lot_round_turn + contract.slippage_cost_per_lot
         stop_ticks = stop_distance / contract.tick_size
         target_ticks = target_distance / contract.tick_size
         risk_per_lot = stop_ticks * tick_value + round_turn_cost

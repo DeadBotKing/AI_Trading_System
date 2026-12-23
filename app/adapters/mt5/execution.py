@@ -110,9 +110,7 @@ class Mt5ExecutionClient:
         terminal = module.terminal_info()
         raw = module.account_info()
         connected = (
-            terminal is not None
-            and bool(_value(terminal, "connected", False))
-            and raw is not None
+            terminal is not None and bool(_value(terminal, "connected", False)) and raw is not None
         )
         mode_value = _value(raw, "trade_mode") if raw is not None else None
         if mode_value == getattr(module, "ACCOUNT_TRADE_MODE_DEMO", object()):
@@ -281,15 +279,11 @@ class Mt5ExecutionClient:
             raise Mt5OrderRejected("approved volume violates broker volume limits")
 
         time_msc = _value(tick, "time_msc")
-        epoch_seconds = (
-            float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
-        )
+        epoch_seconds = float(time_msc) / 1000 if time_msc else float(_value(tick, "time"))
         observed_at = broker_epoch_to_utc(epoch_seconds, self._broker_timezone)
         if proposal.data_as_of_utc is not None and observed_at < proposal.data_as_of_utc:
             raise Mt5OrderRejected("MT5 quote predates proposal data timestamp")
-        if observed_at > now_utc or now_utc - observed_at > timedelta(
-            seconds=self._max_quote_age
-        ):
+        if observed_at > now_utc or now_utc - observed_at > timedelta(seconds=self._max_quote_age):
             raise Mt5OrderRejected("MT5 quote is stale or future-dated")
         bid = _decimal(_value(tick, "bid"), "bid")
         ask = _decimal(_value(tick, "ask"), "ask")
@@ -316,10 +310,13 @@ class Mt5ExecutionClient:
             raise Mt5OrderRejected("SL/TP prices are not aligned to broker tick size")
         stops_level = int(_value(symbol_info, "trade_stops_level", 0))
         minimum_stop_distance = point * Decimal(stops_level)
-        if min(
-            abs(expected_entry - proposal.stop_loss),
-            abs(proposal.take_profit - expected_entry),
-        ) < minimum_stop_distance:
+        if (
+            min(
+                abs(expected_entry - proposal.stop_loss),
+                abs(proposal.take_profit - expected_entry),
+            )
+            < minimum_stop_distance
+        ):
             raise Mt5OrderRejected("SL/TP is closer than broker minimum distance")
 
         comment = f"AITS-{idempotency_key[:20]}"
@@ -346,9 +343,7 @@ class Mt5ExecutionClient:
         check_retcode = int(_value(check, "retcode", -1))
         done_retcode = int(getattr(module, "TRADE_RETCODE_DONE", 10009))
         if check_retcode not in (0, done_retcode):
-            raise Mt5OrderRejected(
-                f"MT5 order_check rejected request with retcode {check_retcode}"
-            )
+            raise Mt5OrderRejected(f"MT5 order_check rejected request with retcode {check_retcode}")
 
         try:
             result = module.order_send(request)
@@ -357,9 +352,7 @@ class Mt5ExecutionClient:
                 "order_send raised after submission attempt; reconcile before retry"
             ) from exc
         if result is None:
-            raise Mt5ExecutionUnknown(
-                "order_send returned no result; reconcile before retry"
-            )
+            raise Mt5ExecutionUnknown("order_send returned no result; reconcile before retry")
         retcode = int(_value(result, "retcode", -1))
         partial_retcode = int(getattr(module, "TRADE_RETCODE_DONE_PARTIAL", 10010))
         placed_retcode = int(getattr(module, "TRADE_RETCODE_PLACED", 10008))
@@ -367,9 +360,7 @@ class Mt5ExecutionClient:
             raise Mt5OrderRejected(f"broker rejected order with retcode {retcode}")
 
         position_ticket_raw = _value(result, "position")
-        position_ticket = (
-            int(position_ticket_raw) if position_ticket_raw not in (None, 0) else None
-        )
+        position_ticket = int(position_ticket_raw) if position_ticket_raw not in (None, 0) else None
         protection_verified = self._verify_protection(
             symbol=symbol,
             position_ticket=position_ticket,
