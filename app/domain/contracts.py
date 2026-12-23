@@ -1,0 +1,131 @@
+"""Immutable, versioned contracts shared by agents."""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.domain.enums import AgentId, DecisionAction, Timeframe
+
+PositiveDecimal = Annotated[Decimal, Field(gt=Decimal("0"))]
+Probability = Annotated[Decimal, Field(ge=Decimal("0"), le=Decimal("1"))]
+
+
+class ContractModel(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, validate_assignment=True, str_strip_whitespace=True
+    )
+
+
+class AgentEnvelope(ContractModel):
+    schema_version: str = "1.0"
+    message_id: str = Field(min_length=1, max_length=128)
+    correlation_id: str = Field(min_length=1, max_length=128)
+    agent_id: AgentId
+    created_at_utc: datetime
+    instrument: str | None = Field(default=None, min_length=1, max_length=32)
+    timeframe: Timeframe | None = None
+    data_as_of_utc: datetime | None = None
+    model_version: str | None = None
+    strategy_version: str | None = None
+    confidence: Probability | None = None
+    warnings: tuple[str, ...] = ()
+    provenance: tuple[str, ...] = ()
+
+    @field_validator("created_at_utc", "data_as_of_utc")
+    @classmethod
+    def utc_only(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() != UTC.utcoffset(value):
+            raise ValueError("timestamps must be UTC-aware")
+        return value
+
+
+class MarketQuote(ContractModel):
+    instrument: str = Field(min_length=1, max_length=32)
+    bid: PositiveDecimal
+    ask: PositiveDecimal
+    observed_at_utc: datetime
+    source: str = Field(min_length=1, max_length=128)
+    source_time_epoch_ms: int | None = None
+    broker_timezone: str | None = None
+    broker_time: datetime | None = None
+
+    @field_validator("observed_at_utc")
+    @classmethod
+    def utc_only(cls, value: datetime) -> datetime:
+        if value.utcoffset() != UTC.utcoffset(value):
+            raise ValueError("observed_at_utc must be UTC-aware")
+        return value
+
+    @field_validator("broker_time")
+    @classmethod
+    def broker_time_must_be_aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("broker_time must be timezone-aware")
+        return value
+
+    @model_validator(mode="after")
+    def valid_spread(self) -> "MarketQuote":
+        if self.ask < self.bid:
+            raise ValueError("ask cannot be lower than bid")
+        return self
+
+
+class TradeDecision(AgentEnvelope):
+    agent_id: AgentId = AgentId.AGENT_06_DECISION
+    action: DecisionAction
+    thesis: str = Field(min_length=1, max_length=4000)
+    entry_price: PositiveDecimal | None = None
+    stop_loss: PositiveDecimal | None = None
+    take_profit: PositiveDecimal | None = None
+    expires_at_utc: datetime | None = None
+    invalidation_conditions: tuple[str, ...] = ()
+
+    @field_validator("expires_at_utc")
+    @classmethod
+    def expiry_utc_only(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() != UTC.utcoffset(value):
+            raise ValueError("expires_at_utc must be UTC-aware")
+        return value
+
+    @model_validator(mode="after")
+    def validate_levels(self) -> "TradeDecision":
+        levels = (self.entry_price, self.stop_loss, self.take_profit)
+        if self.action in (DecisionAction.BUY, DecisionAction.SELL):
+            if any(v is None for v in levels) or self.expires_at_utc is None:
+                raise ValueError("BUY/SELL requires entry, stop, target and expiry")
+            assert (
+                self.entry_price is not None
+                and self.stop_loss is not None
+                and self.take_profit is not None
+            )
+            if (
+                self.action is DecisionAction.BUY
+                and not self.stop_loss < self.entry_price < self.take_profit
+            ):
+                raise ValueError("BUY requires stop_loss < entry_price < take_profit")
+            if (
+                self.action is DecisionAction.SELL
+                and not self.take_profit < self.entry_price < self.stop_loss
+            ):
+                raise ValueError("SELL requires take_profit < entry_price < stop_loss")
+        elif any(v is not None for v in levels) or self.expires_at_utc is not None:
+            raise ValueError("HOLD/NO_TRADE cannot contain executable price levels")
+        return self
+
+
+class RiskDecision(AgentEnvelope):
+    """Risk result record only; it does not mint an approval token."""
+
+    agent_id: AgentId = AgentId.AGENT_08_RISK_PORTFOLIO
+    approved: bool
+    proposal_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    reason_codes: tuple[str, ...] = ()
+    expires_at_utc: datetime | None = None
+
+    @model_validator(mode="after")
+    def approved_result_has_expiry(self) -> "RiskDecision":
+        if self.approved and self.expires_at_utc is None:
+            raise ValueError("approved risk decision requires an expiry")
+        return self

@@ -15,10 +15,15 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
+coverage.xml
 dist/
 build/
 *.egg-info/
+.tox/
+.nox/
+.hypothesis/
 
 # Runtime data
 logs/
@@ -41,3 +46,6 @@ models/downloaded/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local MT5 CSV exports
+exports/

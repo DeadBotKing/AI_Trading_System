@@ -25,51 +25,57 @@ Use clean architecture, dependency injection, typed interfaces, Pydantic schemas
 
 ## 3. Milestone sequence
 
+The sequence below supersedes the earlier M9/M10 numbering.
+
 **M0 — Repository foundation**
-- Python project metadata, lint/type/test configuration, pre-commit optional, CI, .gitignore, .env.example, README and package structure.
+- Python project metadata, lint/type/test configuration, CI, .gitignore, .env.example, README and package structure.
 - No secrets or real broker credentials.
 
 **M1 — Domain contracts and safety core**
-- Typed schemas for instruments, quotes, bars, news, features, forecasts, trade proposals, risk decisions and order lifecycle.
-- State machine, configuration validation, kill switch and demo-only guard.
-- Unit tests proving live-account rejection and invalid/stale data abstention.
+- Typed schemas for market/news/features/forecasts/proposals/risk/supervisor evidence/order lifecycle.
+- State machine, configuration validation, kill switch and demo-only guard; fail-closed tests.
 
-**M2 — Persistence and point-in-time data service**
-- Database migrations and repositories.
-- Market/news schema, immutable snapshots and point-in-time query API.
-- Tests proving records after as-of time are inaccessible.
+**M2 — Persistence and point-in-time data**
+- Database migrations, repositories, immutable snapshots, decision journal and as-of query API.
+- Tests proving future records are inaccessible.
 
-**M3 — MT5 read-only integration**
-- Terminal connection, demo-account identification, symbol discovery, broker metadata and historical/live market data.
-- No order submission yet.
-- Mock adapter for CI and tests.
+**M3 — MT5 read-only integration and data bridge**
+- Demo identity, symbol/contract discovery, quotes, bars and history.
+- Authenticated read-only local API/export; no order submission and no public exposure.
 
 **M4 — Agents 1–4**
-- Data collection, quantitative features, news collection adapter framework and news intelligence.
-- Provider interfaces; do not hard-code paid API keys or scrape against terms.
+- Market/news ingestion, quantitative features and news intelligence with contract/integration tests.
 
 **M5 — Agents 5–6**
-- Forecast baselines, evaluation metrics, decision proposal and NO_TRADE behaviour.
-- Walk-forward training discipline.
+- Forecast baselines, calibration reporting, trade proposals and NO_TRADE behaviour.
 
 **M6 — Agents 9–10 research/evaluation**
-- Point-in-time simulation, frozen predictions, cost-aware broker simulator, reports and immutable holdout controls.
-- This milestone must pass leakage tests before any automated execution work.
+- Sequential point-in-time simulation, frozen predictions, cost-aware broker simulator, reports and sealed holdout.
+- Leakage tests must pass before automated execution work.
 
 **M7 — Agent 8 risk engine**
-- Deterministic sizing, exposure, limits, one-time approval token and independent tests.
+- Deterministic sizing, exposure, limits, one-time payload-bound approval token and independent tests.
 
 **M8 — Agent 7 demo execution**
-- Only after all previous safety tests pass.
-- Implement order_check, idempotency, order submission, reconciliation and emergency stop.
-- Add integration tests using mocks; live-account rejection must be proven.
+- Only after previous safety tests pass; order_check, idempotency, submission, reconciliation and emergency stop.
+- Mock integration tests; live-account rejection must be proven.
 
-**M9 — API and local web dashboard**
+**M9 — Master Supervisor**
+- Immutable pre-outcome decision packets and advisory reviews; separate append-only post-outcome assessments.
+- Evidence-based fault taxonomy, sample-size/uncertainty reporting, agent scorecards and recurring-pattern analysis.
+- Recommendations to Agent 9; Agent 10 independently evaluates candidates.
+- Read-only permissions, supervisor self-evaluation and operator-approved promotion bound to exact candidate hash.
+- No order, risk-token, active-configuration or registry-alias authority.
+
+**M10 — API and local web dashboard**
 - Monitoring, configuration, backtesting, audit and operator controls.
-- UI cannot bypass backend gates.
+- Supervisor workspace and manual ChatGPT-analysis journal; UI cannot bypass backend gates.
 
-**M10 — Windows packaging and commissioning**
-- Setup/doctor/start/stop scripts, hardware detection, backups, operator manual and full acceptance test on Windows 11.
+**M11 — Windows packaging and commissioning**
+- Setup/doctor/start/stop scripts, hardware detection, backups, operator manual and full Windows 11 acceptance.
+- Preserve supervisor/decision journals and immutable evaluation artifacts through updates/restores.
+
+The interim operator-assisted workflow can be used before these milestones are complete: the operator supplies MT5 desktop snapshots/exports to ChatGPT, verifies current market and broker constraints, and manually executes any demo trade. It is not continuous monitoring or automated execution.
 
 ## 4. Non-negotiable restrictions
 

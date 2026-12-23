@@ -1,0 +1,573 @@
+"""Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
+from app.core.safety import DemoOnlyConfig, SafetyViolation
+from app.data.models import Base, Instrument, MarketRecord
+from app.domain.contracts import MarketQuote
+from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
+from app.services.broker_time import broker_epoch_to_utc
+from app.services.mt5_data_bridge import (
+    export_bars_csv,
+    find_bar_gap_candidates,
+    ingest_available_history,
+    persist_bars,
+    persist_quote,
+    persist_symbol_metadata,
+    quote_is_stale,
+)
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+
+class FakeMt5:
+    ACCOUNT_TRADE_MODE_DEMO = 0
+    ACCOUNT_TRADE_MODE_CONTEST = 1
+    ACCOUNT_TRADE_MODE_REAL = 2
+    TIMEFRAME_M5 = 5
+
+    def __init__(self, *, login: int = 123456, trade_mode: int = 0) -> None:
+        self.login = login
+        self.trade_mode = trade_mode
+        self.shutdown_called = False
+
+    def initialize(self, **kwargs: object) -> bool:
+        return True
+
+    def shutdown(self) -> None:
+        self.shutdown_called = True
+
+    def terminal_info(self) -> object:
+        return SimpleNamespace(connected=True, maxbars=1000)
+
+    def account_info(self) -> object:
+        return SimpleNamespace(login=self.login, server="Broker-Demo", trade_mode=self.trade_mode)
+
+    def last_error(self) -> tuple[int, str]:
+        return (0, "ok")
+
+    def symbols_get(self) -> tuple[object, ...]:
+        return (SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="EURUSD"))
+
+    def symbol_info(self, symbol: str) -> object:
+        return SimpleNamespace(
+            name=symbol,
+            description="fixture",
+            currency_base="EUR",
+            currency_profit="USD",
+            currency_margin="USD",
+            trade_contract_size=100000.0,
+            point=0.00001,
+            digits=5,
+            trade_tick_size=0.00001,
+            trade_tick_value=1.0,
+            volume_min=0.01,
+            volume_max=100.0,
+            volume_step=0.01,
+            trade_stops_level=10,
+            trade_freeze_level=0,
+            trade_mode=4,
+        )
+
+    def symbol_info_tick(self, symbol: str) -> object:
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        return SimpleNamespace(time_msc=now_ms, bid=1.1, ask=1.1002)
+
+    def copy_rates_from_pos(
+        self, symbol: str, timeframe: int, start_pos: int, count: int
+    ) -> tuple[object, ...]:
+        later = int(datetime(2026, 1, 1, 0, 5, tzinfo=UTC).timestamp())
+        earlier = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp())
+        rows = (
+            SimpleNamespace(
+                time=later,
+                open=1.1,
+                high=1.2,
+                low=1.0,
+                close=1.15,
+                tick_volume=100,
+                spread=2,
+                real_volume=0,
+            ),
+            SimpleNamespace(
+                time=earlier,
+                open=1.0,
+                high=1.1,
+                low=0.9,
+                close=1.05,
+                tick_volume=90,
+                spread=1,
+                real_volume=0,
+            ),
+        )
+        return rows[:count]
+
+    def copy_rates_range(
+        self, symbol: str, timeframe: int, start: datetime, end: datetime
+    ) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                time=int(datetime(2026, 1, 1, 2, tzinfo=UTC).timestamp()),
+                open=1.1,
+                high=1.2,
+                low=1.0,
+                close=1.15,
+                tick_volume=100,
+                spread=2,
+                real_volume=0,
+            ),
+        )
+
+
+def config() -> DemoOnlyConfig:
+    return DemoOnlyConfig(
+        trading_mode=TradeMode.DEMO,
+        live_trading_enabled=False,
+        kill_switch_active=False,
+        expected_demo_login=123456,
+        expected_demo_server="Broker-Demo",
+    )
+
+
+def test_client_connects_only_to_exact_demo_account() -> None:
+    module = FakeMt5()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    snapshot = client.connect()
+    assert snapshot.trade_mode is AccountTradeMode.DEMO
+    assert client.symbols() == ("EURUSD", "XAUUSD")
+    client.close()
+    assert module.shutdown_called
+
+
+@pytest.mark.parametrize(
+    ("login", "trade_mode"),
+    [(999999, 0), (123456, 2), (123456, 1)],
+)
+def test_client_rejects_mismatched_or_non_demo_account(login: int, trade_mode: int) -> None:
+    module = FakeMt5(login=login, trade_mode=trade_mode)
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    with pytest.raises(SafetyViolation):
+        client.connect()
+    assert module.shutdown_called
+
+
+def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    quote = client.quote("EURUSD")
+    bars = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    assert quote.ask > quote.bid
+    assert quote.observed_at_utc.tzinfo == UTC
+    assert len(bars) == 1
+    assert bars[0].close == Decimal("1.15")
+    assert bars[0].quality_flags == ()
+    assert bars[0].available_at_utc.tzinfo == UTC
+    client.close()
+
+
+@pytest.mark.parametrize(
+    ("broker_wall", "expected_utc"),
+    [
+        (datetime(2026, 1, 1, 2, 0), datetime(2026, 1, 1, 0, 0, tzinfo=UTC)),
+        (datetime(2026, 7, 1, 3, 0), datetime(2026, 7, 1, 0, 0, tzinfo=UTC)),
+    ],
+)
+def test_broker_timezone_normalization_handles_winter_and_summer(
+    broker_wall: datetime, expected_utc: datetime
+) -> None:
+    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
+    assert broker_epoch_to_utc(epoch, "Europe/Athens") == expected_utc
+
+
+@pytest.mark.parametrize(
+    "broker_wall",
+    [datetime(2026, 3, 29, 3, 30), datetime(2026, 10, 25, 3, 30)],
+)
+def test_broker_timezone_normalization_rejects_dst_gaps_and_folds(
+    broker_wall: datetime,
+) -> None:
+    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
+    with pytest.raises(ValueError, match="DST"):
+        broker_epoch_to_utc(epoch, "Europe/Athens")
+
+
+def test_broker_timezone_normalization_rejects_unknown_zone() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        broker_epoch_to_utc(1_767_225_600, "Not/A_Real_Zone")
+
+
+def test_history_rejects_future_dated_bars() -> None:
+    class FutureRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            future = int((datetime.now(UTC) + timedelta(hours=4)).timestamp())
+            return (
+                SimpleNamespace(
+                    time=future,
+                    open=1.1,
+                    high=1.2,
+                    low=1.0,
+                    close=1.15,
+                    tick_volume=100,
+                    spread=2,
+                    real_volume=0,
+                ),
+            )
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=FutureRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="future-dated bars"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    client.close()
+
+
+def test_client_exposes_no_order_submission_method() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    assert not hasattr(client, "order_send")
+    assert not hasattr(client, "order_check")
+
+
+def test_bar_range_requires_utc_and_positive_order() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with pytest.raises(ValueError):
+        client.bars(
+            "EURUSD",
+            Timeframe.M5,
+            datetime(2026, 1, 1),
+            datetime(2026, 1, 2, tzinfo=UTC),
+        )
+    with pytest.raises(ValueError):
+        client.bars(
+            "EURUSD",
+            Timeframe.M5,
+            datetime(2026, 1, 2, tzinfo=UTC),
+            datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    client.close()
+
+
+def test_data_bridge_persists_broker_metadata_and_idempotent_bars() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    bars = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    with Session(engine) as session:
+        instrument = persist_symbol_metadata(session, metadata)
+        first = persist_bars(session, bars)
+        second = persist_bars(session, bars)
+        session.commit()
+        assert instrument.asset_class == "unknown"
+        assert instrument.contract_spec["contract_size"] == "100000.0"
+        assert first.inserted == 1 and first.duplicates == 0
+        assert second.inserted == 0 and second.duplicates == 1
+        stored = session.scalars(select(MarketRecord)).one()
+        assert stored.source_metadata["broker_timezone"] == "Europe/Athens"
+        assert isinstance(stored.source_metadata["source_time_epoch"], int)
+        assert len(session.scalars(select(Instrument)).all()) == 1
+    client.close()
+    engine.dispose()
+
+
+def test_stale_and_future_quotes_are_not_marked_fresh() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    quote = client.quote("EURUSD")
+    now = quote.observed_at_utc + timedelta(seconds=30)
+    assert quote_is_stale(quote, now_utc=now, max_age=timedelta(seconds=5))
+    assert quote_is_stale(quote, now_utc=quote.observed_at_utc - timedelta(seconds=1))
+    assert not quote_is_stale(quote, now_utc=quote.observed_at_utc + timedelta(seconds=1))
+    client.close()
+
+
+def test_gap_candidates_are_reported_without_claiming_session_adjustment() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    first = client.bars(
+        "EURUSD",
+        Timeframe.M5,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+    )[0]
+    second = type(first)(
+        instrument=first.instrument,
+        timeframe=first.timeframe,
+        open_time_utc=first.open_time_utc + timedelta(minutes=20),
+        available_at_utc=first.available_at_utc,
+        open=first.open,
+        high=first.high,
+        low=first.low,
+        close=first.close,
+        tick_volume=first.tick_volume,
+        spread_points=first.spread_points,
+        real_volume=first.real_volume,
+        quality_flags=first.quality_flags,
+    )
+    gaps = find_bar_gap_candidates([first, second], expected_interval=timedelta(minutes=5))
+    assert len(gaps) == 1
+    assert gaps[0].missing_intervals == 3
+    client.close()
+
+
+def test_available_history_returns_sorted_maximum_terminal_snapshot() -> None:
+    module = FakeMt5()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=2)
+    assert len(batch.bars) == 2
+    assert batch.bars[0].open_time_utc < batch.bars[1].open_time_utc
+    assert batch.requested_max_bars == 2
+    assert batch.terminal_max_bars == 1000
+    assert batch.limit_reached is True
+    assert batch.oldest_open_time_utc == batch.bars[0].open_time_utc
+    assert batch.newest_open_time_utc == batch.bars[-1].open_time_utc
+    client.close()
+
+
+def test_available_history_rejects_invalid_limit() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with pytest.raises(ValueError):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=0)
+    client.close()
+
+
+def test_history_ingestion_persists_all_bars_and_reports_coverage() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    with Session(engine) as session:
+        report = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
+        session.commit()
+        assert report.returned_bars == 2
+        assert report.inserted_bars == 2
+        assert report.duplicate_bars == 0
+        assert report.oldest_open_time_utc is not None
+        assert report.newest_open_time_utc is not None
+        assert report.limit_reached is False
+        again = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
+        session.commit()
+        assert again.inserted_bars == 0
+        assert again.duplicate_bars == 2
+        assert len(session.scalars(select(MarketRecord)).all()) == 2
+    client.close()
+    engine.dispose()
+
+
+def test_read_only_data_remains_available_when_execution_kill_switch_is_active() -> None:
+    guarded = DemoOnlyConfig(
+        trading_mode=TradeMode.DEMO,
+        live_trading_enabled=False,
+        kill_switch_active=True,
+        expected_demo_login=123456,
+        expected_demo_server="Broker-Demo",
+    )
+    client = Mt5ReadOnlyClient(guarded, mt5_module=FakeMt5())
+    client.connect()
+    assert client.symbols() == ("EURUSD", "XAUUSD")
+    client.close()
+
+
+def test_available_history_rejects_duplicate_bar_timestamps() -> None:
+    class DuplicateRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            row = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)[0]
+            return (row, row)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=DuplicateRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="duplicate bar open timestamps"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    client.close()
+
+
+def test_available_history_rejects_non_finite_prices() -> None:
+    class NonFiniteRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            row = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)[0]
+            return (SimpleNamespace(**{**vars(row), "high": float("nan")}),)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=NonFiniteRows())
+    client.connect()
+    with pytest.raises(Mt5ReadError, match="non-finite"):
+        client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    client.close()
+
+
+def test_quote_snapshots_are_append_only_and_stale_quotes_are_flagged() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    quote = MarketQuote(
+        instrument="EURUSD",
+        bid=Decimal("1.1000"),
+        ask=Decimal("1.1002"),
+        observed_at_utc=datetime(2026, 1, 1, tzinfo=UTC),
+        source="MetaTrader5",
+    )
+    received = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+    with Session(engine) as session:
+        first = persist_quote(
+            session, quote, received_at_utc=received, max_age=timedelta(seconds=5)
+        )
+        second = persist_quote(
+            session, quote, received_at_utc=received, max_age=timedelta(seconds=5)
+        )
+        session.commit()
+        record = session.scalar(select(MarketRecord).where(MarketRecord.record_kind == "tick"))
+        assert first.inserted == 1 and first.duplicates == 0
+        assert second.inserted == 0 and second.duplicates == 1
+        assert record is not None
+        assert record.bid == Decimal("1.1000")
+        assert record.ask == Decimal("1.1002")
+        assert record.quality_flags == ["STALE_QUOTE"]
+    with Session(engine) as session:
+        future_quote = MarketQuote(
+            instrument="EURUSD",
+            bid=Decimal("1.1000"),
+            ask=Decimal("1.1002"),
+            observed_at_utc=received + timedelta(seconds=1),
+            source="MetaTrader5",
+        )
+        with pytest.raises(ValueError, match="future-dated"):
+            persist_quote(session, future_quote, received_at_utc=received)
+    engine.dispose()
+
+
+def test_bar_persistence_keeps_tick_volume_and_spread() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bars = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars
+    with Session(engine) as session:
+        persist_bars(session, bars)
+        session.commit()
+        records = session.scalars(select(MarketRecord)).all()
+        assert records[0].tick_volume == 90
+        assert records[0].spread_points == 1
+    client.close()
+    engine.dispose()
+
+
+def test_history_normalizer_supports_numpy_structured_record_shape() -> None:
+    class StructuredRow:
+        def __init__(self) -> None:
+            self.dtype = SimpleNamespace(
+                names=(
+                    "time",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "tick_volume",
+                    "spread",
+                    "real_volume",
+                )
+            )
+            self.values = {
+                "time": int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                "open": 1.0,
+                "high": 1.1,
+                "low": 0.9,
+                "close": 1.05,
+                "tick_volume": 10,
+                "spread": 2,
+                "real_volume": 0.0,
+            }
+
+        def __getitem__(self, key: str) -> object:
+            return self.values[key]
+
+    class StructuredRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            return (StructuredRow(),)
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=StructuredRows())
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+    assert len(batch.bars) == 1
+    assert batch.bars[0].tick_volume == 10
+    client.close()
+
+
+def test_bar_persistence_rejects_impossible_high_low_range() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    valid = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    invalid = type(valid)(
+        instrument=valid.instrument,
+        timeframe=valid.timeframe,
+        open_time_utc=valid.open_time_utc + timedelta(minutes=5),
+        available_at_utc=valid.available_at_utc,
+        open=valid.open,
+        high=Decimal("0.8"),
+        low=Decimal("1.0"),
+        close=valid.close,
+        tick_volume=valid.tick_volume,
+        spread_points=valid.spread_points,
+        real_volume=valid.real_volume,
+        quality_flags=("OHLC_HIGH_INVALID", "OHLC_LOW_INVALID"),
+    )
+    with Session(engine) as session:
+        result = persist_bars(session, [invalid])
+        session.commit()
+        assert result.inserted == 0
+        assert result.duplicates == 0
+        assert result.rejected == 1
+        assert session.scalars(select(MarketRecord)).all() == []
+    client.close()
+    engine.dispose()
+
+
+def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) -> None:
+    import csv
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bars = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars
+    output = tmp_path / "exports" / "eurusd_m5.csv"
+    with Session(engine) as session:
+        persist_bars(session, bars)
+        session.commit()
+        report = export_bars_csv(session, "EURUSD", Timeframe.M5, output)
+        assert report.rows_exported == 2
+        assert report.oldest_open_time_utc == bars[0].open_time_utc
+        assert report.newest_open_time_utc == bars[1].open_time_utc
+        with output.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == 2
+        assert rows[0]["tick_volume"] == "90"
+        assert rows[0]["spread_points"] == "1"
+        assert Decimal(rows[0]["real_volume"]) == Decimal("0")
+        with pytest.raises(FileExistsError):
+            export_bars_csv(session, "EURUSD", Timeframe.M5, output)
+    client.close()
+    engine.dispose()

@@ -85,3 +85,9 @@ The initial target is at least three years of historical market data per instrum
 - Do not fabricate, extrapolate or silently supplement missing history. Any external data source requires a separate proposal and approval covering licensing/terms, provenance, symbol mapping and feed reconciliation.
 - If more than three years is available, preserve the measured availability and document the selected evaluation window/rationale. Maintain chronological walk-forward evaluation and an untouched final holdout within the available dataset; Agent 9 must not access the holdout during research/tuning.
 - Every report must state actual coverage and material data-quality limitations alongside metrics.
+
+## 11. Master Supervisor evaluation and ChatGPT-assisted analysis replay
+
+The Master Supervisor must be evaluated as a component, not assumed correct. For every replay timestamp, freeze the evaluated agents' decision packet and the supervisor's pre-outcome review before revealing later market outcomes. A separate post-outcome scorer may then append the outcome assessment. Evaluate diagnostic precision/recall where labels are supportable, confidence calibration, evidence traceability, reproducibility, false-positive/negative rates, latency and out-of-sample impact of recommendations versus unchanged baselines.
+
+The interim ChatGPT-assisted workflow should use the same replay discipline when records are available: persist exact input snapshot and analysis output before linking later market/trade outcomes. Record model identity and prompt/template version when available; unknown metadata must remain unknown. Do not assume ChatGPT model behavior is deterministic across sessions. Do not tune against the final holdout. No one losing trade is sufficient evidence to change a strategy or label an agent faulty. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).

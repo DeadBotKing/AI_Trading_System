@@ -63,3 +63,59 @@ Every experiment and report must reference immutable market-data snapshot IDs, n
 - Implement the durable job/event queue using PostgreSQL and use an in-process scheduler. Redis is not a v1 dependency and must not be required by installation, runtime health checks, tests or documentation.
 - TimescaleDB is optional. Consider it only after identifying a concrete workload need and verifying a reliable Windows deployment/upgrade path; the system must operate on PostgreSQL without it.
 - Keep data access behind repository/service interfaces; agent business logic must not depend on database-specific details. Use versioned migrations and tested backup/restore procedures.
+
+## 8. Supervisory and interim-analysis data domains
+
+Add append-only, versioned records for `decision_snapshots`, `supervisor_reviews`, `supervisor_findings`, `supervisor_recommendations`, `supervisor_candidate_evaluations`, `manual_analyst_sessions`, `manual_analyst_outcomes` and `supervisor_approvals`. Decision snapshots and pre-outcome reviews must be immutable and hashed before outcome reveal. Post-outcome assessments append later evidence without rewriting the original packet. Store as-of boundaries, source snapshot IDs, agent/model/prompt/strategy/configuration versions, evidence references, review stage, confidence, sample size and content hashes. Human approvals bind to an exact candidate hash and retain rollback references.
+
+The supervisor receives read-only, capability-scoped evidence; it cannot write active strategies, risk limits, orders or registry aliases. Preserve strict separation between pre-outcome inputs and post-outcome labels. Do not store broker credentials or unnecessary account identifiers. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
+
+
+## 9. M2 implementation record (2026-12-21)
+
+M2 introduces the first executable persistence layer:
+- Native PostgreSQL with psycopg 3 is mandatory; TimescaleDB and Redis remain unnecessary for v1.
+- Alembic revision `0001_m2` creates the initial domain schema. Migrations require `DATABASE_URL`; do not run them against a production database without a verified backup.
+- SQLAlchemy repositories and `SqlAlchemyUnitOfWork` isolate persistence from agent logic.
+- `cycle_checkpoints` implements M1's versioned checkpoint storage contract. The in-memory checkpoint adapter remains test-only.
+- `durable_jobs` provides idempotent enqueue and transaction-scoped worker claiming with `FOR UPDATE SKIP LOCKED`.
+- Market records and news article revisions are append-only and carry separate event/publication and availability/ingestion timestamps.
+- `PointInTimeDataService` exposes the latest revision that was both event-visible and available by the supplied UTC `as_of_utc`. It is read-only and is the intended historical-data boundary for later backtesting.
+- `dataset_snapshots` store a canonical query specification and member manifest with SHA-256; database triggers reject updates/deletes for selected immutable records.
+- Full-text news retention remains governed by source licensing; records may retain references and content hashes instead.
+
+### Local migration commands (PowerShell)
+
+```powershell
+python -m pip install -e ".[dev]"
+$env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/ai_trading_system"
+alembic upgrade head
+alembic current
+```
+
+Replace the connection values locally; never commit credentials. Before applying a migration to an existing installation, take and verify a PostgreSQL backup. PostgreSQL setup, backup/restore and Windows target-machine behavior are not validated by CI alone.
+
+
+## 10. M3 MT5 history ingestion
+
+The read-only MT5 adapter uses `copy_rates_from_pos` with a bounded maximum request (default 1,000,000 bars; hard ceiling 2,000,000) to retrieve the oldest-to-newest history exposed by the running terminal for each symbol/timeframe. It also reads the terminal's `maxbars` value when available. `HistoryBatch.limit_reached` is a warning that the request or terminal cap may have truncated the sample; it is not proof that the broker has no older data.
+
+The `ingest_available_history` service persists broker contract metadata and all returned bars. Market bars use deterministic broker/symbol/timeframe/open-time keys and append-only insert semantics. PostgreSQL and SQLite use bounded `ON CONFLICT DO NOTHING` batches; duplicate rows are counted, never updated. Bars with an impossible high-below-low range are rejected and counted rather than violating the database constraint; other OHLC quality flags remain attached to retained source rows. The M3 follow-up migration adds nullable `tick_volume` and `spread_points` fields so the adapter does not discard MT5 bar provenance; the existing `volume` field stores MT5 real volume. The history-sync command also persists one quote snapshot per symbol using its event timestamp and ingestion timestamp. Stale quotes are retained with a `STALE_QUOTE` quality flag; future-dated quotes are rejected. The caller owns the database transaction and commits each symbol/timeframe separately.
+
+The ingestion report includes:
+- requested and terminal maximum bar limits;
+- returned, inserted and duplicate bar counts;
+- oldest and newest UTC bar-open timestamps;
+- count of bars carrying quality flags;
+- candidate gaps based on the timeframe interval.
+
+Gap candidates are deliberately not auto-filled or automatically called errors because weekends, holidays, sessions and broker-specific trading schedules can create legitimate gaps. The M3 service does not infer a market calendar.
+
+### Maximum-history limitation
+
+MT5 Python history is limited by the history currently exposed by the terminal and its **Max. bars in chart** setting. Set that option to the largest supported value/Unlimited in MT5, restart the terminal if needed, and rerun the doctor/history sync. If the returned count reaches either the configured request cap or terminal limit, the report marks `limit_reached=true`. No external price source is merged into MT5 data.
+
+
+### CSV export
+
+`export_bars_csv` streams persisted bars in chronological order to an atomic CSV file; it does not load the full query result into memory. The export preserves event/availability timestamps, OHLC, real volume, tick volume, spread points, source and quality flags. Existing files are not overwritten unless the operator explicitly opts in. CSV export reads PostgreSQL only and does not require an active MT5 terminal.
