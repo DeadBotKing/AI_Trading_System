@@ -20,6 +20,11 @@ from app.domain.enums import Timeframe
 from scripts.mt5_common import load_local_env
 
 _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
+_TIMEFRAME_MINUTES = {
+    Timeframe.M5: 5,
+    Timeframe.M15: 15,
+    Timeframe.H1: 60,
+}
 
 
 def _build_report(
@@ -157,7 +162,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbols", default="EURUSD_i,XAUUSD_i")
     parser.add_argument("--output", default="reports/agent_decisions.md")
-    parser.add_argument("--horizon-bars", type=int, default=12)
+    parser.add_argument(
+        "--horizon-bars",
+        type=int,
+        default=12,
+        help="forecast horizon in M5 bars; converted to the same elapsed horizon for M15/H1",
+    )
     args = parser.parse_args()
 
     database_url = os.getenv("DATABASE_URL", "").strip()
@@ -167,6 +177,20 @@ def main() -> int:
     symbols = [item.strip() for item in args.symbols.split(",") if item.strip()]
     if not symbols:
         parser.error("at least one symbol is required")
+    if not 1 <= args.horizon_bars <= 1000:
+        parser.error("--horizon-bars must be between 1 and 1000")
+    horizon_minutes = args.horizon_bars * _TIMEFRAME_MINUTES[Timeframe.M5]
+    horizon_bars_by_timeframe: dict[Timeframe, int] = {}
+    for timeframe in _REQUIRED_TIMEFRAMES:
+        interval_minutes = _TIMEFRAME_MINUTES[timeframe]
+        if horizon_minutes % interval_minutes:
+            parser.error(
+                "--horizon-bars must produce an exact common horizon across M5, M15 and H1"
+            )
+        timeframe_horizon = horizon_minutes // interval_minutes
+        if not 1 <= timeframe_horizon <= 1000:
+            parser.error("converted timeframe horizon must be between 1 and 1000 bars")
+        horizon_bars_by_timeframe[timeframe] = timeframe_horizon
 
     generated_at = datetime.now(UTC)
     engine = build_engine(database_url)
@@ -211,7 +235,12 @@ def main() -> int:
                                 timeframe=timeframe,
                                 bars=closed_bars,
                                 as_of_utc=generated_at,
-                                horizon_bars=args.horizon_bars,
+                                horizon_bars=horizon_bars_by_timeframe[timeframe],
+                                data_quality_status=(
+                                    features.values.get("data_quality_status")
+                                    if isinstance(features.values.get("data_quality_status"), str)
+                                    else None
+                                ),
                             )
                         )
                     except Exception as statistical_exc:
@@ -225,7 +254,10 @@ def main() -> int:
                     else:
                         try:
                             scenario_forecasts[symbol].append(
-                                scenario_forecaster.forecast(features)
+                                scenario_forecaster.forecast(
+                                    features,
+                                    horizon_bars=horizon_bars_by_timeframe[timeframe],
+                                )
                             )
                         except Exception as model_exc:
                             scenario_errors[(symbol, timeframe)] = (

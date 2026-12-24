@@ -154,7 +154,7 @@ class WalkForwardResult:
 class WalkForwardEvaluator:
     """Run sequential replay with an untouched final holdout and immutable freezes."""
 
-    PROTOCOL_VERSION = "walk-forward-sequential-v1"
+    PROTOCOL_VERSION = "walk-forward-sequential-v2"
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._sessions = session_factory
@@ -289,6 +289,7 @@ class WalkForwardEvaluator:
                     "history_observation_count": len(history),
                     "prior_bars_excluded_as_unavailable": len(prior_bars) - len(history),
                     "latest_history_event_time_utc": history[-1].event_time_utc.isoformat(),
+                    "latest_history_available_at_utc": history[-1].available_at_utc.isoformat(),
                     "prediction": prediction,
                 }
                 prediction_hash = canonical_payload_sha256(prediction_payload)
