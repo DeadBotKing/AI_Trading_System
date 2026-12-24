@@ -19,6 +19,7 @@ class FakeProvider:
         self.calls.append((title, text, schema))
         return self.result
 
+
 AS_OF = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
 
