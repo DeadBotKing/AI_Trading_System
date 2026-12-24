@@ -33,9 +33,16 @@ class FakeMt5:
     POSITION_TYPE_BUY = 0
     POSITION_TYPE_SELL = 1
 
-    def __init__(self, *, login: int = 123456, trade_mode: int = 0) -> None:
+    def __init__(
+        self,
+        *,
+        login: int = 123456,
+        trade_mode: int = 0,
+        trade_allowed: bool = False,
+    ) -> None:
         self.login = login
         self.trade_mode = trade_mode
+        self.trade_allowed = trade_allowed
         self.shutdown_called = False
 
     def initialize(self, **kwargs: object) -> bool:
@@ -52,6 +59,7 @@ class FakeMt5:
             login=self.login,
             server="Broker-Demo",
             trade_mode=self.trade_mode,
+            trade_allowed=self.trade_allowed,
             currency="USD",
             balance=10000.0,
             equity=10100.0,
@@ -861,3 +869,14 @@ def test_bar_ingestion_marks_identical_legacy_row_as_closed_revision() -> None:
 
     client.close()
     engine.dispose()
+
+
+def test_read_only_mt5_access_remains_available_when_trading_is_disabled() -> None:
+    module = FakeMt5(trade_allowed=False)
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    snapshot = client.connect()
+
+    assert snapshot.trade_mode is AccountTradeMode.DEMO
+    assert snapshot.trade_allowed is False
+    assert client.account_metrics().equity == Decimal("10100.0")
+    client.close()
