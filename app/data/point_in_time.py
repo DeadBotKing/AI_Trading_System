@@ -51,8 +51,10 @@ class PointInTimeDataService:
         Observed mode enforces the real ingestion timestamp and selects the
         latest revision known by the boundary. Bar-close replay is a synthetic
         historical-replay policy for OHLC bars: visibility begins at nominal
-        candle close plus replay_delay. It selects the first persisted revision
-        so later corrections are not silently substituted into replay. This
+        candle close plus replay_delay. Only revisions explicitly marked as
+        closed by the ingestion adapter are eligible; the earliest eligible
+        closed revision is selected, so pre-close partial snapshots are excluded
+        while later corrections are not silently substituted into replay. This
         does not claim a downloaded snapshot reproduces the exact data a trader
         historically saw.
         """
@@ -81,6 +83,7 @@ class PointInTimeDataService:
             filters.extend(
                 [
                     MarketRecord.record_kind == "bar",
+                    MarketRecord.source_metadata["bar_status"].as_string() == "closed",
                     MarketRecord.event_time_utc <= as_of_utc - interval - replay_delay,
                 ]
             )
