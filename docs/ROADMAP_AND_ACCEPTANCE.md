@@ -27,7 +27,8 @@
 - Future market/news records are inaccessible to evaluated agents.
 - Frozen predictions are persisted before outcome reveal.
 - Cost-aware simulation uses broker metadata and clearly labelled assumptions.
-- Final holdout is inaccessible to Agent 9.
+- Final holdout is inaccessible to Agent 9; candidate research evidence and trade reviews are bounded by a recorded UTC cutoff no later than the first validation target.
+- Candidate validation requires walk-forward protocol v2, frozen/scored predictions, a reserved final holdout and an exact candidate/evaluation snapshot binding.
 
 ## Phase 5 — Risk and demo execution
 - Agent 8 enforces all limits and produces exact-payload approval.

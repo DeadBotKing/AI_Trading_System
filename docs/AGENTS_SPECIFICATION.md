@@ -120,7 +120,7 @@ These are configurable and must be tested. Risk calculations must account for co
 7. Create candidate strategy/model/config versions and submit them to Agent 10.
 8. Maintain a versioned knowledge base with statuses: INVESTIGATING, CANDIDATE, VALIDATED, REJECTED, DEPRECATED.
 
-Knowledge records include method, source, assumptions, market/regime, timeframe, parameters, dataset version, test metrics, limitations, version and status.
+Knowledge records include method, source, assumptions, market/regime, timeframe, parameters, dataset version, test metrics, limitations, version and status. Every candidate carries an explicit UTC research cutoff. Source evidence and closed-trade reviews captured after that cutoff are rejected; the cutoff must not exceed the dataset snapshot's as-of time. Agent 10 requires the same cutoff to be at or before the first validation target, uses walk-forward protocol v2, freezes predictions before outcome reveal and reserves a non-empty final holdout. Agent 9 receives only pre-cutoff evidence/reviews and the snapshot identity, never the holdout observations.
 
 **Restrictions:** no direct mutation of active strategy logic, model aliases, risk limits or execution settings. Promotion requires tests, explicit human approval and rollback capability.
 
