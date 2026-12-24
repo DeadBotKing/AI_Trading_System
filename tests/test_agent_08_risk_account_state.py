@@ -185,7 +185,7 @@ def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
     Base.metadata.create_all(engine)
     builder = RiskAccountStateBuilder()
     with Session(engine) as session:
-        wrong = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO)
+        wrong = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO, True)
         with pytest.raises(RiskSnapshotError, match="identity"):
             builder.build(
                 session,

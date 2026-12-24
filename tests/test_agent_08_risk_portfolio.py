@@ -412,7 +412,7 @@ def test_agent_8_token_rejects_account_mismatch_and_expiry() -> None:
             demo_config=_demo_config(),
         )
         session.commit()
-        wrong_account = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO)
+        wrong_account = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO, True)
         with pytest.raises(RiskTokenError, match="another demo account"):
             service.consume(session, raw, proposal, wrong_account, now_utc=NOW)
         with pytest.raises(RiskTokenError, match="expired"):
@@ -476,7 +476,7 @@ def test_agent_8_refuses_to_issue_token_for_real_account_even_with_approved_asse
             )
         )
         session.commit()
-        real_account = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.REAL)
+        real_account = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.REAL, True)
         with pytest.raises(RiskTokenError, match="configured demo account"):
             RiskApprovalTokenService().issue(
                 session,
