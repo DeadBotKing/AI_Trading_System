@@ -283,6 +283,7 @@ def persist_bars(
         revised=revised,
     )
 
+
 def ingest_available_history(
     session: Session,
     client: Mt5ReadOnlyClient,
