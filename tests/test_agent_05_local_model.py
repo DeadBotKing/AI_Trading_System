@@ -133,3 +133,23 @@ def test_local_forecaster_rejects_naive_as_of_timestamp() -> None:
     result["as_of_utc"] = "2026-12-21T12:00:00"
     with pytest.raises(ValueError, match="UTC-aware"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
+
+def test_local_forecaster_enforces_the_requested_horizon() -> None:
+    mismatched_provider = FakeProvider(_result())
+    with pytest.raises(ValueError, match="horizon does not match"):
+        LocalScenarioForecaster(
+            mismatched_provider,
+            model_version="test",
+        ).forecast(_features(), horizon_bars=4)
+
+    result = _result()
+    result["horizon_bars"] = 4
+    provider = FakeProvider(result)
+    forecast = LocalScenarioForecaster(provider, model_version="test").forecast(
+        _features(),
+        horizon_bars=4,
+    )
+
+    assert forecast.horizon_bars == 4
+    assert '"requested_horizon_bars": 4' in provider.calls[0][1]
+

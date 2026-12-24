@@ -16,6 +16,7 @@ from app.agents.agent_06_decision.engine import (
 from app.domain.enums import DecisionAction
 
 MIN_DIRECTIONAL_PROBABILITY_GAP = Decimal("0.15")
+_TIMEFRAME_MINUTES = {"M5": 5, "M15": 15, "H1": 60}
 
 
 def _scenario_direction(forecast: ScenarioForecast) -> DecisionAction | None:
@@ -54,6 +55,11 @@ def decide_with_scenarios(
         return _blocked(technical_decision, "scenario_timeframe_mismatch")
     if timestamps != {technical_decision.as_of_utc}:
         return _blocked(technical_decision, "scenario_timestamp_mismatch")
+    horizon_minutes = {
+        item.horizon_bars * _TIMEFRAME_MINUTES[item.timeframe] for item in scenario_forecasts
+    }
+    if len(horizon_minutes) != 1:
+        return _blocked(technical_decision, "scenario_horizon_mismatch")
 
     directions = [_scenario_direction(item) for item in scenario_forecasts]
     expected = technical_decision.action

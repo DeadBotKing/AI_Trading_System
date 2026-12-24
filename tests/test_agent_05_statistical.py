@@ -112,3 +112,31 @@ def test_statistical_forecast_requires_utc_as_of_timestamp() -> None:
             as_of_utc=datetime(2026, 1, 2),
             horizon_bars=5,
         )
+
+def test_statistical_forecast_rejects_irregular_or_stale_quality_status() -> None:
+    bars = _bars()
+    with pytest.raises(ValueError, match="irregular or stale"):
+        StatisticalForecaster().forecast(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            bars=bars,
+            as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+            horizon_bars=5,
+            data_quality_status="irregular_cadence_candidate",
+        )
+
+
+def test_statistical_forecast_keeps_unclassified_gap_as_explicit_assumption() -> None:
+    bars = _bars()
+    result = StatisticalForecaster().forecast(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+        horizon_bars=5,
+        data_quality_status="gap_candidate",
+    )
+
+    assert "market data quality status: gap_candidate" in result.assumptions
+    assert "unclassified gaps are not assumed to be market closures" in result.assumptions
+

@@ -23,6 +23,7 @@ def _features(
     tk_state: str = "bullish",
     chikou_state: str = "bullish",
     warnings: tuple[str, ...] = (),
+    data_quality_status: str | None = None,
 ) -> QuantFeatureSet:
     return QuantFeatureSet(
         instrument="EURUSD",
@@ -39,6 +40,7 @@ def _features(
             "ichimoku_cloud_bias": cloud_bias,
             "ichimoku_tk_state": tk_state,
             "ichimoku_chikou_state": chikou_state,
+            "data_quality_status": data_quality_status,
         },
         warnings=warnings,
     )
@@ -125,3 +127,14 @@ def test_agent_5_returns_neutral_when_components_conflict() -> None:
     assert result.down_votes == 2
     assert result.neutral_votes == 1
     assert result.warnings == ("no_three_of_four_directional_consensus",)
+
+def test_agent_5_fails_closed_on_irregular_or_stale_market_data() -> None:
+    result = forecast_direction(
+        _features(data_quality_status="irregular_cadence_candidate")
+    )
+
+    assert result.direction is ForecastDirection.INSUFFICIENT_DATA
+    assert result.warnings == (
+        "market_data_quality_blocked:irregular_cadence_candidate",
+    )
+

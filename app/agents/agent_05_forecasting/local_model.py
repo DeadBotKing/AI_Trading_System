@@ -69,7 +69,14 @@ class LocalScenarioForecaster:
         self._provider = provider
         self._model_version = model_version.strip()
 
-    def forecast(self, features: QuantFeatureSet) -> ScenarioForecast:
+    def forecast(
+        self,
+        features: QuantFeatureSet,
+        *,
+        horizon_bars: int = 12,
+    ) -> ScenarioForecast:
+        if not 1 <= horizon_bars <= 1000:
+            raise ValueError("horizon_bars must be between 1 and 1000")
         values = features.values
         close = values.get("last_close")
         atr = values.get("atr_14")
@@ -92,6 +99,7 @@ class LocalScenarioForecaster:
             "timeframe": features.timeframe.value,
             "as_of_utc": features.as_of_utc.isoformat(),
             "sample_size": features.sample_size,
+            "requested_horizon_bars": horizon_bars,
             "last_close": str(close),
             "atr_14": str(atr),
             "feature_version": features.feature_version,
@@ -110,6 +118,8 @@ class LocalScenarioForecaster:
             schema=schema,
         )
         forecast = ScenarioForecast.model_validate(result)
+        if forecast.horizon_bars != horizon_bars:
+            raise ValueError("model forecast horizon does not match the requested horizon")
         if forecast.instrument != features.instrument:
             raise ValueError("model forecast instrument does not match input")
         if forecast.timeframe != features.timeframe.value:

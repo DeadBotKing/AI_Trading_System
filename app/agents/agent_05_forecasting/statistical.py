@@ -63,6 +63,7 @@ class StatisticalForecaster:
         bars: Sequence[PriceBar],
         as_of_utc: datetime,
         horizon_bars: int,
+        data_quality_status: str | None = None,
     ) -> StatisticalForecast:
         if not instrument.strip():
             raise ValueError("instrument must not be empty")
@@ -70,6 +71,13 @@ class StatisticalForecaster:
             raise ValueError("as_of_utc must be UTC-aware")
         if not 1 <= horizon_bars <= 1000:
             raise ValueError("horizon_bars must be between 1 and 1000")
+        if data_quality_status is not None and (
+            "irregular_cadence_candidate" in data_quality_status
+            or "stale_candidate" in data_quality_status
+        ):
+            raise ValueError(
+                "irregular or stale market data prevents statistical forecasting"
+            )
         if len(bars) < _MIN_RETURN_OBSERVATIONS + 1:
             raise ValueError(f"at least {_MIN_RETURN_OBSERVATIONS + 1} closed bars are required")
 
@@ -138,5 +146,7 @@ class StatisticalForecaster:
                 "prediction intervals use a Gaussian approximation",
                 "intervals are not calibrated confidence guarantees",
                 "the naive random-walk price is reported as a benchmark",
+                f"market data quality status: {data_quality_status or 'not supplied'}",
+                "unclassified gaps are not assumed to be market closures",
             ),
         )

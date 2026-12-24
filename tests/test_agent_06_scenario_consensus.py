@@ -35,7 +35,7 @@ def _scenario(timeframe, bullish="0.60", bearish="0.20"):
         instrument="EURUSD",
         timeframe=timeframe,
         as_of_utc=AS_OF,
-        horizon_bars=12,
+        horizon_bars={"M5": 12, "M15": 4, "H1": 1}.get(timeframe, 12),
         bullish_probability=Decimal(bullish),
         bearish_probability=Decimal(bearish),
         neutral_probability=Decimal("1") - Decimal(bullish) - Decimal(bearish),
@@ -106,3 +106,17 @@ def test_non_directional_technical_decision_is_not_overridden():
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("conflicting_timeframe_directions",)
+
+def test_scenario_consensus_rejects_different_elapsed_horizons() -> None:
+    technical = _technical_bullish()
+    scenarios = [
+        _scenario("M5"),
+        _scenario("M15").model_copy(update={"horizon_bars": 12}),
+        _scenario("H1"),
+    ]
+
+    result = decide_with_scenarios(technical, scenarios)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("scenario_horizon_mismatch",)
+

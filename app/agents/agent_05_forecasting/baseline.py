@@ -71,6 +71,14 @@ def forecast_direction(features: QuantFeatureSet) -> ForecastResult:
     agreement score is the winning vote share, not a calibrated probability.
     """
     values = features.values
+    quality_status = values.get("data_quality_status")
+    if isinstance(quality_status, str) and (
+        "irregular_cadence_candidate" in quality_status or "stale_candidate" in quality_status
+    ):
+        return _insufficient(
+            features,
+            (f"market_data_quality_blocked:{quality_status}",),
+        )
     required = (
         "market_regime",
         "macd",
