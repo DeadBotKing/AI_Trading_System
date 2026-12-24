@@ -105,7 +105,7 @@ This map supersedes the earlier M9/M10 numbering where noted; it does not grant 
 | M6 | Agents 9–10 research/evaluation | Sequential reveal, frozen predictions, cost-aware simulation, sealed holdout and reproducibility. |
 | M7 | Agent 8 risk engine | Deterministic sizing, 1.5% daily-loss cap, explicit persisted daily baseline, per-instrument concentration and payload-bound single-use approval tests. Cross-instrument correlation groups remain gated on explicit mappings. |
 | M8 | Agent 7 demo execution | Demo-only order validation, explicit `trade_allowed` gate, idempotency, reconciliation, protective stops and emergency controls. |
-| M9 | Master Supervisor | Immutable pre/post outcome reviews, fault taxonomy, evidence-backed recommendations, self-evaluation, read-only permissions and human-gated promotion. |
+| M9 | Master Supervisor | Linked immutable pre/post/self reviews, fault taxonomy, bounded public web research, evidence-cited teaching briefs, human-gated recommendations and read-only permissions; automated scheduling/Agent 9 handoff/Agent 10 supervisor scoring remain. |
 | M10 | API and local web dashboard | Supervisor workspace, manual-analysis journal, agent/audit screens, authenticated loopback controls. |
 | M11 | Windows packaging and commissioning | Installer/updater, backup/restore, safe maintenance, rollback and target-machine acceptance. |
 
