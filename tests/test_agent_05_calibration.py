@@ -215,3 +215,21 @@ def test_forecast_calibration_rejects_invalid_actual_price() -> None:
             actual_time_utc=observation.actual_time_utc,
             feature_version=observation.feature_version,
         )
+
+def test_forecast_calibration_rejects_actual_price_from_wrong_timestamp() -> None:
+    observation = _observation(
+        as_of=NOW,
+        actual_price="101",
+        drift_price="101",
+        probabilities=("0.8", "0.1", "0.1"),
+    )
+
+    with pytest.raises(ValueError, match="actual_time_utc must match"):
+        ForecastCalibrationObservation(
+            scenario=observation.scenario,
+            statistical=observation.statistical,
+            actual_price=observation.actual_price,
+            actual_time_utc=observation.actual_time_utc + timedelta(minutes=5),
+            feature_version=observation.feature_version,
+        )
+

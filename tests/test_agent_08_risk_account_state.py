@@ -233,6 +233,7 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
         assert len(session.scalars(select(DailyRiskState)).all()) == 2
     engine.dispose()
 
+
 def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -286,4 +287,3 @@ def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
                 initial_daily_opening_equity=Decimal("0"),
             )
     engine.dispose()
-
