@@ -274,14 +274,10 @@ class ForecastCalibrationService:
             statistical_squared_errors.append(stat_error**2)
             naive_squared_errors.append(naive_error**2)
             covered_80 += int(
-                observation.statistical.lower_80
-                <= actual_price
-                <= observation.statistical.upper_80
+                observation.statistical.lower_80 <= actual_price <= observation.statistical.upper_80
             )
             covered_95 += int(
-                observation.statistical.lower_95
-                <= actual_price
-                <= observation.statistical.upper_95
+                observation.statistical.lower_95 <= actual_price <= observation.statistical.upper_95
             )
 
         sample_size = len(observations)
@@ -308,9 +304,7 @@ class ForecastCalibrationService:
 
         statistical_mae = sum(statistical_errors, Decimal(0)) / denominator
         naive_mae = sum(naive_errors, Decimal(0)) / denominator
-        statistical_rmse = (
-            sum(statistical_squared_errors, Decimal(0)) / denominator
-        ).sqrt()
+        statistical_rmse = (sum(statistical_squared_errors, Decimal(0)) / denominator).sqrt()
         naive_rmse = (sum(naive_squared_errors, Decimal(0)) / denominator).sqrt()
         return ForecastCalibrationReport(
             calibration_version=CALIBRATION_VERSION,
