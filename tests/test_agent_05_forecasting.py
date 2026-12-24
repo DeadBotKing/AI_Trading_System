@@ -10,6 +10,7 @@ from app.agents.agent_05_forecasting.baseline import (
 )
 from app.domain.enums import Timeframe
 
+
 def _features(
     *,
     sample_size: int = 100,
