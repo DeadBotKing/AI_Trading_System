@@ -49,13 +49,17 @@ class BarObservation:
             raise ValueError("bar cannot be available before its event time")
         if not self.instrument.strip() or not self.timeframe.strip():
             raise ValueError("instrument and timeframe are required")
-        for name, value in (
+        for name, price_value in (
             ("open", self.open),
             ("high", self.high),
             ("low", self.low),
             ("close", self.close),
         ):
-            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+            if (
+                not isinstance(price_value, Decimal)
+                or not price_value.is_finite()
+                or price_value <= 0
+            ):
                 raise ValueError(f"{name} must be a finite positive Decimal")
         if self.high < max(self.open, self.close, self.low):
             raise ValueError("bar high is inconsistent")
