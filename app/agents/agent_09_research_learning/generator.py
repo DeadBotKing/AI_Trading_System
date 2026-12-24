@@ -113,7 +113,13 @@ class ResearchCandidateGenerator:
         instrument_scope: Sequence[str],
         timeframe_scope: Sequence[str],
         dataset_snapshot_sha256: str,
+        research_cutoff_utc: datetime,
     ) -> ResearchCandidateSpec:
+        if (
+            research_cutoff_utc.tzinfo is None
+            or research_cutoff_utc.utcoffset() != UTC.utcoffset(research_cutoff_utc)
+        ):
+            raise ResearchArtifactError("research_cutoff_utc must be UTC-aware")
         if not research_question.strip():
             raise ResearchArtifactError("research_question must not be empty")
         if not evidence or len(evidence) > 20:
@@ -130,6 +136,10 @@ class ResearchCandidateGenerator:
             raise ResearchArtifactError("dataset_snapshot_sha256 must be a SHA-256 digest")
         if len({item.review_key for item in trade_reviews}) != len(trade_reviews):
             raise ResearchArtifactError("trade review keys must be unique")
+        if any(item.captured_at_utc > research_cutoff_utc for item in evidence):
+            raise ResearchArtifactError("research evidence was captured after the research cutoff")
+        if any(item.closed_at_utc > research_cutoff_utc for item in trade_reviews):
+            raise ResearchArtifactError("trade review closed after the research cutoff")
 
         evidence_payload = [
             {
@@ -164,6 +174,7 @@ class ResearchCandidateGenerator:
                     "instrument_scope": list(instrument_scope),
                     "timeframe_scope": list(timeframe_scope),
                     "dataset_snapshot_sha256": dataset_snapshot_sha256,
+                    "research_cutoff_utc": research_cutoff_utc.isoformat(),
                     "model_version": self._model_version,
                     "safety_constraints": [
                         "propose hypotheses only",
@@ -171,6 +182,7 @@ class ResearchCandidateGenerator:
                         "do not modify active configuration",
                         "cite only supplied source URLs",
                         "quote evidence spans exactly",
+                        "do not use evidence or trade reviews after research_cutoff_utc",
                     ],
                 },
             )
@@ -187,6 +199,7 @@ class ResearchCandidateGenerator:
         raw["instrument_scope"] = tuple(instrument_scope)
         raw["timeframe_scope"] = tuple(timeframe_scope)
         raw["dataset_snapshot_sha256"] = dataset_snapshot_sha256
+        raw["research_cutoff_utc"] = research_cutoff_utc
         raw["research_model_version"] = self._model_version
         raw["trade_review_keys"] = tuple(item.review_key for item in trade_reviews)
 
