@@ -52,6 +52,7 @@ def test_market_data_respects_event_and_availability_time() -> None:
                     low="1.0",
                     close="1.2",
                     source="fixture",
+                    source_metadata={"bar_status": "closed"},
                 ),
             ]
         )
