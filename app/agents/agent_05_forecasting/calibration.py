@@ -217,7 +217,9 @@ class ForecastCalibrationService:
             for item in observations
         }
         if len(cohort) != 1:
-            raise ValueError("calibration observations must belong to one homogeneous forecast cohort")
+            raise ValueError(
+                "calibration observations must belong to one homogeneous forecast cohort"
+            )
         as_of_times = [item.scenario.as_of_utc for item in observations]
         if len(set(as_of_times)) != len(as_of_times):
             raise ValueError("calibration observations must have unique as_of timestamps")
@@ -328,7 +330,9 @@ class ForecastCalibrationService:
             multiclass_brier_score=brier_total / denominator,
             log_loss=log_loss_total / denominator,
             expected_calibration_error=expected_calibration_error,
-            class_counts=tuple((direction.value, class_counts[direction]) for direction in _DIRECTIONS),
+            class_counts=tuple(
+                (direction.value, class_counts[direction]) for direction in _DIRECTIONS
+            ),
             reliability_bins=tuple(reliability_bins),
             statistical_mae=statistical_mae,
             naive_mae=naive_mae,
