@@ -75,9 +75,7 @@ class StatisticalForecaster:
             "irregular_cadence_candidate" in data_quality_status
             or "stale_candidate" in data_quality_status
         ):
-            raise ValueError(
-                "irregular or stale market data prevents statistical forecasting"
-            )
+            raise ValueError("irregular or stale market data prevents statistical forecasting")
         if len(bars) < _MIN_RETURN_OBSERVATIONS + 1:
             raise ValueError(f"at least {_MIN_RETURN_OBSERVATIONS + 1} closed bars are required")
 

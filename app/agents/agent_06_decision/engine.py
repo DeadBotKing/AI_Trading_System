@@ -17,6 +17,7 @@ from app.domain.enums import DecisionAction
 REQUIRED_TIMEFRAMES = ("M5", "M15", "H1")
 DECISION_VERSION = "multi-timeframe-consensus-v3"
 
+
 @dataclass(frozen=True, slots=True)
 class DecisionResult:
     """Non-executable decision assessment with explicit provenance."""
@@ -32,6 +33,7 @@ class DecisionResult:
     down_timeframes: tuple[str, ...]
     neutral_count: int
     decision_version: str = DECISION_VERSION
+
 
 def _no_trade(
     instrument: str,
@@ -50,6 +52,7 @@ def _no_trade(
         down_timeframes=(),
         neutral_count=0,
     )
+
 
 def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
     """Combine exactly M5/M15/H1 forecasts using conservative consensus.
