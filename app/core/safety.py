@@ -30,6 +30,7 @@ class AccountSnapshot:
     login: int | None
     server: str | None
     trade_mode: AccountTradeMode
+    trade_allowed: bool = False
 
 
 class DemoOnlyGuard:
@@ -47,6 +48,8 @@ class DemoOnlyGuard:
             raise SafetyViolation("terminal is not connected")
         if account.trade_mode is not AccountTradeMode.DEMO:
             raise SafetyViolation("account is not positively identified as DEMO")
+        if account.trade_allowed is not True:
+            raise SafetyViolation("broker/account trading permission is disabled")
         if account.login is None or account.login != config.expected_demo_login:
             raise SafetyViolation("account login does not match configured demo account")
         if account.server is None or account.server != config.expected_demo_server:

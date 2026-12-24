@@ -126,6 +126,7 @@ class Mt5ExecutionClient:
             login=_value(raw, "login") if raw is not None else None,
             server=_value(raw, "server") if raw is not None else None,
             trade_mode=mode,
+            trade_allowed=bool(_value(raw, "trade_allowed", False)) if raw is not None else False,
         )
 
     def connect(self) -> AccountSnapshot:
