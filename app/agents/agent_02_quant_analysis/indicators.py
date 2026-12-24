@@ -315,7 +315,7 @@ def _ichimoku_features(
     tenkan = _ichimoku_midpoint(bars, 9)
     kijun = _ichimoku_midpoint(bars, 26)
     # A value calculated at bar i is plotted at i + 26. The cloud visible
-       # at the current bar therefore comes from index len(bars) - 27. Only the
+    # at the current bar therefore comes from index len(bars) - 27. Only the
     # 52-bar source window ending at that index is required; retaining and
     # rebuilding the full displaced history wastes memory on long histories.
     span_a: Decimal | None = None
