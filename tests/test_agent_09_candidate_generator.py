@@ -148,9 +148,7 @@ def test_research_evidence_rejects_modified_content_hash() -> None:
 
 def test_research_generator_rejects_evidence_and_reviews_after_cutoff() -> None:
     generator, _ = _generator(_model_payload())
-    future_evidence = _evidence().model_copy(
-        update={"captured_at_utc": NOW + timedelta(seconds=1)}
-    )
+    future_evidence = _evidence().model_copy(update={"captured_at_utc": NOW + timedelta(seconds=1)})
     with pytest.raises(ResearchArtifactError, match="captured after the research cutoff"):
         generator.generate(
             research_question="Investigate false breakouts.",
@@ -162,9 +160,7 @@ def test_research_generator_rejects_evidence_and_reviews_after_cutoff() -> None:
             research_cutoff_utc=NOW,
         )
 
-    future_review = _review().model_copy(
-        update={"closed_at_utc": NOW + timedelta(seconds=1)}
-    )
+    future_review = _review().model_copy(update={"closed_at_utc": NOW + timedelta(seconds=1)})
     with pytest.raises(ResearchArtifactError, match="closed after the research cutoff"):
         generator.generate(
             research_question="Investigate false breakouts.",

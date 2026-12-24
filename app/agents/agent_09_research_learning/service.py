@@ -97,9 +97,7 @@ def _parse_utc_iso(value: Any, *, field_name: str) -> datetime:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         _require_utc(parsed)
     except ValueError as exc:
-        raise ResearchArtifactError(
-            f"{field_name} must be an ISO-8601 UTC timestamp"
-        ) from exc
+        raise ResearchArtifactError(f"{field_name} must be an ISO-8601 UTC timestamp") from exc
     return parsed
 
 

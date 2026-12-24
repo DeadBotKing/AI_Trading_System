@@ -204,9 +204,8 @@ class WalkForwardEvaluator:
                 raise EvaluationProtocolError(
                     "research_cutoff_utc must be an ISO-8601 UTC timestamp"
                 ) from exc
-            if (
-                research_cutoff.tzinfo is None
-                or research_cutoff.utcoffset() != UTC.utcoffset(research_cutoff)
+            if research_cutoff.tzinfo is None or research_cutoff.utcoffset() != UTC.utcoffset(
+                research_cutoff
             ):
                 raise EvaluationProtocolError("research_cutoff_utc must be UTC-aware")
             if research_cutoff > ordered[as_of_start_index].event_time_utc:
@@ -377,9 +376,7 @@ class WalkForwardEvaluator:
             "observation_count": len(ordered),
             "training_start_index": 0,
             "validation_start_index": as_of_start_index,
-            "validation_start_time_utc": (
-                ordered[as_of_start_index].event_time_utc.isoformat()
-            ),
+            "validation_start_time_utc": (ordered[as_of_start_index].event_time_utc.isoformat()),
             "final_holdout_bars_reserved": final_holdout_bars,
             "final_holdout_accessed": False,
             "predictions_frozen": len(frozen),

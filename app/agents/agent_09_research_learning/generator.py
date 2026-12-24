@@ -115,9 +115,8 @@ class ResearchCandidateGenerator:
         dataset_snapshot_sha256: str,
         research_cutoff_utc: datetime,
     ) -> ResearchCandidateSpec:
-        if (
-            research_cutoff_utc.tzinfo is None
-            or research_cutoff_utc.utcoffset() != UTC.utcoffset(research_cutoff_utc)
+        if research_cutoff_utc.tzinfo is None or research_cutoff_utc.utcoffset() != UTC.utcoffset(
+            research_cutoff_utc
         ):
             raise ResearchArtifactError("research_cutoff_utc must be UTC-aware")
         if not research_question.strip():
