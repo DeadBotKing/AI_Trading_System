@@ -101,7 +101,7 @@ This map supersedes the earlier M9/M10 numbering where noted; it does not grant 
 | M2 | PostgreSQL persistence and point-in-time data | SQLAlchemy/Alembic schema, repositories/UoW, durable jobs, append-only snapshots/revisions, market/news as-of enforcement and leakage tests. |
 | M3 | MT5 read-only integration and data bridge | Exact demo identity; broker metadata/quotes/ranged bars; maximum available history per symbol/timeframe; terminal/request cap and coverage report; idempotent PostgreSQL ingestion; authenticated loopback GET API; mock/CI tests; no order submission. Target-terminal validation remains operator-run. |
 | M4 | Agents 1–4 | Market/news ingestion and analysis contracts/tests. |
-| M5 | Agents 5–6 | Forecast baselines, calibration reporting, proposals and NO_TRADE. |
+| M5 | Agents 5–6 | Forecast baselines, out-of-sample calibration/naive comparison, aligned scenario horizons, provenance-checked proposals and NO_TRADE. |
 | M6 | Agents 9–10 research/evaluation | Sequential reveal, frozen predictions, cost-aware simulation, sealed holdout and reproducibility. |
 | M7 | Agent 8 risk engine | Deterministic sizing/limits and payload-bound single-use approval tests. |
 | M8 | Agent 7 demo execution | Demo-only order validation, idempotency, reconciliation, protective stops and emergency controls. |

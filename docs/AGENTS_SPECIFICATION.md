@@ -58,7 +58,7 @@ Use local LLM inference for semantic extraction if useful. Store the original ar
 
 **Initial models:** naive baselines, moving/volatility baselines, linear/statistical baselines and LightGBM. Add XGBoost or neural models only after measurable out-of-sample improvement.
 
-**Implemented statistical baseline:** naive random-walk and historical log-return drift point forecasts with Gaussian-approximation 80%/95% intervals, minimum-history checks, closed-bar/as-of validation and explicit assumptions. This is not a calibrated forecast model. The local LLM scenario forecaster is an additional conditional scenario source. LightGBM training, calibration and walk-forward comparison remain outstanding.
+**Implemented statistical baseline:** naive random-walk and historical log-return drift point forecasts with Gaussian-approximation 80%/95% intervals, minimum-history checks, closed-bar/as-of validation and explicit assumptions. This is not a calibrated forecast model. The local LLM scenario forecaster is an additional conditional scenario source. **Calibration reporting:** frozen scenario probabilities are evaluated with multiclass Brier score, log loss, top-label expected calibration error/reliability bins and class counts; the statistical point forecast is compared with the naive random-walk benchmark using MAE/RMSE and 80%/95% interval coverage. Reports mark small samples as insufficient and do not train or promote models. LightGBM training and automated walk-forward calibration orchestration remain outstanding.
 
 **Output:** forecast horizon, point estimate or return estimate, prediction interval/quantiles, probability of direction only if calibrated, expected volatility, model version and training-data cutoff.
 
