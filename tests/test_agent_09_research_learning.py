@@ -1,6 +1,6 @@
 """Tests for Agent 9 immutable research lifecycle and human approval gate."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.agents.agent_09_research_learning.service import (
@@ -31,6 +31,7 @@ def _spec(snapshot_sha256: str) -> ResearchCandidateSpec:
         market_regimes=("range", "transition"),
         parameters={"atr_multiple": 1.5, "confirmation_bars": 2},
         dataset_snapshot_sha256=snapshot_sha256,
+        research_cutoff_utc=NOW,
         limitations=("The sample may not represent all market regimes.",),
         implementation_reference="commit:abc123",
     )
@@ -116,11 +117,16 @@ def test_agent9_requires_agent10_validation_and_human_approval() -> None:
         EvaluationRun(
             run_key="eval-candidate-v2",
             dataset_snapshot_id=snapshot.id,
-            protocol_version="walk-forward-sequential-v1",
+            protocol_version="walk-forward-sequential-v2",
             seed=42,
             status="completed",
             payload={
                 "candidate_version_key": "candidate-v2",
+                "validation_start_time_utc": NOW.isoformat(),
+                "final_holdout_bars_reserved": 2,
+                "predictions_frozen": 3,
+                "scored_steps": 3,
+                "run_metadata": {"research_cutoff_utc": NOW.isoformat()},
                 "passed": True,
                 "final_holdout_accessed": False,
             },
@@ -229,11 +235,16 @@ def test_agent9_rejects_evaluation_from_different_dataset_snapshot() -> None:
         EvaluationRun(
             run_key="wrong-snapshot-evaluation",
             dataset_snapshot_id=other_snapshot.id,
-            protocol_version="walk-forward-sequential-v1",
+            protocol_version="walk-forward-sequential-v2",
             seed=42,
             status="completed",
             payload={
                 "candidate_version_key": "snapshot-bound-candidate",
+                "validation_start_time_utc": NOW.isoformat(),
+                "final_holdout_bars_reserved": 2,
+                "predictions_frozen": 3,
+                "scored_steps": 3,
+                "run_metadata": {"research_cutoff_utc": NOW.isoformat()},
                 "passed": True,
                 "final_holdout_accessed": False,
             },
@@ -249,3 +260,122 @@ def test_agent9_rejects_evaluation_from_different_dataset_snapshot() -> None:
         )
     session.rollback()
     engine.dispose()
+
+def test_agent9_rejects_research_cutoff_after_snapshot_as_of() -> None:
+    engine, session = _db()
+    snapshot = _snapshot(session, "research-cutoff-after-snapshot")
+    invalid = _spec(snapshot.snapshot_sha256).model_copy(
+        update={"research_cutoff_utc": NOW + timedelta(minutes=1)}
+    )
+
+    with pytest.raises(ResearchArtifactError, match="research cutoff must not be after"):
+        ResearchArtifactService().create_investigation(
+            session,
+            version_key="cutoff-after-snapshot",
+            artifact_kind="strategy",
+            spec=invalid,
+            now_utc=NOW,
+        )
+    session.rollback()
+    engine.dispose()
+
+
+def test_agent9_rejects_legacy_walk_forward_protocol_for_validation() -> None:
+    engine, session = _db()
+    snapshot = _snapshot(session, "research-old-protocol-snapshot")
+    service = ResearchArtifactService()
+    service.create_investigation(
+        session,
+        version_key="old-protocol-candidate",
+        artifact_kind="strategy",
+        spec=_spec(snapshot.snapshot_sha256),
+        now_utc=NOW,
+    )
+    service.transition(
+        session,
+        version_key="old-protocol-candidate",
+        target=ResearchStatus.CANDIDATE,
+        now_utc=NOW,
+        reason="candidate ready",
+    )
+    session.add(
+        EvaluationRun(
+            run_key="old-protocol-evaluation",
+            dataset_snapshot_id=snapshot.id,
+            protocol_version="walk-forward-sequential-v1",
+            seed=42,
+            status="completed",
+            payload={
+                "candidate_version_key": "old-protocol-candidate",
+                "validation_start_time_utc": NOW.isoformat(),
+                "final_holdout_bars_reserved": 2,
+                "predictions_frozen": 3,
+                "scored_steps": 3,
+                "run_metadata": {"research_cutoff_utc": NOW.isoformat()},
+                "passed": True,
+                "final_holdout_accessed": False,
+            },
+        )
+    )
+    session.flush()
+
+    with pytest.raises(ResearchArtifactError, match="current walk-forward protocol"):
+        service.record_validation(
+            session,
+            version_key="old-protocol-candidate",
+            evaluation_run_key="old-protocol-evaluation",
+            now_utc=NOW,
+        )
+    session.rollback()
+    engine.dispose()
+
+
+def test_agent9_requires_a_reserved_final_holdout_for_validation() -> None:
+    engine, session = _db()
+    snapshot = _snapshot(session, "research-no-holdout-snapshot")
+    service = ResearchArtifactService()
+    service.create_investigation(
+        session,
+        version_key="no-holdout-candidate",
+        artifact_kind="strategy",
+        spec=_spec(snapshot.snapshot_sha256),
+        now_utc=NOW,
+    )
+    service.transition(
+        session,
+        version_key="no-holdout-candidate",
+        target=ResearchStatus.CANDIDATE,
+        now_utc=NOW,
+        reason="candidate ready",
+    )
+    session.add(
+        EvaluationRun(
+            run_key="no-holdout-evaluation",
+            dataset_snapshot_id=snapshot.id,
+            protocol_version="walk-forward-sequential-v2",
+            seed=42,
+            status="completed",
+            payload={
+                "candidate_version_key": "no-holdout-candidate",
+                "validation_start_time_utc": NOW.isoformat(),
+                "final_holdout_bars_reserved": 0,
+                "predictions_frozen": 3,
+                "scored_steps": 3,
+                "run_metadata": {"research_cutoff_utc": NOW.isoformat()},
+                "passed": True,
+                "final_holdout_accessed": False,
+            },
+        )
+    )
+    session.flush()
+
+    with pytest.raises(ResearchArtifactError, match="reserve a final holdout"):
+        service.record_validation(
+            session,
+            version_key="no-holdout-candidate",
+            evaluation_run_key="no-holdout-evaluation",
+            now_utc=NOW,
+        )
+    session.rollback()
+    engine.dispose()
+

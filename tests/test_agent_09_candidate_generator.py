@@ -1,7 +1,7 @@
 """Tests for grounded local-model research candidate generation."""
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -86,12 +86,14 @@ def test_research_generator_binds_sources_reviews_snapshot_and_model_version() -
         instrument_scope=("EURUSD",),
         timeframe_scope=("M15", "H1"),
         dataset_snapshot_sha256="a" * 64,
+        research_cutoff_utc=NOW,
     )
 
     assert candidate.sources == (SOURCE_URL,)
     assert candidate.instrument_scope == ("EURUSD",)
     assert candidate.timeframe_scope == ("M15", "H1")
     assert candidate.dataset_snapshot_sha256 == "a" * 64
+    assert candidate.research_cutoff_utc == NOW
     assert candidate.research_model_version == "unsloth-local-test"
     assert candidate.trade_review_keys == ("closed-trade-review-001",)
     assert candidate.evidence_spans == ("reduced false signals in range-bound markets",)
@@ -112,6 +114,7 @@ def test_research_generator_rejects_hallucinated_evidence_spans() -> None:
             instrument_scope=("EURUSD",),
             timeframe_scope=("M15",),
             dataset_snapshot_sha256="b" * 64,
+            research_cutoff_utc=NOW,
         )
 
 
@@ -128,6 +131,7 @@ def test_research_generator_rejects_unsupplied_source_references() -> None:
             instrument_scope=("EURUSD",),
             timeframe_scope=("M15",),
             dataset_snapshot_sha256="c" * 64,
+            research_cutoff_utc=NOW,
         )
 
 
@@ -140,3 +144,34 @@ def test_research_evidence_rejects_modified_content_hash() -> None:
             captured_at_utc=NOW,
             content_sha256="d" * 64,
         )
+
+def test_research_generator_rejects_evidence_and_reviews_after_cutoff() -> None:
+    generator, _ = _generator(_model_payload())
+    future_evidence = _evidence().model_copy(
+        update={"captured_at_utc": NOW + timedelta(seconds=1)}
+    )
+    with pytest.raises(ResearchArtifactError, match="captured after the research cutoff"):
+        generator.generate(
+            research_question="Investigate false breakouts.",
+            evidence=(future_evidence,),
+            trade_reviews=(_review(),),
+            instrument_scope=("EURUSD",),
+            timeframe_scope=("M15",),
+            dataset_snapshot_sha256="e" * 64,
+            research_cutoff_utc=NOW,
+        )
+
+    future_review = _review().model_copy(
+        update={"closed_at_utc": NOW + timedelta(seconds=1)}
+    )
+    with pytest.raises(ResearchArtifactError, match="closed after the research cutoff"):
+        generator.generate(
+            research_question="Investigate false breakouts.",
+            evidence=(_evidence(),),
+            trade_reviews=(future_review,),
+            instrument_scope=("EURUSD",),
+            timeframe_scope=("M15",),
+            dataset_snapshot_sha256="e" * 64,
+            research_cutoff_utc=NOW,
+        )
+
