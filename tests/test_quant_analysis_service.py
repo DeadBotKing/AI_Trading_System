@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.models import Base, DatasetSnapshot, FeatureSet, MarketRecord
