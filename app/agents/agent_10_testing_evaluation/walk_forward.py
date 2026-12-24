@@ -189,6 +189,30 @@ class WalkForwardEvaluator:
                 "not enough observations for train, validation and holdout"
             )
         ordered = tuple(observations)
+        metadata = dict(run_metadata or {})
+        if candidate_version_key is not None:
+            if not candidate_version_key.strip():
+                raise EvaluationProtocolError("candidate_version_key must not be blank")
+            raw_cutoff = metadata.get("research_cutoff_utc")
+            if not isinstance(raw_cutoff, str):
+                raise EvaluationProtocolError(
+                    "candidate evaluation requires research_cutoff_utc in run_metadata"
+                )
+            try:
+                research_cutoff = datetime.fromisoformat(raw_cutoff.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise EvaluationProtocolError(
+                    "research_cutoff_utc must be an ISO-8601 UTC timestamp"
+                ) from exc
+            if (
+                research_cutoff.tzinfo is None
+                or research_cutoff.utcoffset() != UTC.utcoffset(research_cutoff)
+            ):
+                raise EvaluationProtocolError("research_cutoff_utc must be UTC-aware")
+            if research_cutoff > ordered[as_of_start_index].event_time_utc:
+                raise EvaluationProtocolError(
+                    "research cutoff must not be after the validation start"
+                )
         if any(
             ordered[index].event_time_utc >= ordered[index + 1].event_time_utc
             for index in range(len(ordered) - 1)
@@ -249,9 +273,10 @@ class WalkForwardEvaluator:
                     "observation_count": len(ordered),
                     "training_start_index": 0,
                     "validation_start_index": as_of_start_index,
+                    "validation_start_time_utc": ordered[as_of_start_index].event_time_utc.isoformat(),
                     "final_holdout_bars_reserved": final_holdout_bars,
                     "final_holdout_accessed": False,
-                    "run_metadata": dict(run_metadata or {}),
+                    "run_metadata": metadata,
                     "predictions": [],
                 },
             )
@@ -350,13 +375,14 @@ class WalkForwardEvaluator:
             "observation_count": len(ordered),
             "training_start_index": 0,
             "validation_start_index": as_of_start_index,
+            "validation_start_time_utc": ordered[as_of_start_index].event_time_utc.isoformat(),
             "final_holdout_bars_reserved": final_holdout_bars,
             "final_holdout_accessed": False,
             "predictions_frozen": len(frozen),
             "scored_steps": len(scored),
             "metrics": metric_summary,
             "passed": passed,
-            "run_metadata": dict(run_metadata or {}),
+            "run_metadata": metadata,
         }
         with self._sessions.begin() as session:
             completed_run = session.scalar(select(EvaluationRun).where(EvaluationRun.id == run_id))
