@@ -37,6 +37,7 @@ def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
                     low="1.0990",
                     close=f"1.{1001 + index:04d}",
                     source="fixture",
+                    source_metadata={"bar_status": "closed"},
                 )
                 for index, open_time in enumerate(opens)
             ]
@@ -140,6 +141,7 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
                     low="1.0990",
                     close=f"1.{1001 + index:04d}",
                     source="fixture",
+                    source_metadata={"bar_status": "closed"},
                 )
                 for index, open_time in enumerate(opens)
             ]
