@@ -11,9 +11,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.error import URLError
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
-from typing import Any
 
 from app.agents.agent_09_research_learning.generator import ResearchEvidence
 

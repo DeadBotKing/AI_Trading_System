@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime
-from urllib.error import URLError
 from typing import Any
+from urllib.error import URLError
 
 import pytest
 
