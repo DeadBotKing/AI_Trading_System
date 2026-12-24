@@ -98,9 +98,13 @@ class RiskAccountStateBuilder:
                 .with_for_update()
             )
             if prior_state is None:
-                if initial_daily_opening_equity is None or initial_daily_opening_equity_source is None:
+                if (
+                    initial_daily_opening_equity is None
+                    or initial_daily_opening_equity_source is None
+                ):
                     raise RiskSnapshotError(
-                        "initial daily opening equity baseline and source are required for first initialization"
+                        "initial daily opening equity baseline and source are required "
+                        "for first initialization"
                     )
                 if (
                     not isinstance(initial_daily_opening_equity_source, str)

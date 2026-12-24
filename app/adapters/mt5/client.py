@@ -276,7 +276,9 @@ class Mt5ReadOnlyClient:
             trade_mode=self._account_mode(
                 _value(account, "trade_mode") if account is not None else None
             ),
-            trade_allowed=bool(_value(account, "trade_allowed", False)) if account is not None else False,
+            trade_allowed=(
+                bool(_value(account, "trade_allowed", False)) if account is not None else False
+            ),
         )
         # A kill switch blocks execution, not observation. This adapter has no
         # order methods; the separate execution adapter must enforce the full guard.
