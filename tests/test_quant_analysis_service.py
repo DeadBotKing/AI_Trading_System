@@ -96,6 +96,7 @@ def test_quant_service_supports_explicit_bar_close_replay() -> None:
                     low="1.0990",
                     close=f"1.{1001 + index:04d}",
                     source="MetaTrader5",
+                    source_metadata={"bar_status": "closed"},
                 )
                 for index, open_time in enumerate(opens)
             ]
