@@ -38,11 +38,19 @@ class ResearchCandidateSpec(BaseModel):
     market_regimes: tuple[str, ...] = Field(default=(), max_length=12)
     parameters: dict[str, Any] = Field(default_factory=dict)
     dataset_snapshot_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    research_cutoff_utc: datetime
     limitations: tuple[str, ...] = Field(min_length=1, max_length=40)
     implementation_reference: str | None = Field(default=None, max_length=512)
     research_model_version: str = Field(default="unspecified", min_length=1, max_length=128)
     evidence_spans: tuple[str, ...] = Field(default=(), max_length=30)
     trade_review_keys: tuple[str, ...] = Field(default=(), max_length=100)
+
+    @field_validator("research_cutoff_utc")
+    @classmethod
+    def research_cutoff_is_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value):
+            raise ValueError("research_cutoff_utc must be UTC-aware")
+        return value
 
     @field_validator(
         "sources",
@@ -80,6 +88,19 @@ _ALLOWED_TRANSITIONS: dict[ResearchStatus, frozenset[ResearchStatus]] = {
 def _require_utc(value: datetime) -> None:
     if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value):
         raise ValueError("timestamp must be UTC-aware")
+
+
+def _parse_utc_iso(value: Any, *, field_name: str) -> datetime:
+    if not isinstance(value, str):
+        raise ResearchArtifactError(f"{field_name} must be an ISO-8601 UTC timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        _require_utc(parsed)
+    except ValueError as exc:
+        raise ResearchArtifactError(
+            f"{field_name} must be an ISO-8601 UTC timestamp"
+        ) from exc
+    return parsed
 
 
 class ResearchArtifactService:
@@ -121,6 +142,15 @@ class ResearchArtifactService:
         if snapshot is None or not SnapshotService.verify(snapshot):
             raise ResearchArtifactError(
                 "candidate must reference an existing, verified dataset snapshot"
+            )
+        snapshot_as_of = snapshot.as_of_utc
+        if snapshot_as_of.tzinfo is None:
+            snapshot_as_of = snapshot_as_of.replace(tzinfo=UTC)
+        else:
+            snapshot_as_of = snapshot_as_of.astimezone(UTC)
+        if spec.research_cutoff_utc > snapshot_as_of:
+            raise ResearchArtifactError(
+                "research cutoff must not be after the candidate dataset snapshot"
             )
         candidate_payload = spec.model_dump(mode="json")
         digest = canonical_payload_sha256(candidate_payload)
@@ -237,12 +267,8 @@ class ResearchArtifactService:
         )
         if run is None or run.status != "completed":
             raise ResearchArtifactError("a completed Agent 10 evaluation is required")
-        candidate_payload = row.payload.get("candidate")
-        candidate_snapshot_hash = (
-            candidate_payload.get("dataset_snapshot_sha256")
-            if isinstance(candidate_payload, dict)
-            else None
-        )
+        candidate = self.candidate_spec(row)
+        candidate_snapshot_hash = candidate.dataset_snapshot_sha256
         run_snapshot = session.get(DatasetSnapshot, run.dataset_snapshot_id)
         if (
             run_snapshot is None
@@ -255,6 +281,37 @@ class ResearchArtifactService:
         run_payload = run.payload
         if run_payload.get("candidate_version_key") != version_key:
             raise ResearchArtifactError("evaluation run does not belong to this candidate")
+        if run.protocol_version != "walk-forward-sequential-v2":
+            raise ResearchArtifactError("candidate validation requires the current walk-forward protocol")
+        run_metadata = run_payload.get("run_metadata")
+        if not isinstance(run_metadata, dict):
+            raise ResearchArtifactError("evaluation run is missing candidate research metadata")
+        run_cutoff = _parse_utc_iso(
+            run_metadata.get("research_cutoff_utc"),
+            field_name="research_cutoff_utc",
+        )
+        if run_cutoff != candidate.research_cutoff_utc:
+            raise ResearchArtifactError("evaluation run research cutoff does not match candidate")
+        validation_start = _parse_utc_iso(
+            run_payload.get("validation_start_time_utc"),
+            field_name="validation_start_time_utc",
+        )
+        if validation_start < run_cutoff:
+            raise ResearchArtifactError("validation starts before the candidate research cutoff")
+        holdout_bars = run_payload.get("final_holdout_bars_reserved")
+        if not isinstance(holdout_bars, int) or isinstance(holdout_bars, bool) or holdout_bars < 1:
+            raise ResearchArtifactError("candidate validation must reserve a final holdout")
+        predictions_frozen = run_payload.get("predictions_frozen")
+        scored_steps = run_payload.get("scored_steps")
+        if (
+            not isinstance(predictions_frozen, int)
+            or isinstance(predictions_frozen, bool)
+            or predictions_frozen < 1
+            or not isinstance(scored_steps, int)
+            or isinstance(scored_steps, bool)
+            or scored_steps < 1
+        ):
+            raise ResearchArtifactError("candidate validation requires frozen and scored predictions")
         if run_payload.get("passed") is not True:
             raise ResearchArtifactError("candidate did not pass its declared evaluation gates")
         if run_payload.get("final_holdout_accessed") is not False:
