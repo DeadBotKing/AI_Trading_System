@@ -27,6 +27,7 @@ def _bars(count: int) -> list[PriceBar]:
         )
     return result
 
+
 def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     bars = _bars(100)
     result = calculate_features(
@@ -62,6 +63,7 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     assert result.values["ichimoku_senkou_span_a_visible"] == expected_span_a
     assert result.values["ichimoku_senkou_span_b_visible"] == expected_span_b
 
+
 def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     bars = _bars(60)
     result = calculate_features(
@@ -74,6 +76,7 @@ def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     assert result.values["ichimoku_senkou_span_a_visible"] is None
     assert result.values["ichimoku_senkou_span_b_visible"] is None
     assert any("ichimoku_senkou_span_a_visible" in item for item in result.warnings)
+
 
 def test_ichimoku_cloud_requires_exactly_78_bars_for_first_visible_value() -> None:
     bars = _bars(77)
@@ -96,6 +99,7 @@ def test_ichimoku_cloud_requires_exactly_78_bars_for_first_visible_value() -> No
     assert first_visible.values["ichimoku_senkou_span_a_visible"] is not None
     assert first_visible.values["ichimoku_senkou_span_b_visible"] is not None
 
+
 def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     start = datetime(2026, 12, 20, tzinfo=UTC)
     bars = [
@@ -116,6 +120,7 @@ def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     )
     expected = (Decimal("7.5") * Decimal(13) + Decimal(15)) / Decimal(14)
     assert result.values["atr_14"] == expected
+
 
 def test_chikou_uses_prior_high_low_range() -> None:
     bars = _bars(100)
@@ -140,6 +145,7 @@ def test_chikou_uses_prior_high_low_range() -> None:
     assert bars[-1].close > bars[prior_index].close
     assert bars[-1].close < bars[prior_index].high
     assert result.values["ichimoku_chikou_state"] == "neutral"
+
 
 def test_ichimoku_visible_cloud_is_independent_of_bars_after_its_source_index() -> None:
     bars = _bars(100)
@@ -174,6 +180,7 @@ def test_ichimoku_visible_cloud_is_independent_of_bars_after_its_source_index() 
         changed_future.values["ichimoku_senkou_span_b_visible"]
         == baseline.values["ichimoku_senkou_span_b_visible"]
     )
+
 
 def test_macd_and_signal_match_reference_ema_calculation_for_warmup_and_long_histories() -> None:
     for count in (26, 33, 34, 35, 52, 120):
@@ -210,6 +217,7 @@ def test_macd_and_signal_match_reference_ema_calculation_for_warmup_and_long_his
 
         assert result.values["macd"] == expected_macd
         assert result.values["macd_signal"] == expected_signal
+
 
 def test_macd_does_not_recalculate_ema_for_every_history_prefix(monkeypatch) -> None:
     import app.agents.agent_02_quant_analysis.indicators as indicators

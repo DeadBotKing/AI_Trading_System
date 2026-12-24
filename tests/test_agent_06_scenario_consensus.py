@@ -11,6 +11,7 @@ from app.domain.enums import DecisionAction
 
 AS_OF = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
+
 def _technical(timeframe, direction):
     return ForecastResult(
         instrument="EURUSD",
@@ -27,6 +28,7 @@ def _technical(timeframe, direction):
         model_version="rules-v2",
         source_feature_version="quant-v2",
     )
+
 
 def _scenario(timeframe, bullish="0.60", bearish="0.20"):
     return ScenarioForecast(
@@ -49,12 +51,14 @@ def _scenario(timeframe, bullish="0.60", bearish="0.20"):
         model_version="local-model",
     )
 
+
 def _technical_bullish():
     return [
         _technical("M5", ForecastDirection.UP),
         _technical("M15", ForecastDirection.UP),
         _technical("H1", ForecastDirection.NEUTRAL),
     ]
+
 
 def test_scenario_confirmation_allows_technical_buy():
     technical = _technical_bullish()
@@ -64,6 +68,7 @@ def test_scenario_confirmation_allows_technical_buy():
 
     assert result.action is DecisionAction.BUY
     assert result == decide(technical)
+
 
 def test_scenario_disagreement_blocks_technical_buy():
     technical = _technical_bullish()
@@ -78,6 +83,7 @@ def test_scenario_disagreement_blocks_technical_buy():
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("scenario_confirmation_missing_or_conflicting",)
 
+
 def test_scenario_forecasts_must_match_timeframes():
     technical = _technical_bullish()
     scenarios = [_scenario("M5"), _scenario("M15"), _scenario("D1")]
@@ -86,6 +92,7 @@ def test_scenario_forecasts_must_match_timeframes():
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("scenario_timeframe_mismatch",)
+
 
 def test_non_directional_technical_decision_is_not_overridden():
     technical = [
@@ -99,6 +106,7 @@ def test_non_directional_technical_decision_is_not_overridden():
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("conflicting_timeframe_directions",)
+
 
 def test_scenario_consensus_rejects_different_elapsed_horizons() -> None:
     technical = _technical_bullish()

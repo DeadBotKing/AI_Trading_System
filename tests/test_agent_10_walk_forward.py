@@ -20,6 +20,7 @@ from sqlalchemy.orm import sessionmaker
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
+
 def _observations(count: int = 12) -> tuple[BarObservation, ...]:
     bars: list[BarObservation] = []
     for index in range(count):
@@ -46,10 +47,12 @@ def _observations(count: int = 12) -> tuple[BarObservation, ...]:
         bars.append(BarObservation.from_market_record(record))
     return tuple(bars)
 
+
 def _session_factory():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     return engine, sessionmaker(engine, expire_on_commit=False)
+
 
 def test_walk_forward_freezes_before_scoring_and_never_uses_final_holdout() -> None:
     engine, sessions = _session_factory()
@@ -100,6 +103,7 @@ def test_walk_forward_freezes_before_scoring_and_never_uses_final_holdout() -> N
         assert len(freezes) == 7
     engine.dispose()
 
+
 def test_walk_forward_rejects_unsorted_or_duplicate_time_bars() -> None:
     engine, sessions = _session_factory()
     with sessions.begin() as session:
@@ -124,6 +128,7 @@ def test_walk_forward_rejects_unsorted_or_duplicate_time_bars() -> None:
             seed=1,
         )
     engine.dispose()
+
 
 def test_walk_forward_marks_run_failed_if_prediction_or_scoring_raises() -> None:
     engine, sessions = _session_factory()
@@ -155,6 +160,7 @@ def test_walk_forward_marks_run_failed_if_prediction_or_scoring_raises() -> None
         assert row is not None and row.status == "failed"
         assert row.payload["final_holdout_accessed"] is False
     engine.dispose()
+
 
 def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
     engine, sessions = _session_factory()
@@ -224,6 +230,7 @@ def test_walk_forward_integrates_simulator_and_persists_cost_metrics() -> None:
         assert run.payload["final_holdout_accessed"] is False
     engine.dispose()
 
+
 def test_walk_forward_rejects_snapshot_missing_source_bar_members() -> None:
     engine, sessions = _session_factory()
     observations = _observations()
@@ -247,6 +254,7 @@ def test_walk_forward_rejects_snapshot_missing_source_bar_members() -> None:
             seed=2,
         )
     engine.dispose()
+
 
 def test_bar_observation_from_market_record_supports_candle_close_replay() -> None:
     event = START
@@ -276,6 +284,7 @@ def test_bar_observation_from_market_record_supports_candle_close_replay() -> No
     )
     assert bar.available_at_utc == event + timedelta(minutes=15, seconds=3)
     assert bar.source_record_id == "fixture:replay-bar#r1"
+
 
 def test_walk_forward_uses_only_history_available_at_target_open() -> None:
     from dataclasses import replace
@@ -326,6 +335,7 @@ def test_walk_forward_uses_only_history_available_at_target_open() -> None:
     assert len(prediction_times) == 7
     engine.dispose()
 
+
 def test_walk_forward_rejects_target_already_available_at_prediction_time() -> None:
     from dataclasses import replace
 
@@ -353,6 +363,7 @@ def test_walk_forward_rejects_target_already_available_at_prediction_time() -> N
             seed=12,
         )
     engine.dispose()
+
 
 def test_walk_forward_rejects_unclassified_source_bar() -> None:
     record = MarketRecord(

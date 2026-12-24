@@ -15,6 +15,7 @@ from app.domain.enums import DecisionAction, Timeframe
 AS_OF = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 NOW = AS_OF + timedelta(seconds=2)
 
+
 def _decision(action: DecisionAction = DecisionAction.BUY) -> DecisionResult:
     return DecisionResult(
         instrument="EURUSD",
@@ -29,6 +30,7 @@ def _decision(action: DecisionAction = DecisionAction.BUY) -> DecisionResult:
         neutral_count=1,
     )
 
+
 def _features(*, warnings: tuple[str, ...] = ()) -> QuantFeatureSet:
     return QuantFeatureSet(
         instrument="EURUSD",
@@ -39,6 +41,7 @@ def _features(*, warnings: tuple[str, ...] = ()) -> QuantFeatureSet:
         values={"atr_14": Decimal("0.001"), "data_quality_status": "clean"},
         warnings=warnings,
     )
+
 
 def _quote(
     *,
@@ -53,6 +56,7 @@ def _quote(
         observed_at_utc=observed_at,
         source="test-feed",
     )
+
 
 def _forecasts() -> tuple[ForecastResult, ...]:
     return tuple(
@@ -78,6 +82,7 @@ def _forecasts() -> tuple[ForecastResult, ...]:
         )
     )
 
+
 def test_agent_6_builds_buy_levels_from_ask_and_atr() -> None:
     result = build_trade_decision(
         _decision(),
@@ -97,6 +102,7 @@ def test_agent_6_builds_buy_levels_from_ask_and_atr() -> None:
     assert result.correlation_id == "trade-123"
     assert "quote:test-feed" in " ".join(result.provenance)
 
+
 def test_agent_6_builds_sell_levels_from_bid_and_atr() -> None:
     result = build_trade_decision(
         _decision(DecisionAction.SELL),
@@ -111,6 +117,7 @@ def test_agent_6_builds_sell_levels_from_bid_and_atr() -> None:
     assert result.stop_loss == Decimal("1.1015")
     assert result.take_profit == Decimal("1.0970")
 
+
 def test_agent_6_non_directional_decision_has_no_executable_levels() -> None:
     result = build_trade_decision(
         _decision(DecisionAction.NO_TRADE),
@@ -123,6 +130,7 @@ def test_agent_6_non_directional_decision_has_no_executable_levels() -> None:
     assert result.stop_loss is None
     assert result.take_profit is None
     assert result.expires_at_utc is None
+
 
 @pytest.mark.parametrize(
     ("features", "quote", "now", "message"),
@@ -150,6 +158,7 @@ def test_agent_6_rejects_unsafe_proposal_inputs(features, quote, now, message) -
             quote=quote,
         )
 
+
 def test_agent_6_rejects_non_positive_atr() -> None:
     features = replace(_features(), values={"atr_14": Decimal("0")})
     with pytest.raises(ValueError, match="positive ATR"):
@@ -161,13 +170,16 @@ def test_agent_6_rejects_non_positive_atr() -> None:
             quote=_quote(),
         )
 
+
 def test_agent_6_rejects_invalid_policy_reward_risk() -> None:
     with pytest.raises(ValueError, match="at least 1.5"):
         ProposalPolicy(reward_risk_ratio=Decimal("1.0"))
 
+
 def test_agent_6_rejects_non_finite_proposal_policy_values() -> None:
     with pytest.raises(ValueError, match="finite positive Decimal"):
         ProposalPolicy(stop_atr_multiple=Decimal("NaN"))
+
 
 def test_agent_6_rejects_forecast_feature_version_mismatch() -> None:
     forecasts = list(_forecasts())
