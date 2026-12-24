@@ -42,6 +42,7 @@ class RiskAccountStateBuilder:
         *,
         now_utc: datetime,
         initial_daily_opening_equity: Decimal | None = None,
+        initial_daily_opening_equity_source: str | None = None,
     ) -> RiskAccountState:
         if now_utc.tzinfo is None or now_utc.utcoffset() != UTC.utcoffset(now_utc):
             raise ValueError("now_utc must be UTC-aware")
@@ -79,7 +80,10 @@ class RiskAccountStateBuilder:
             )
             .with_for_update()
         )
-        if state is not None and initial_daily_opening_equity is not None:
+        if state is not None and (
+            initial_daily_opening_equity is not None
+            or initial_daily_opening_equity_source is not None
+        ):
             raise RiskSnapshotError("cannot override a persisted daily opening equity baseline")
         if state is None:
             prior_state = session.scalar(
@@ -94,10 +98,16 @@ class RiskAccountStateBuilder:
                 .with_for_update()
             )
             if prior_state is None:
-                if initial_daily_opening_equity is None:
+                if initial_daily_opening_equity is None or initial_daily_opening_equity_source is None:
                     raise RiskSnapshotError(
-                        "initial daily opening equity baseline is required for first initialization"
+                        "initial daily opening equity baseline and source are required for first initialization"
                     )
+                if (
+                    not isinstance(initial_daily_opening_equity_source, str)
+                    or not initial_daily_opening_equity_source.strip()
+                    or len(initial_daily_opening_equity_source) > 64
+                ):
+                    raise RiskSnapshotError("initial daily opening equity source is invalid")
                 if (
                     not isinstance(initial_daily_opening_equity, Decimal)
                     or not initial_daily_opening_equity.is_finite()
@@ -107,7 +117,10 @@ class RiskAccountStateBuilder:
                 opening_equity = initial_daily_opening_equity
                 peak_equity = max(initial_daily_opening_equity, metrics.equity)
             else:
-                if initial_daily_opening_equity is not None:
+                if (
+                    initial_daily_opening_equity is not None
+                    or initial_daily_opening_equity_source is not None
+                ):
                     raise RiskSnapshotError(
                         "cannot override a persisted daily opening equity baseline"
                     )
@@ -146,7 +159,7 @@ class RiskAccountStateBuilder:
                             "account_server": account.server,
                             "trading_date": trading_date.isoformat(),
                             "opening_equity": str(opening_equity),
-                            "source": "explicit_operator_seed",
+                            "source": initial_daily_opening_equity_source,
                         },
                     )
                 )
