@@ -12,6 +12,7 @@ from app.agent_workspace.reviews import (
     SupervisorStructuredReviewService,
 )
 from app.agent_workspace.supervisor import MasterSupervisorService
+from app.agents.agent_09_research_learning.generator import ResearchEvidence
 from app.data.models import Base, SupervisorRecord
 
 
@@ -330,6 +331,56 @@ def test_master_supervisor_service_exposes_structured_review_stage() -> None:
         record = session.get(SupervisorRecord, record_id)
         assert record is not None
         assert record.record_kind == "pre_trade_review"
+    finally:
+        session.close()
+        engine.dispose()
+
+
+class FakeWebResearchProvider:
+    def __init__(self, evidence: tuple[ResearchEvidence, ...]) -> None:
+        self.evidence = evidence
+        self.query: str | None = None
+
+    def search(
+        self,
+        query: str,
+        *,
+        now_utc: datetime,
+        max_results: int = 5,
+    ) -> tuple[ResearchEvidence, ...]:
+        assert now_utc.tzinfo is not None
+        self.query = query
+        return self.evidence[:max_results]
+
+
+def test_master_supervisor_can_capture_web_evidence_for_agent_9() -> None:
+    engine, session = _database()
+    try:
+        excerpt = "Research indicates that forecast calibration needs out-of-sample data."
+        evidence = ResearchEvidence(
+            source_url="https://example.com/forecast-calibration",
+            title="Forecast Calibration",
+            text=excerpt,
+            captured_at_utc=NOW,
+            content_sha256=__import__("hashlib").sha256(excerpt.encode()).hexdigest(),
+        )
+        web_provider = FakeWebResearchProvider((evidence,))
+        service = MasterSupervisorService(
+            session_factory=sessionmaker(bind=engine),
+            provider=FakeReviewProvider(_review_payload()),
+            model_version="supervisor-local-test-v1",
+            web_research_provider=web_provider,
+        )
+
+        results = service.research_web(
+            "forecast calibration",
+            now_utc=NOW,
+            max_results=3,
+        )
+
+        assert web_provider.query == "forecast calibration"
+        assert results == (evidence,)
+        assert results[0].content_sha256 == evidence.content_sha256
     finally:
         session.close()
         engine.dispose()
