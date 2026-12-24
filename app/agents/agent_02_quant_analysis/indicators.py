@@ -72,6 +72,54 @@ def _ema(values: Sequence[Decimal], period: int) -> Decimal | None:
     return result
 
 
+def _macd_and_signal(values: Sequence[Decimal]) -> tuple[Decimal | None, Decimal | None]:
+    """Calculate MACD and its signal line in one linear pass.
+
+    EMA seeds match _ema(): each EMA starts from the simple average of its
+    initial period, then applies the standard recursive smoothing. Keeping
+    only the nine MACD values needed to seed the signal line avoids repeated
+    prefix calculations, which would be quadratic on large broker histories.
+    """
+    fast_period = 12
+    slow_period = 26
+    signal_period = 9
+    if len(values) < slow_period:
+        return None, None
+
+    fast_alpha = Decimal(2) / Decimal(fast_period + 1)
+    slow_alpha = Decimal(2) / Decimal(slow_period + 1)
+    signal_alpha = Decimal(2) / Decimal(signal_period + 1)
+    fast: Decimal | None = None
+    slow: Decimal | None = None
+    signal: Decimal | None = None
+    signal_seed: list[Decimal] = []
+
+    for index, value in enumerate(values):
+        if index + 1 == fast_period:
+            fast = sum(values[:fast_period], Decimal(0)) / Decimal(fast_period)
+        elif fast is not None:
+            fast = fast_alpha * value + (Decimal(1) - fast_alpha) * fast
+
+        if index + 1 == slow_period:
+            slow = sum(values[:slow_period], Decimal(0)) / Decimal(slow_period)
+        elif slow is not None:
+            slow = slow_alpha * value + (Decimal(1) - slow_alpha) * slow
+
+        if fast is None or slow is None:
+            continue
+        macd_value = fast - slow
+        if signal is None:
+            signal_seed.append(macd_value)
+            if len(signal_seed) == signal_period:
+                signal = sum(signal_seed, Decimal(0)) / Decimal(signal_period)
+        else:
+            signal = signal_alpha * macd_value + (Decimal(1) - signal_alpha) * signal
+
+    if fast is None or slow is None:
+        return None, None
+    return fast - slow, signal
+
+
 def _rsi(values: Sequence[Decimal], period: int = 14) -> Decimal | None:
     if len(values) <= period:
         return None
@@ -266,31 +314,20 @@ def _ichimoku_features(
     """
     tenkan = _ichimoku_midpoint(bars, 9)
     kijun = _ichimoku_midpoint(bars, 26)
-    span_a_history: list[Decimal] = []
-    span_b_history: list[Decimal] = []
-    for end in range(52, len(bars) + 1):
-        window = bars[end - 52 : end]
-        tenkan_at_end = _ichimoku_midpoint(window, 9)
-        kijun_at_end = _ichimoku_midpoint(window, 26)
-        span_b_at_end = _ichimoku_midpoint(window, 52)
-        if tenkan_at_end is not None and kijun_at_end is not None:
-            span_a_history.append((tenkan_at_end + kijun_at_end) / Decimal(2))
-        if span_b_at_end is not None:
-            span_b_history.append(span_b_at_end)
-
     # A value calculated at bar i is plotted at i + 26. The cloud visible
-    # at the current bar must therefore come from exactly 26 bars earlier.
-    visible_history_length = _ICHIMOKU_DISPLACEMENT + 1
-    span_a = (
-        span_a_history[-visible_history_length]
-        if len(span_a_history) >= visible_history_length
-        else None
-    )
-    span_b = (
-        span_b_history[-visible_history_length]
-        if len(span_b_history) >= visible_history_length
-        else None
-    )
+       # at the current bar therefore comes from index len(bars) - 27. Only the
+    # 52-bar source window ending at that index is required; retaining and
+    # rebuilding the full displaced history wastes memory on long histories.
+    span_a: Decimal | None = None
+    span_b: Decimal | None = None
+    if len(bars) >= 52 + _ICHIMOKU_DISPLACEMENT:
+        source_end = len(bars) - _ICHIMOKU_DISPLACEMENT
+        source_window = bars[source_end - 52 : source_end]
+        tenkan_at_source = _ichimoku_midpoint(source_window, 9)
+        kijun_at_source = _ichimoku_midpoint(source_window, 26)
+        span_b = _ichimoku_midpoint(source_window, 52)
+        if tenkan_at_source is not None and kijun_at_source is not None:
+            span_a = (tenkan_at_source + kijun_at_source) / Decimal(2)
     close = bars[-1].close
     cloud_top = max(span_a, span_b) if span_a is not None and span_b is not None else None
     cloud_bottom = min(span_a, span_b) if span_a is not None and span_b is not None else None
@@ -395,16 +432,7 @@ def calculate_features(
     sma50 = _sma(closes, 50)
     ema12 = _ema(closes, 12)
     ema26 = _ema(closes, 26)
-    macd = ema12 - ema26 if ema12 is not None and ema26 is not None else None
-    signal = None
-    if len(closes) >= 34:
-        macd_series: list[Decimal] = []
-        for end in range(26, len(closes) + 1):
-            fast = _ema(closes[:end], 12)
-            slow = _ema(closes[:end], 26)
-            if fast is not None and slow is not None:
-                macd_series.append(fast - slow)
-        signal = _ema(macd_series, 9)
+    macd, signal = _macd_and_signal(closes)
     rsi14 = _rsi(closes)
     atr14 = None
     if len(ranges) >= 14:

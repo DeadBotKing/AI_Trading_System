@@ -119,6 +119,11 @@ class QuantAnalysisService:
         for record in records:
             if record.record_kind != "bar":
                 continue
+            if record.quality_flags:
+                flags = ", ".join(str(flag) for flag in record.quality_flags)
+                raise ValueError(
+                    f"bar {record.record_key!r} has quality flags and is not eligible: {flags}"
+                )
             open_time = _database_timestamp_to_utc(record.event_time_utc)
             if open_time + interval > as_of_utc:
                 continue

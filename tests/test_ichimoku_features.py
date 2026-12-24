@@ -3,7 +3,11 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from app.agents.agent_02_quant_analysis.indicators import PriceBar, calculate_features
+from app.agents.agent_02_quant_analysis.indicators import (
+    PriceBar,
+    _ema,
+    calculate_features,
+)
 from app.domain.enums import Timeframe
 
 
@@ -141,3 +145,99 @@ def test_chikou_uses_prior_high_low_range() -> None:
     assert bars[-1].close > bars[prior_index].close
     assert bars[-1].close < bars[prior_index].high
     assert result.values["ichimoku_chikou_state"] == "neutral"
+
+def test_ichimoku_visible_cloud_is_independent_of_bars_after_its_source_index() -> None:
+    bars = _bars(100)
+    baseline = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    source_index = len(bars) - 1 - 26
+    for index in range(source_index + 1, len(bars)):
+        bar = bars[index]
+        bars[index] = PriceBar(
+            open_time_utc=bar.open_time_utc,
+            open=bar.open,
+            high=bar.high + Decimal("50"),
+            low=bar.low - Decimal("50"),
+            close=bar.close,
+        )
+    changed_future = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+
+    assert changed_future.values["ichimoku_senkou_span_a_visible"] == baseline.values[
+        "ichimoku_senkou_span_a_visible"
+    ]
+    assert changed_future.values["ichimoku_senkou_span_b_visible"] == baseline.values[
+        "ichimoku_senkou_span_b_visible"
+    ]
+
+
+def test_macd_and_signal_match_reference_ema_calculation_for_warmup_and_long_histories() -> None:
+    for count in (26, 33, 34, 35, 52, 120):
+        start = datetime(2026, 12, 20, tzinfo=UTC)
+        closes = [
+            Decimal("100") + Decimal((index * 7) % 23) / Decimal("100")
+            for index in range(count)
+        ]
+        bars = [
+            PriceBar(
+                open_time_utc=start + timedelta(minutes=5 * index),
+                open=close,
+                high=close + Decimal("1"),
+                low=close - Decimal("1"),
+                close=close,
+            )
+            for index, close in enumerate(closes)
+        ]
+        result = calculate_features(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            bars=bars,
+            as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+        )
+        fast = _ema(closes, 12)
+        slow = _ema(closes, 26)
+        expected_macd = fast - slow if fast is not None and slow is not None else None
+        macd_history = []
+        for end in range(26, len(closes) + 1):
+            fast_prefix = _ema(closes[:end], 12)
+            slow_prefix = _ema(closes[:end], 26)
+            assert fast_prefix is not None and slow_prefix is not None
+            macd_history.append(fast_prefix - slow_prefix)
+        expected_signal = _ema(macd_history, 9) if len(macd_history) >= 9 else None
+
+        assert result.values["macd"] == expected_macd
+        assert result.values["macd_signal"] == expected_signal
+
+
+def test_macd_does_not_recalculate_ema_for_every_history_prefix(monkeypatch) -> None:
+    import app.agents.agent_02_quant_analysis.indicators as indicators
+
+    bars = _bars(500)
+    original_ema = indicators._ema
+    calls = 0
+
+    def counted_ema(values, period):
+        nonlocal calls
+        calls += 1
+        return original_ema(values, period)
+
+    monkeypatch.setattr(indicators, "_ema", counted_ema)
+    calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+
+    # EMA12 and EMA26 are computed once for their output fields. MACD's
+    # incremental calculation must not call _ema on every historical prefix.
+    assert calls == 2
+

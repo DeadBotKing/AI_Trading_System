@@ -3,6 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.models import Base, DatasetSnapshot, FeatureSet, MarketRecord
@@ -317,3 +319,39 @@ def test_quant_features_reject_current_forming_bar() -> None:
         assert "forming bars" in str(exc)
     else:
         raise AssertionError("forming candles must not enter point-in-time features")
+
+def test_quant_service_rejects_quality_flagged_closed_bar() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"flagged-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=10 - 5 * index),
+                    available_at_utc=as_of,
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close="1.1005",
+                    source="legacy-import",
+                    quality_flags=["OHLC_NON_POSITIVE"],
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index in range(2)
+            ]
+        )
+        session.commit()
+        with pytest.raises(ValueError, match="quality flags"):
+            QuantAnalysisService(session).analyze(
+                instrument="EURUSD",
+                timeframe=Timeframe.M5,
+                as_of_utc=as_of,
+            )
+    engine.dispose()
+

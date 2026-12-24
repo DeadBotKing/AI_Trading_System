@@ -275,7 +275,7 @@ def test_bar_observation_from_market_record_supports_candle_close_replay() -> No
         spread_points=2,
         source="fixture",
         quality_flags=[],
-        source_metadata={},
+        source_metadata={"bar_status": "closed"},
     )
     bar = BarObservation.from_market_record(
         record,
@@ -284,3 +284,106 @@ def test_bar_observation_from_market_record_supports_candle_close_replay() -> No
     )
     assert bar.available_at_utc == event + timedelta(minutes=15, seconds=3)
     assert bar.source_record_id == "fixture:replay-bar#r1"
+
+def test_walk_forward_uses_only_history_available_at_target_open() -> None:
+    from dataclasses import replace
+
+    engine, sessions = _session_factory()
+    replay_bars = tuple(
+        replace(
+            bar,
+            available_at_utc=bar.event_time_utc + timedelta(minutes=15, seconds=2),
+        )
+        for bar in _observations()
+    )
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-replay-availability-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[bar.snapshot_member() for bar in replay_bars],
+        )
+        snapshot_id = snapshot.id
+
+    prediction_times: list[datetime] = []
+
+    def predictor(history, as_of_utc):
+        assert as_of_utc > history[-1].event_time_utc
+        assert all(bar.available_at_utc <= as_of_utc for bar in history)
+        prediction_times.append(as_of_utc)
+        return {"prediction_as_of_utc": as_of_utc.isoformat()}
+
+    def scorer(prediction, actual):
+        prediction_time = datetime.fromisoformat(prediction["prediction_as_of_utc"])
+        assert actual.event_time_utc == prediction_time
+        assert actual.available_at_utc > prediction_time
+        return {"passed": True}
+
+    result = WalkForwardEvaluator(sessions).run(
+        run_key="wf-replay-availability-001",
+        snapshot_id=snapshot_id,
+        observations=replay_bars,
+        predictor=predictor,
+        scorer=scorer,
+        as_of_start_index=3,
+        final_holdout_bars=2,
+        seed=11,
+    )
+    assert result.status == "completed"
+    assert result.predictions_frozen == 7
+    assert len(prediction_times) == 7
+    engine.dispose()
+
+
+def test_walk_forward_rejects_target_already_available_at_prediction_time() -> None:
+    from dataclasses import replace
+
+    engine, sessions = _session_factory()
+    bars = list(_observations())
+    bars[3] = replace(bars[3], available_at_utc=bars[3].event_time_utc)
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-target-already-available-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[bar.snapshot_member() for bar in bars],
+        )
+        snapshot_id = snapshot.id
+
+    with pytest.raises(EvaluationProtocolError, match="target bar was already available"):
+        WalkForwardEvaluator(sessions).run(
+            run_key="wf-target-already-available",
+            snapshot_id=snapshot_id,
+            observations=bars,
+            predictor=lambda history, as_of: {"x": 1},
+            scorer=lambda prediction, actual: {"passed": True},
+            as_of_start_index=3,
+            final_holdout_bars=2,
+            seed=12,
+        )
+    engine.dispose()
+
+
+def test_walk_forward_rejects_unclassified_source_bar() -> None:
+    record = MarketRecord(
+        record_key="fixture:unclassified-bar",
+        revision_no=1,
+        record_kind="bar",
+        instrument="EURUSD",
+        timeframe="M15",
+        event_time_utc=START,
+        available_at_utc=START + timedelta(minutes=15),
+        open=Decimal("1.1000"),
+        high=Decimal("1.1010"),
+        low=Decimal("1.0990"),
+        close=Decimal("1.1005"),
+        volume=Decimal("0"),
+        tick_volume=100,
+        spread_points=2,
+        source="legacy-fixture",
+        quality_flags=[],
+        source_metadata={},
+    )
+    with pytest.raises(ValueError, match="explicitly marked closed"):
+        BarObservation.from_market_record(record)
+

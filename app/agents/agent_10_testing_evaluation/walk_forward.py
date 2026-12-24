@@ -49,8 +49,14 @@ class BarObservation:
             raise ValueError("bar cannot be available before its event time")
         if not self.instrument.strip() or not self.timeframe.strip():
             raise ValueError("instrument and timeframe are required")
-        if min(self.open, self.high, self.low, self.close) <= 0:
-            raise ValueError("OHLC values must be positive")
+        for name, value in (
+            ("open", self.open),
+            ("high", self.high),
+            ("low", self.low),
+            ("close", self.close),
+        ):
+            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+                raise ValueError(f"{name} must be a finite positive Decimal")
         if self.high < max(self.open, self.close, self.low):
             raise ValueError("bar high is inconsistent")
         if self.low > min(self.open, self.close, self.high):
@@ -80,6 +86,10 @@ class BarObservation:
         replay_delay: timedelta = timedelta(seconds=2),
     ) -> BarObservation:
         """Build a bar and provenance, optionally using synthetic candle-close replay."""
+        if record.record_kind != "bar":
+            raise ValueError("walk-forward observations require a market bar record")
+        if (record.source_metadata or {}).get("bar_status") != "closed":
+            raise ValueError("walk-forward source bar must be explicitly marked closed")
         if record.open is None or record.high is None or record.low is None or record.close is None:
             raise ValueError("market bar record is missing OHLC values")
         member = market_record_snapshot_member(record)
@@ -252,20 +262,33 @@ class WalkForwardEvaluator:
         try:
             for target_index in range(as_of_start_index, development_end):
                 target = ordered[target_index]
-                history = ordered[:target_index]
-                if not history or history[-1].event_time_utc >= target.event_time_utc:
-                    raise EvaluationProtocolError("prediction history crosses the target boundary")
-                if any(bar.available_at_utc > target.event_time_utc for bar in history):
+                prior_bars = ordered[:target_index]
+                prediction_as_of = target.event_time_utc
+                history = tuple(
+                    bar for bar in prior_bars if bar.available_at_utc <= prediction_as_of
+                )
+                if len(history) < minimum_observations:
                     raise EvaluationProtocolError(
-                        "history contains data unavailable at prediction time"
+                        "not enough prior bars were available at the target prediction time"
                     )
-                prediction = dict(predictor(history, target.event_time_utc))
+                if history[-1].event_time_utc >= prediction_as_of:
+                    raise EvaluationProtocolError(
+                        "prediction history crosses the target event-time boundary"
+                    )
+                if target.available_at_utc <= prediction_as_of:
+                    raise EvaluationProtocolError(
+                        "target bar was already available at prediction time"
+                    )
+                prediction = dict(predictor(history, prediction_as_of))
                 if not prediction:
                     raise EvaluationProtocolError("predictor returned an empty prediction")
                 prediction_payload = {
                     "step_index": target_index,
-                    "as_of_utc": target.event_time_utc.isoformat(),
+                    "as_of_utc": prediction_as_of.isoformat(),
                     "target_event_time_utc": target.event_time_utc.isoformat(),
+                    "history_observation_count": len(history),
+                    "prior_bars_excluded_as_unavailable": len(prior_bars) - len(history),
+                    "latest_history_event_time_utc": history[-1].event_time_utc.isoformat(),
                     "prediction": prediction,
                 }
                 prediction_hash = canonical_payload_sha256(prediction_payload)
