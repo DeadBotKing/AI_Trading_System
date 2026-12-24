@@ -387,3 +387,69 @@ def test_walk_forward_rejects_unclassified_source_bar() -> None:
     )
     with pytest.raises(ValueError, match="explicitly marked closed"):
         BarObservation.from_market_record(record)
+
+def test_walk_forward_binds_candidate_research_cutoff_to_validation_start() -> None:
+    engine, sessions = _session_factory()
+    bars = _observations()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-candidate-cutoff-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[bar.snapshot_member() for bar in bars],
+        )
+        snapshot_id = snapshot.id
+    cutoff = bars[3].event_time_utc
+
+    result = WalkForwardEvaluator(sessions).run(
+        run_key="wf-candidate-cutoff-valid",
+        snapshot_id=snapshot_id,
+        observations=bars,
+        predictor=lambda history, as_of: {"decision": "NO_TRADE"},
+        scorer=lambda prediction, actual: {"passed": True},
+        as_of_start_index=3,
+        final_holdout_bars=2,
+        seed=17,
+        candidate_version_key="research-candidate-cutoff",
+        run_metadata={"research_cutoff_utc": cutoff.isoformat()},
+    )
+
+    assert result.status == "completed"
+    with sessions() as session:
+        evaluation = session.scalar(
+            select(EvaluationRun).where(EvaluationRun.run_key == "wf-candidate-cutoff-valid")
+        )
+        assert evaluation is not None
+        assert evaluation.payload["validation_start_time_utc"] == cutoff.isoformat()
+        assert evaluation.payload["run_metadata"]["research_cutoff_utc"] == cutoff.isoformat()
+    engine.dispose()
+
+
+def test_walk_forward_rejects_candidate_research_cutoff_after_validation_start() -> None:
+    engine, sessions = _session_factory()
+    bars = _observations()
+    with sessions.begin() as session:
+        snapshot = SnapshotService(session).create(
+            snapshot_key="wf-candidate-cutoff-late-snapshot",
+            as_of_utc=START + timedelta(days=1),
+            query_spec={"instrument": "EURUSD", "timeframe": "M15"},
+            members=[bar.snapshot_member() for bar in bars],
+        )
+        snapshot_id = snapshot.id
+    cutoff = bars[3].event_time_utc + timedelta(seconds=1)
+
+    with pytest.raises(EvaluationProtocolError, match="research cutoff must not be after"):
+        WalkForwardEvaluator(sessions).run(
+            run_key="wf-candidate-cutoff-invalid",
+            snapshot_id=snapshot_id,
+            observations=bars,
+            predictor=lambda history, as_of: {"decision": "NO_TRADE"},
+            scorer=lambda prediction, actual: {"passed": True},
+            as_of_start_index=3,
+            final_holdout_bars=2,
+            seed=18,
+            candidate_version_key="research-candidate-cutoff",
+            run_metadata={"research_cutoff_utc": cutoff.isoformat()},
+        )
+    engine.dispose()
+
