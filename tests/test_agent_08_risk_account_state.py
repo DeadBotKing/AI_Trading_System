@@ -94,6 +94,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             now_utc=NOW,
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
+            initial_daily_opening_equity_source="operator_verified",
         )
         session.commit()
         assert first.open_risk == Decimal("61.00")
@@ -133,6 +134,7 @@ def test_agent_8_marks_missing_or_invalid_position_stops_as_unprotected() -> Non
             {"EURUSD": _spec()},
             now_utc=NOW,
             initial_daily_opening_equity=Decimal("10000"),
+            initial_daily_opening_equity_source="operator_verified",
         )
         session.commit()
         assert state.unprotected_positions == 1
@@ -219,6 +221,7 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
             {},
             now_utc=NOW,
             initial_daily_opening_equity=Decimal("10000"),
+            initial_daily_opening_equity_source="operator_verified",
         )
         second = builder.build(
             session,
@@ -257,6 +260,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
             {},
             now_utc=NOW,
             initial_daily_opening_equity=Decimal("10000"),
+            initial_daily_opening_equity_source="operator_verified",
         )
         session.commit()
         assert seeded.daily_loss == Decimal("200")
