@@ -92,6 +92,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             (_position(),),
             {"EURUSD": _spec()},
             now_utc=NOW,
+            initial_daily_opening_equity=Decimal("10000"),
         )
         session.commit()
         assert first.open_risk == Decimal("61.00")
@@ -99,7 +100,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
         assert first.peak_equity == Decimal("10000")
         assert first.unprotected_positions == 0
 
-        second = builder.build(
+        second = RiskAccountStateBuilder().build(
             session,
             ACCOUNT,
             _metrics(
@@ -129,6 +130,7 @@ def test_agent_8_marks_missing_or_invalid_position_stops_as_unprotected() -> Non
             (_position(stop_loss=None),),
             {"EURUSD": _spec()},
             now_utc=NOW,
+            initial_daily_opening_equity=Decimal("10000"),
         )
         session.commit()
         assert state.unprotected_positions == 1
@@ -207,7 +209,15 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
     builder = RiskAccountStateBuilder()
     next_day = NOW + timedelta(days=1)
     with Session(engine) as session:
-        first = builder.build(session, ACCOUNT, _metrics(), (), {}, now_utc=NOW)
+        first = builder.build(
+            session,
+            ACCOUNT,
+            _metrics(),
+            (),
+            {},
+            now_utc=NOW,
+            initial_daily_opening_equity=Decimal("10000"),
+        )
         second = builder.build(
             session,
             ACCOUNT,
@@ -222,3 +232,58 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
         assert second.peak_equity == Decimal("10000")
         assert len(session.scalars(select(DailyRiskState)).all()) == 2
     engine.dispose()
+
+def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        with pytest.raises(RiskSnapshotError, match="initial daily opening equity baseline"):
+            RiskAccountStateBuilder().build(
+                session,
+                ACCOUNT,
+                _metrics(equity=Decimal("9800")),
+                (),
+                {},
+                now_utc=NOW,
+            )
+        seeded = RiskAccountStateBuilder().build(
+            session,
+            ACCOUNT,
+            _metrics(equity=Decimal("9800")),
+            (),
+            {},
+            now_utc=NOW,
+            initial_daily_opening_equity=Decimal("10000"),
+        )
+        session.commit()
+        assert seeded.daily_loss == Decimal("200")
+
+        restarted = RiskAccountStateBuilder().build(
+            session,
+            ACCOUNT,
+            _metrics(equity=Decimal("9700"), observed=NOW + timedelta(seconds=1)),
+            (),
+            {},
+            now_utc=NOW + timedelta(seconds=1),
+        )
+        session.commit()
+        assert restarted.daily_loss == Decimal("300")
+    engine.dispose()
+
+
+def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        with pytest.raises(RiskSnapshotError, match="baseline is invalid"):
+            RiskAccountStateBuilder().build(
+                session,
+                ACCOUNT,
+                _metrics(),
+                (),
+                {},
+                now_utc=NOW,
+                initial_daily_opening_equity=Decimal("0"),
+            )
+    engine.dispose()
+
