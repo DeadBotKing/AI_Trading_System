@@ -13,6 +13,7 @@ Before exposing any market data, the adapter requires:
 - terminal connected state;
 - an account record;
 - MT5 account mode positively equal to `ACCOUNT_TRADE_MODE_DEMO`;
+- `trade_allowed` is captured in the account snapshot but is not required for read-only collection. A demo account with trading disabled can still provide market/history data; execution and risk approval require trading permission.
 - exact match of configured demo login and server;
 - `TRADING_MODE=demo`, `LIVE_TRADING_ENABLED=false`, and inactive kill switch.
 

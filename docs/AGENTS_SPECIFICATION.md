@@ -86,7 +86,7 @@ NO_TRADE is a first-class and often correct outcome. Separate confidence scores 
 
 Require a valid, unexpired, single-use approval from Agent 8 tied to an exact order payload hash. Require protective SL in v1. Never blindly retry a timed-out submission; query broker state first.
 
-**Hard restriction:** reject any non-demo account. Live trading must remain impossible in v1.
+**Hard restriction:** require a positively identified demo account and `trade_allowed=true` for approval consumption and order submission. A demo account with `trade_allowed=false` remains available to read-only ingestion, but Agent 8 must not issue an approval token and Agent 7 must not submit. Live trading must remain impossible in v1.
 
 ## Agent 8 — Portfolio & Risk Manager
 
