@@ -42,7 +42,7 @@ def _observations(count: int = 12) -> tuple[BarObservation, ...]:
             spread_points=2,
             source="fixture",
             quality_flags=[],
-            source_metadata={},
+            source_metadata={"bar_status": "closed"},
         )
         bars.append(BarObservation.from_market_record(record))
     return tuple(bars)
