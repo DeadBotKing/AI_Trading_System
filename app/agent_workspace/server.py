@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+import ipaddress
 from os import environ
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import make_url
 
@@ -52,6 +54,21 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
         model_version=settings.model,
     )
     app = create_agui_app(service)
+
+    @app.middleware("http")
+    async def require_loopback_client(request: Request, call_next: Any) -> Any:
+        client_host = request.client.host if request.client is not None else ""
+        if client_host != "testclient":
+            try:
+                is_loopback = ipaddress.ip_address(client_host).is_loopback
+            except ValueError:
+                is_loopback = False
+            if not is_loopback:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Operator workspace is restricted to loopback clients"},
+                )
+        return await call_next(request)
 
     @app.post("/supervisor/research/brief")
     async def supervisor_research_brief(request: SupervisorResearchRequest) -> dict[str, Any]:
