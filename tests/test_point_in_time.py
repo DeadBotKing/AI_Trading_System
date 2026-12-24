@@ -195,6 +195,7 @@ def test_bar_close_replay_uses_synthetic_close_time_and_first_revision() -> None
                     low="0.9",
                     close="1.1",
                     source="MetaTrader5",
+                    source_metadata={"bar_status": "closed"},
                 ),
                 MarketRecord(
                     record_key="replay-bar",
@@ -209,6 +210,7 @@ def test_bar_close_replay_uses_synthetic_close_time_and_first_revision() -> None
                     low="0.9",
                     close="1.2",
                     source="later-correction",
+                    source_metadata={"bar_status": "closed"},
                 ),
             ]
         )
@@ -265,3 +267,95 @@ def test_bar_close_replay_requires_timeframe_and_nonnegative_delay() -> None:
             assert "must not be negative" in str(exc)
         else:
             raise AssertionError("negative replay delay must be rejected")
+
+def test_bar_close_replay_excludes_legacy_unclassified_partial_bar() -> None:
+    with make_session() as session:
+        session.add(
+            MarketRecord(
+                record_key="legacy-partial",
+                revision_no=1,
+                record_kind="bar",
+                instrument="EURUSD",
+                timeframe="M5",
+                event_time_utc=dt(0),
+                available_at_utc=dt(2),
+                open="1.0",
+                high="1.2",
+                low="0.9",
+                close="1.19",
+                source="legacy-mt5",
+                source_metadata={},
+            )
+        )
+        session.commit()
+        rows = PointInTimeDataService(session).market_records(
+            as_of_utc=dt(5) + timedelta(seconds=2),
+            instrument="EURUSD",
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        assert rows == []
+
+
+def test_bar_close_replay_selects_first_closed_revision_after_legacy_partial() -> None:
+    with make_session() as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key="reconciled-bar",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=dt(0),
+                    available_at_utc=dt(2),
+                    open="1.0",
+                    high="1.2",
+                    low="0.9",
+                    close="1.19",
+                    source="legacy-mt5",
+                    source_metadata={},
+                ),
+                MarketRecord(
+                    record_key="reconciled-bar",
+                    revision_no=2,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=dt(0),
+                    available_at_utc=dt(20),
+                    open="1.0",
+                    high="1.2",
+                    low="0.9",
+                    close="1.1",
+                    source="MetaTrader5",
+                    source_metadata={"bar_status": "closed"},
+                ),
+                MarketRecord(
+                    record_key="reconciled-bar",
+                    revision_no=3,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=dt(0),
+                    available_at_utc=dt(30),
+                    open="1.0",
+                    high="1.3",
+                    low="0.9",
+                    close="1.2",
+                    source="later-correction",
+                    source_metadata={"bar_status": "closed"},
+                ),
+            ]
+        )
+        session.commit()
+        rows = PointInTimeDataService(session).market_records(
+            as_of_utc=dt(5) + timedelta(seconds=2),
+            instrument="EURUSD",
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        assert len(rows) == 1
+        assert rows[0].revision_no == 2
+        assert rows[0].close == 1.1
+
