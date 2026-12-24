@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -362,7 +363,7 @@ def test_master_supervisor_can_capture_web_evidence_for_agent_9() -> None:
             title="Forecast Calibration",
             text=excerpt,
             captured_at_utc=NOW,
-            content_sha256=__import__("hashlib").sha256(excerpt.encode()).hexdigest(),
+            content_sha256=hashlib.sha256(excerpt.encode()).hexdigest(),
         )
         web_provider = FakeWebResearchProvider((evidence,))
         service = MasterSupervisorService(
