@@ -62,6 +62,15 @@ def build_trade_decision(
         raise ValueError("now_utc must be UTC-aware")
     if narrative is not None and narrative.action is not decision.action:
         raise ValueError("narrative action conflicts with deterministic decision")
+    if forecasts and any(
+        item.instrument != decision.instrument or item.as_of_utc != decision.as_of_utc
+        for item in forecasts
+    ):
+        raise ValueError("forecast provenance must match decision instrument and timestamp")
+    if features is not None and any(
+        item.source_feature_version != features.feature_version for item in forecasts
+    ):
+        raise ValueError("forecast feature version must match proposal features")
 
     model_versions = tuple(dict.fromkeys(item.model_version for item in forecasts))
     model_version = ",".join(model_versions)[:128] if model_versions else "deterministic-consensus"

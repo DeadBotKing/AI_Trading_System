@@ -179,3 +179,18 @@ def test_agent_6_rejects_invalid_policy_reward_risk() -> None:
 def test_agent_6_rejects_non_finite_proposal_policy_values() -> None:
     with pytest.raises(ValueError, match="finite positive Decimal"):
         ProposalPolicy(stop_atr_multiple=Decimal("NaN"))
+
+def test_agent_6_rejects_forecast_feature_version_mismatch() -> None:
+    forecasts = list(_forecasts())
+    forecasts[0] = replace(forecasts[0], source_feature_version="quant-v5")
+
+    with pytest.raises(ValueError, match="feature version must match"):
+        build_trade_decision(
+            _decision(),
+            correlation_id="trade-128",
+            now_utc=NOW,
+            features=_features(),
+            quote=_quote(),
+            forecasts=forecasts,
+        )
+

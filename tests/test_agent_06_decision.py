@@ -156,3 +156,45 @@ def test_agent_6_fails_closed_when_as_of_timestamp_is_not_utc() -> None:
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("invalid_as_of_timestamp",)
+
+def test_agent_6_fails_closed_on_mixed_feature_versions() -> None:
+    forecasts = _set(
+        ForecastDirection.UP,
+        ForecastDirection.UP,
+        ForecastDirection.NEUTRAL,
+    )
+    forecasts[2] = replace(forecasts[2], source_feature_version="quant-v4")
+
+    result = decide(forecasts)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("feature_version_mismatch",)
+
+
+def test_agent_6_fails_closed_on_invalid_confidence_score() -> None:
+    forecasts = _set(
+        ForecastDirection.UP,
+        ForecastDirection.UP,
+        ForecastDirection.NEUTRAL,
+    )
+    forecasts[0] = replace(forecasts[0], confidence_score=Decimal("NaN"))
+
+    result = decide(forecasts)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("invalid_forecast_confidence",)
+
+
+def test_agent_6_fails_closed_on_directional_forecast_warnings() -> None:
+    forecasts = _set(
+        ForecastDirection.UP,
+        ForecastDirection.UP,
+        ForecastDirection.NEUTRAL,
+    )
+    forecasts[0] = replace(forecasts[0], warnings=("STALE_MARKET_DATA",))
+
+    result = decide(forecasts)
+
+    assert result.action is DecisionAction.NO_TRADE
+    assert result.reason_codes == ("directional_forecast_has_warnings",)
+

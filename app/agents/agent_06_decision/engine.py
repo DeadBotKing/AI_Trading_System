@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from app.agents.agent_05_forecasting.baseline import ForecastDirection, ForecastResult
 from app.domain.enums import DecisionAction
@@ -87,6 +88,21 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
         return _no_trade(instrument, "invalid_as_of_timestamp")
     if any(not isinstance(item.direction, ForecastDirection) for item in forecasts):
         return _no_trade(instrument, "invalid_forecast_direction")
+    feature_versions = {item.source_feature_version for item in forecasts}
+    if len(feature_versions) != 1 or not next(iter(feature_versions)).strip():
+        return _no_trade(instrument, "feature_version_mismatch")
+    if any(
+        not isinstance(item.confidence_score, Decimal)
+        or not item.confidence_score.is_finite()
+        or not Decimal(0) <= item.confidence_score <= Decimal(1)
+        for item in forecasts
+    ):
+        return _no_trade(instrument, "invalid_forecast_confidence")
+    if any(
+        item.direction in (ForecastDirection.UP, ForecastDirection.DOWN) and item.warnings
+        for item in forecasts
+    ):
+        return _no_trade(instrument, "directional_forecast_has_warnings")
 
     ordered = {item.timeframe: item for item in forecasts}
     if any(item.direction is ForecastDirection.INSUFFICIENT_DATA for item in forecasts):
