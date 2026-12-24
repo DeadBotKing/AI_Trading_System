@@ -102,7 +102,7 @@ Initial demo-only candidate parameters (not production recommendations; tune thr
 - Maximum concurrent positions: 5.
 - Minimum planned reward/risk: 1.5.
 
-These are configurable and must be tested. Risk calculations must account for contract size, tick value, currency conversion and broker rules. If required metadata is missing, reject.
+These are configurable and must be tested. Risk calculations must account for contract size, tick value, currency conversion and broker rules. If required metadata is missing, reject. Daily opening equity must never be initialized silently from the current equity: the first-ever daily risk snapshot requires an explicit verified opening-equity seed, which is persisted and reused after process restarts. If the seed or a recent persisted baseline is unavailable, Agent 8 blocks risk approval.
 
 **Output:** APPROVE/REJECT, approved exact size, constraints, reason codes and one-time approval token.
 

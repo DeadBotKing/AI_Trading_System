@@ -31,7 +31,7 @@
 - Candidate validation requires walk-forward protocol v2, frozen/scored predictions, a reserved final holdout and an exact candidate/evaluation snapshot binding.
 
 ## Phase 5 — Risk and demo execution
-- Agent 8 enforces all limits and produces exact-payload approval.
+- Agent 8 enforces all limits and produces exact-payload approval; missing daily opening-equity baselines fail closed and cannot be reset by process restart.
 - Agent 7 is the only order-submission component.
 - Duplicate, timeout, partial-fill and restart scenarios are tested.
 - Demo identity is checked before every order.
