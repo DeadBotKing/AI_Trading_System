@@ -65,3 +65,10 @@ def test_live_mode_is_never_allowed() -> None:
     assert_live_trading_disabled(cfg())
     with pytest.raises(SafetyViolation):
         assert_live_trading_disabled(cfg(trading_mode=TradeMode.LIVE))
+
+def test_demo_account_without_trade_permission_is_still_readable() -> None:
+    DemoOnlyGuard.validate(cfg(), acct(trade_allowed=False), require_trade_allowed=False)
+
+    with pytest.raises(SafetyViolation, match="trading permission is disabled"):
+        DemoOnlyGuard.validate(cfg(), acct(trade_allowed=False))
+

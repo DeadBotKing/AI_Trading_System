@@ -276,11 +276,12 @@ class Mt5ReadOnlyClient:
             trade_mode=self._account_mode(
                 _value(account, "trade_mode") if account is not None else None
             ),
+            trade_allowed=bool(_value(account, "trade_allowed", False)) if account is not None else False,
         )
         # A kill switch blocks execution, not observation. This adapter has no
         # order methods; the separate execution adapter must enforce the full guard.
         read_only_config = replace(self._config, kill_switch_active=False)
-        DemoOnlyGuard.validate(read_only_config, snapshot)
+        DemoOnlyGuard.validate(read_only_config, snapshot, require_trade_allowed=False)
         return snapshot
 
     def connect(self) -> AccountSnapshot:
