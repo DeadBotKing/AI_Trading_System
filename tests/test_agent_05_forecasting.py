@@ -10,7 +10,6 @@ from app.agents.agent_05_forecasting.baseline import (
 )
 from app.domain.enums import Timeframe
 
-
 def _features(
     *,
     sample_size: int = 100,
@@ -45,7 +44,6 @@ def _features(
         warnings=warnings,
     )
 
-
 def test_agent_5_returns_up_when_four_components_agree() -> None:
     result = forecast_direction(_features())
 
@@ -56,7 +54,6 @@ def test_agent_5_returns_up_when_four_components_agree() -> None:
     assert len(result.evidence) == 4
     assert result.warnings == ()
     assert result.model_version == "forecast-rules-ichimoku-v3"
-
 
 def test_agent_5_returns_up_with_three_votes_and_neutral_ichimoku() -> None:
     result = forecast_direction(
@@ -71,7 +68,6 @@ def test_agent_5_returns_up_with_three_votes_and_neutral_ichimoku() -> None:
     assert result.direction is ForecastDirection.UP
     assert result.confidence_score == Decimal("0.75")
     assert (result.up_votes, result.down_votes, result.neutral_votes) == (3, 0, 1)
-
 
 def test_agent_5_returns_down_when_bearish_components_agree() -> None:
     result = forecast_direction(
@@ -91,7 +87,6 @@ def test_agent_5_returns_down_when_bearish_components_agree() -> None:
     assert result.confidence_score == Decimal("1")
     assert result.down_votes == 4
 
-
 def test_agent_5_fails_closed_when_sample_is_too_small() -> None:
     result = forecast_direction(_features(sample_size=50))
 
@@ -99,14 +94,12 @@ def test_agent_5_fails_closed_when_sample_is_too_small() -> None:
     assert result.confidence_score == Decimal("0")
     assert "sample_size_below_78" in result.warnings
 
-
 def test_agent_5_fails_closed_when_quant_features_have_warnings() -> None:
     result = forecast_direction(_features(warnings=("INSUFFICIENT_WARMUP:rsi_14",)))
 
     assert result.direction is ForecastDirection.INSUFFICIENT_DATA
     assert result.confidence_score == Decimal("0")
     assert result.warnings == ("INSUFFICIENT_WARMUP:rsi_14",)
-
 
 def test_agent_5_returns_neutral_when_components_conflict() -> None:
     result = forecast_direction(
@@ -137,4 +130,3 @@ def test_agent_5_fails_closed_on_irregular_or_stale_market_data() -> None:
     assert result.warnings == (
         "market_data_quality_blocked:irregular_cadence_candidate",
     )
-

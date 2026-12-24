@@ -9,7 +9,6 @@ from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 from app.agents.agent_05_forecasting.local_model import LocalScenarioForecaster
 from app.domain.enums import Timeframe
 
-
 class FakeProvider:
     def __init__(self, result):
         self.result = result
@@ -19,9 +18,7 @@ class FakeProvider:
         self.calls.append((title, text, schema))
         return self.result
 
-
 AS_OF = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
-
 
 def _features():
     return QuantFeatureSet(
@@ -33,7 +30,6 @@ def _features():
         values={"last_close": Decimal("1.1000"), "atr_14": Decimal("0.0010")},
         warnings=(),
     )
-
 
 def _result():
     return {
@@ -56,7 +52,6 @@ def _result():
         "model_version": "unsloth-test",
     }
 
-
 def test_local_forecaster_validates_and_returns_scenarios():
     provider = FakeProvider(_result())
     result = LocalScenarioForecaster(provider, model_version="local-model-v1").forecast(_features())
@@ -67,13 +62,11 @@ def test_local_forecaster_validates_and_returns_scenarios():
     assert len(provider.calls) == 1
     assert '"last_close": "1.1000"' in provider.calls[0][1]
 
-
 def test_local_forecaster_rejects_probability_sum():
     result = _result()
     result["neutral_probability"] = "0.5"
     with pytest.raises(ValueError, match="sum to 1"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
-
 
 def test_local_forecaster_rejects_wrong_instrument():
     result = _result()
@@ -81,19 +74,16 @@ def test_local_forecaster_rejects_wrong_instrument():
     with pytest.raises(ValueError, match="instrument"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
 
-
 def test_local_forecaster_rejects_unanchored_price_bands():
     result = _result()
     result["bearish_target"] = "1.1010"
     with pytest.raises(ValueError, match="below the latest close"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
 
-
 def test_local_forecaster_refuses_feature_warnings():
     features = replace(_features(), warnings=("INSUFFICIENT_WARMUP",))
     with pytest.raises(ValueError, match="warnings"):
         LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)
-
 
 def test_local_forecaster_refuses_irregular_bar_cadence():
     features = replace(
@@ -102,7 +92,6 @@ def test_local_forecaster_refuses_irregular_bar_cadence():
     )
     with pytest.raises(ValueError, match="irregular or stale market data"):
         LocalScenarioForecaster(FakeProvider(_result()), model_version="test").forecast(features)
-
 
 def test_local_forecaster_exposes_unclassified_gap_as_model_uncertainty():
     features = replace(
@@ -113,20 +102,17 @@ def test_local_forecaster_exposes_unclassified_gap_as_model_uncertainty():
     LocalScenarioForecaster(provider, model_version="test").forecast(features)
     assert '"data_quality_status": "gap_candidate"' in provider.calls[0][1]
 
-
 def test_local_forecaster_rejects_implausibly_distant_targets() -> None:
     result = _result()
     result["bullish_target"] = "1.5"
     with pytest.raises(ValueError, match="ATR-scaled horizon bound"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
 
-
 def test_local_forecaster_rejects_neutral_range_outside_atr_bound() -> None:
     result = _result()
     result["neutral_high"] = "1.2"
     with pytest.raises(ValueError, match="neutral high exceeds"):
         LocalScenarioForecaster(FakeProvider(result), model_version="test").forecast(_features())
-
 
 def test_local_forecaster_rejects_naive_as_of_timestamp() -> None:
     result = _result()
@@ -152,4 +138,3 @@ def test_local_forecaster_enforces_the_requested_horizon() -> None:
 
     assert forecast.horizon_bars == 4
     assert '"requested_horizon_bars": 4' in provider.calls[0][1]
-
