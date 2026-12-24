@@ -277,7 +277,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
             select(AuditEvent).where(AuditEvent.event_type == "DAILY_RISK_BASELINE_INITIALIZED")
         ).one()
         assert baseline_event.payload["opening_equity"] == "10000"
-        assert baseline_event.payload["source"] == "explicit_operator_seed"
+        assert baseline_event.payload["source"] == "operator_verified"
 
         restarted = RiskAccountStateBuilder().build(
             session,
