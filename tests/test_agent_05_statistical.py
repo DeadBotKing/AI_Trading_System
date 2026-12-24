@@ -10,6 +10,7 @@ from app.domain.enums import Timeframe
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
+
 def _bars(count: int = 40) -> tuple[PriceBar, ...]:
     return tuple(
         PriceBar(
@@ -21,6 +22,7 @@ def _bars(count: int = 40) -> tuple[PriceBar, ...]:
         )
         for index in range(count)
     )
+
 
 def test_statistical_forecast_returns_naive_drift_and_ordered_intervals() -> None:
     bars = _bars()
@@ -43,6 +45,7 @@ def test_statistical_forecast_returns_naive_drift_and_ordered_intervals() -> Non
     assert result.model_version == "log-return-gaussian-baseline-v1"
     assert "not calibrated confidence guarantees" in result.assumptions[2]
 
+
 def test_statistical_forecast_rejects_insufficient_history() -> None:
     bars = _bars(20)
     with pytest.raises(ValueError, match="closed bars are required"):
@@ -53,6 +56,7 @@ def test_statistical_forecast_rejects_insufficient_history() -> None:
             as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
             horizon_bars=5,
         )
+
 
 def test_statistical_forecast_rejects_forming_bar() -> None:
     bars = _bars()
@@ -65,6 +69,7 @@ def test_statistical_forecast_rejects_forming_bar() -> None:
             horizon_bars=5,
         )
 
+
 def test_statistical_forecast_rejects_duplicate_or_out_of_order_bars() -> None:
     bars = list(_bars())
     bars[10] = bars[9]
@@ -76,6 +81,7 @@ def test_statistical_forecast_rejects_duplicate_or_out_of_order_bars() -> None:
             as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
             horizon_bars=5,
         )
+
 
 def test_statistical_forecast_rejects_invalid_ohlc() -> None:
     bars = list(_bars())
@@ -95,6 +101,7 @@ def test_statistical_forecast_rejects_invalid_ohlc() -> None:
             horizon_bars=5,
         )
 
+
 def test_statistical_forecast_requires_utc_as_of_timestamp() -> None:
     bars = _bars()
     with pytest.raises(ValueError, match="UTC-aware"):
@@ -105,6 +112,7 @@ def test_statistical_forecast_requires_utc_as_of_timestamp() -> None:
             as_of_utc=datetime(2026, 1, 2),
             horizon_bars=5,
         )
+
 
 def test_statistical_forecast_rejects_irregular_or_stale_quality_status() -> None:
     bars = _bars()
@@ -117,6 +125,7 @@ def test_statistical_forecast_rejects_irregular_or_stale_quality_status() -> Non
             horizon_bars=5,
             data_quality_status="irregular_cadence_candidate",
         )
+
 
 def test_statistical_forecast_keeps_unclassified_gap_as_explicit_assumption() -> None:
     bars = _bars()
@@ -131,6 +140,7 @@ def test_statistical_forecast_keeps_unclassified_gap_as_explicit_assumption() ->
 
     assert "market data quality status: gap_candidate" in result.assumptions
     assert "unclassified gaps are not assumed to be market closures" in result.assumptions
+
 
 def test_statistical_forecast_horizon_is_anchored_to_the_as_of_timestamp() -> None:
     bars = _bars()

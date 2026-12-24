@@ -10,6 +10,7 @@ from app.domain.enums import DecisionAction
 
 AS_OF = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
+
 def _forecast(timeframe: str, direction: ForecastDirection) -> ForecastResult:
     return ForecastResult(
         instrument="EURUSD",
@@ -27,6 +28,7 @@ def _forecast(timeframe: str, direction: ForecastDirection) -> ForecastResult:
         source_feature_version="test",
     )
 
+
 def _set(
     m5: ForecastDirection,
     m15: ForecastDirection,
@@ -38,6 +40,7 @@ def _set(
         _forecast("H1", h1),
     ]
 
+
 def test_agent_6_buys_with_two_bullish_timeframes_and_no_opposition() -> None:
     result = decide(_set(ForecastDirection.UP, ForecastDirection.UP, ForecastDirection.NEUTRAL))
 
@@ -46,17 +49,20 @@ def test_agent_6_buys_with_two_bullish_timeframes_and_no_opposition() -> None:
     assert result.neutral_timeframes == ("H1",)
     assert result.opposing_timeframes == ()
 
+
 def test_agent_6_sells_with_two_bearish_timeframes_and_no_opposition() -> None:
     result = decide(_set(ForecastDirection.DOWN, ForecastDirection.NEUTRAL, ForecastDirection.DOWN))
 
     assert result.action is DecisionAction.SELL
     assert result.supporting_timeframes == ("M5", "H1")
 
+
 def test_agent_6_rejects_opposing_timeframe_directions() -> None:
     result = decide(_set(ForecastDirection.UP, ForecastDirection.DOWN, ForecastDirection.NEUTRAL))
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("conflicting_timeframe_directions",)
+
 
 def test_agent_6_holds_when_all_timeframes_are_neutral() -> None:
     result = decide(
@@ -70,6 +76,7 @@ def test_agent_6_holds_when_all_timeframes_are_neutral() -> None:
     assert result.action is DecisionAction.HOLD
     assert result.reason_codes == ("all_timeframes_neutral",)
 
+
 def test_agent_6_holds_without_two_timeframe_confirmation() -> None:
     result = decide(
         _set(ForecastDirection.UP, ForecastDirection.NEUTRAL, ForecastDirection.NEUTRAL)
@@ -78,11 +85,13 @@ def test_agent_6_holds_without_two_timeframe_confirmation() -> None:
     assert result.action is DecisionAction.HOLD
     assert result.reason_codes == ("insufficient_directional_confirmation",)
 
+
 def test_agent_6_fails_closed_when_a_timeframe_is_missing() -> None:
     result = decide([_forecast("M5", ForecastDirection.UP)])
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("missing_or_unexpected_timeframe",)
+
 
 def test_agent_6_fails_closed_when_forecast_data_is_insufficient() -> None:
     result = decide(
@@ -96,6 +105,7 @@ def test_agent_6_fails_closed_when_forecast_data_is_insufficient() -> None:
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("insufficient_forecast_data",)
 
+
 def test_agent_6_fails_closed_on_duplicate_timeframes() -> None:
     result = decide(
         [
@@ -108,6 +118,7 @@ def test_agent_6_fails_closed_on_duplicate_timeframes() -> None:
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("duplicate_timeframe",)
 
+
 def test_agent_6_fails_closed_on_mismatched_instruments() -> None:
     forecasts = _set(ForecastDirection.UP, ForecastDirection.UP, ForecastDirection.UP)
     forecasts[1] = replace(forecasts[1], instrument="XAUUSD")
@@ -116,6 +127,7 @@ def test_agent_6_fails_closed_on_mismatched_instruments() -> None:
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("instrument_mismatch",)
+
 
 def test_agent_6_fails_closed_when_forecast_direction_is_invalid() -> None:
     forecasts = _set(
@@ -129,6 +141,7 @@ def test_agent_6_fails_closed_when_forecast_direction_is_invalid() -> None:
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("invalid_forecast_direction",)
+
 
 def test_agent_6_fails_closed_when_as_of_timestamp_is_not_utc() -> None:
     forecasts = _set(
@@ -144,6 +157,7 @@ def test_agent_6_fails_closed_when_as_of_timestamp_is_not_utc() -> None:
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("invalid_as_of_timestamp",)
 
+
 def test_agent_6_fails_closed_on_mixed_feature_versions() -> None:
     forecasts = _set(
         ForecastDirection.UP,
@@ -157,6 +171,7 @@ def test_agent_6_fails_closed_on_mixed_feature_versions() -> None:
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("feature_version_mismatch",)
 
+
 def test_agent_6_fails_closed_on_invalid_confidence_score() -> None:
     forecasts = _set(
         ForecastDirection.UP,
@@ -169,6 +184,7 @@ def test_agent_6_fails_closed_on_invalid_confidence_score() -> None:
 
     assert result.action is DecisionAction.NO_TRADE
     assert result.reason_codes == ("invalid_forecast_confidence",)
+
 
 def test_agent_6_fails_closed_on_directional_forecast_warnings() -> None:
     forecasts = _set(
