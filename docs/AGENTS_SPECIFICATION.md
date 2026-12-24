@@ -92,11 +92,12 @@ Require a valid, unexpired, single-use approval from Agent 8 tied to an exact or
 
 **Purpose:** Independent deterministic pre-trade and ongoing portfolio risk gate.
 
-**Responsibilities:** risk-to-stop calculation, volume sizing, exposure limits, correlated exposure, concentration, daily loss, drawdown, concurrent positions, margin and emergency stop.
+**Responsibilities:** risk-to-stop calculation, volume sizing, portfolio and per-instrument exposure limits, daily loss, drawdown, concurrent positions, margin and emergency stop. Cross-instrument correlation/currency-group limits are not enabled until explicit broker-symbol group mappings are configured and tested.
 
 Initial demo-only candidate parameters (not production recommendations; tune through testing):
 - Risk per trade: 0.25% equity.
 - Total open risk: 1.0% equity.
+- Per-instrument open risk: 0.5% equity.
 - Daily loss cap: 1.5%.
 - Drawdown stop: 5%.
 - Maximum concurrent positions: 5.
