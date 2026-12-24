@@ -802,9 +802,10 @@ def test_bar_ingestion_appends_closed_revision_without_mutating_legacy_partial()
         assert second.inserted == 0
         assert second.revised == 0
         assert second.duplicates == 1
-        assert session.scalars(
+        stored_revisions = session.scalars(
             select(MarketRecord).where(MarketRecord.record_key == record_key)
-        ).all() == revisions
+        ).all()
+        assert stored_revisions == revisions
 
     client.close()
     engine.dispose()
