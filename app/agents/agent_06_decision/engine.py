@@ -15,8 +15,7 @@ from app.agents.agent_05_forecasting.baseline import ForecastDirection, Forecast
 from app.domain.enums import DecisionAction
 
 REQUIRED_TIMEFRAMES = ("M5", "M15", "H1")
-DECISION_VERSION = "multi-timeframe-consensus-v2"
-
+DECISION_VERSION = "multi-timeframe-consensus-v3"
 
 @dataclass(frozen=True, slots=True)
 class DecisionResult:
@@ -33,7 +32,6 @@ class DecisionResult:
     down_timeframes: tuple[str, ...]
     neutral_count: int
     decision_version: str = DECISION_VERSION
-
 
 def _no_trade(
     instrument: str,
@@ -52,7 +50,6 @@ def _no_trade(
         down_timeframes=(),
         neutral_count=0,
     )
-
 
 def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
     """Combine exactly M5/M15/H1 forecasts using conservative consensus.
@@ -89,7 +86,8 @@ def decide(forecasts: Sequence[ForecastResult]) -> DecisionResult:
     if any(not isinstance(item.direction, ForecastDirection) for item in forecasts):
         return _no_trade(instrument, "invalid_forecast_direction")
     feature_versions = {item.source_feature_version for item in forecasts}
-    if len(feature_versions) != 1 or not next(iter(feature_versions)).strip():
+    feature_version = next(iter(feature_versions)) if len(feature_versions) == 1 else None
+    if not isinstance(feature_version, str) or not feature_version.strip():
         return _no_trade(instrument, "feature_version_mismatch")
     if any(
         not isinstance(item.confidence_score, Decimal)
