@@ -169,7 +169,9 @@ class SupervisorStructuredReviewService:
         if stage is SupervisorReviewStage.SELF_EVALUATION:
             parent_outcome_hash = parent.payload.get("outcome_snapshot_hash")
             if parent_outcome_hash != outcome_snapshot_hash:
-                raise ValueError("self-evaluation outcome hash does not match the post-trade review")
+                raise ValueError(
+                    "self-evaluation outcome hash does not match the post-trade review"
+                )
         return parent
 
     def review(
@@ -192,7 +194,9 @@ class SupervisorStructuredReviewService:
                 raise ValueError("pre-trade review cannot reference an outcome or parent review")
         else:
             if outcome_snapshot_hash is None or parent_review_content_hash is None:
-                raise ValueError("post-trade and self-evaluation reviews require outcome and parent hashes")
+                raise ValueError(
+                    "post-trade and self-evaluation reviews require outcome and parent hashes"
+                )
             _require_sha256(outcome_snapshot_hash, "outcome_snapshot_hash")
             _require_sha256(parent_review_content_hash, "parent_review_content_hash")
 
@@ -233,7 +237,8 @@ class SupervisorStructuredReviewService:
                 "Separate observed facts from hypotheses and missing evidence.",
                 "Never produce an executable order or claim risk approval.",
                 "Recommendations are proposals only and always require human approval.",
-                "Do not modify code, configuration, prompts, models, strategies or database records.",
+                "Do not modify code, configuration, prompts, models, strategies, "
+                "or database records.",
             ],
         }
         prompt_json = json.dumps(
@@ -261,7 +266,9 @@ class SupervisorStructuredReviewService:
         }
         unknown_refs = cited_refs - set(supplied_refs)
         if unknown_refs:
-            raise ValueError("supervisor cited evidence outside the verified supplied reference set")
+            raise ValueError(
+                "supervisor cited evidence outside the verified supplied reference set"
+            )
 
         record_kind = self._RECORD_KIND[stage]
         payload: dict[str, Any] = {
