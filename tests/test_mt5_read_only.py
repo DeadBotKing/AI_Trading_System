@@ -746,6 +746,7 @@ def test_read_only_client_exposes_account_metrics_positions_and_orders() -> None
     assert not hasattr(client, "order_send")
     client.close()
 
+
 def test_bar_ingestion_appends_closed_revision_without_mutating_legacy_partial() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
