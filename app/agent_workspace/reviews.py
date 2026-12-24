@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
-from app.data.models import SupervisorRecord
+from app.data.models import SupervisorRecord, TradeProposalRecord
 
 _REVIEW_SCHEMA_VERSION = "supervisor-review-v1"
 _MAX_CONTEXT_BYTES = 100_000
@@ -189,6 +189,15 @@ class SupervisorStructuredReviewService:
         """Generate and append a structured review for one immutable decision/outcome pair."""
         _require_sha256(decision_snapshot_hash, "decision_snapshot_hash")
         _require_utc(now_utc)
+        decision_record = session.scalar(
+            select(TradeProposalRecord).where(
+                TradeProposalRecord.proposal_sha256 == decision_snapshot_hash
+            )
+        )
+        if decision_record is None:
+            raise ValueError(
+                "decision_snapshot_hash must reference a persisted immutable trade proposal"
+            )
         if stage is SupervisorReviewStage.PRE_TRADE:
             if outcome_snapshot_hash is not None or parent_review_content_hash is not None:
                 raise ValueError("pre-trade review cannot reference an outcome or parent review")
@@ -228,7 +237,13 @@ class SupervisorStructuredReviewService:
             "outcome_snapshot_hash": outcome_snapshot_hash,
             "parent_review_content_hash": parent_review_content_hash,
             "parent_review": parent.payload if parent is not None else None,
-            "context": json.loads(context_json),
+            "decision_snapshot": {
+                "proposal_sha256": decision_record.proposal_sha256,
+                "instrument": decision_record.instrument,
+                "decision": decision_record.decision,
+                "payload": decision_record.payload,
+            },
+            "supplemental_context": json.loads(context_json),
             "allowed_evidence_refs": list(supplied_refs),
             "authority": _AUTHORITY,
             "rules": [
