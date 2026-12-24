@@ -252,6 +252,16 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
                 {},
                 now_utc=NOW,
             )
+        with pytest.raises(RiskSnapshotError, match="baseline and source are required"):
+            RiskAccountStateBuilder().build(
+                session,
+                ACCOUNT,
+                _metrics(equity=Decimal("9800")),
+                (),
+                {},
+                now_utc=NOW,
+                initial_daily_opening_equity=Decimal("10000"),
+            )
         seeded = RiskAccountStateBuilder().build(
             session,
             ACCOUNT,
