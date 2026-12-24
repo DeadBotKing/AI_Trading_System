@@ -5,12 +5,13 @@ from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent_workspace.reviews import (
-    SupervisorStructuredReviewService,
     SupervisorReviewStage,
+    SupervisorStructuredReviewService,
 )
+from app.agent_workspace.supervisor import MasterSupervisorService
 from app.data.models import Base, SupervisorRecord
 
 
@@ -304,6 +305,31 @@ def test_supervisor_rejects_invalid_hashes_and_non_utc_timestamps() -> None:
                 evidence_refs=(FORECAST_REF,),
                 now_utc=datetime(2026, 12, 24, 9, 0),
             )
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_master_supervisor_service_exposes_structured_review_stage() -> None:
+    engine, session = _database()
+    try:
+        service = MasterSupervisorService(
+            session_factory=sessionmaker(bind=engine),
+            provider=FakeReviewProvider(_review_payload()),
+            model_version="supervisor-local-test-v1",
+        )
+        record_id = service.review_stage(
+            session,
+            stage=SupervisorReviewStage.PRE_TRADE,
+            decision_snapshot_hash=DECISION_HASH,
+            context={"decision": "NO_TRADE"},
+            evidence_refs=(FORECAST_REF,),
+            now_utc=NOW,
+        )
+        session.commit()
+        record = session.get(SupervisorRecord, record_id)
+        assert record is not None
+        assert record.record_kind == "pre_trade_review"
     finally:
         session.close()
         engine.dispose()
