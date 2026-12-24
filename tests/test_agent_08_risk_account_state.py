@@ -292,5 +292,6 @@ def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
                 {},
                 now_utc=NOW,
                 initial_daily_opening_equity=Decimal("0"),
+                initial_daily_opening_equity_source="operator_verified",
             )
     engine.dispose()
