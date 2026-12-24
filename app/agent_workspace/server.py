@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from os import environ
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.engine import make_url
 
 from app.adapters.llm.openai_compatible import OpenAICompatibleNewsProvider
@@ -14,8 +17,14 @@ from app.agent_workspace.supervisor import (
     SUPERVISOR_SYSTEM_PROMPT,
     MasterSupervisorService,
 )
+from app.agent_workspace.web_research import WebResearchError
 from app.core.settings import LocalLLMSettings
 from app.data.db import build_engine, build_session_factory
+
+
+class SupervisorResearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=256)
+    max_results: int = Field(default=5, ge=1, le=10)
 
 
 def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
@@ -43,6 +52,29 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
         model_version=settings.model,
     )
     app = create_agui_app(service)
+
+    @app.post("/supervisor/research")
+    async def supervisor_research(request: SupervisorResearchRequest) -> dict[str, Any]:
+        captured_at_utc = datetime.now(UTC)
+        try:
+            evidence = service.research_web(
+                request.query,
+                now_utc=captured_at_utc,
+                max_results=request.max_results,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except WebResearchError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Public web research is temporarily unavailable",
+            ) from exc
+        return {
+            "query": request.query,
+            "captured_at_utc": captured_at_utc.isoformat(),
+            "results": [item.model_dump(mode="json") for item in evidence],
+        }
+
     app.state.database_engine = engine
     app.state.supervisor_service = service
     return app
