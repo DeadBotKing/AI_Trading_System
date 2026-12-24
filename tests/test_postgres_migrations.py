@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from app.adapters.mt5.client import Mt5Bar
 from app.data.models import DatasetSnapshot, FeatureSet, MarketRecord
+from app.data.point_in_time import PointInTimeDataService
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_bars, persist_quote
@@ -187,3 +188,76 @@ def test_feature_sets_are_unique_and_append_only() -> None:
             session.commit()
         session.rollback()
     engine.dispose()
+
+def test_postgres_closed_bar_reconciliation_is_append_only_and_replay_safe() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    symbol = f"CI{uuid4().hex[:12]}"
+    now = datetime.now(UTC)
+    open_time = now - timedelta(minutes=10)
+    record_key = f"mt5:{symbol}:M5:{open_time.isoformat()}"
+    with Session(engine) as session:
+        session.add(
+            MarketRecord(
+                record_key=record_key,
+                revision_no=1,
+                record_kind="bar",
+                instrument=symbol,
+                timeframe="M5",
+                event_time_utc=open_time,
+                available_at_utc=open_time + timedelta(minutes=2),
+                open=Decimal("1.10000"),
+                high=Decimal("1.10100"),
+                low=Decimal("1.09900"),
+                close=Decimal("1.10090"),
+                source="legacy-mt5",
+                quality_flags=[],
+                source_metadata={},
+            )
+        )
+        session.commit()
+
+        closed_bar = Mt5Bar(
+            instrument=symbol,
+            timeframe=Timeframe.M5,
+            open_time_utc=open_time,
+            available_at_utc=now,
+            open=Decimal("1.10000"),
+            high=Decimal("1.10100"),
+            low=Decimal("1.09900"),
+            close=Decimal("1.10050"),
+            tick_volume=123,
+            spread_points=4,
+            real_volume=Decimal("2.5"),
+            quality_flags=(),
+        )
+        reconciled = persist_bars(session, [closed_bar])
+        session.commit()
+        assert reconciled.inserted == 0
+        assert reconciled.revised == 1
+
+        replay = PointInTimeDataService(session).market_records(
+            as_of_utc=open_time + timedelta(minutes=5, seconds=2),
+            instrument=symbol,
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        assert len(replay) == 1
+        assert replay[0].revision_no == 2
+        assert replay[0].close == Decimal("1.1005000000")
+
+        again = persist_bars(session, [closed_bar])
+        session.commit()
+        assert again.revised == 0
+        assert again.duplicates == 1
+
+        history = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+        assert len(history) == 2
+        assert history[0].close == Decimal("1.1009000000")
+        assert history[0].source_metadata == {}
+        assert history[1].source_metadata["bar_status"] == "closed"
+    engine.dispose()
+
