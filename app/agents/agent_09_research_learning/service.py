@@ -282,7 +282,9 @@ class ResearchArtifactService:
         if run_payload.get("candidate_version_key") != version_key:
             raise ResearchArtifactError("evaluation run does not belong to this candidate")
         if run.protocol_version != "walk-forward-sequential-v2":
-            raise ResearchArtifactError("candidate validation requires the current walk-forward protocol")
+            raise ResearchArtifactError(
+                "candidate validation requires the current walk-forward protocol"
+            )
         run_metadata = run_payload.get("run_metadata")
         if not isinstance(run_metadata, dict):
             raise ResearchArtifactError("evaluation run is missing candidate research metadata")
@@ -311,7 +313,9 @@ class ResearchArtifactService:
             or isinstance(scored_steps, bool)
             or scored_steps < 1
         ):
-            raise ResearchArtifactError("candidate validation requires frozen and scored predictions")
+            raise ResearchArtifactError(
+                "candidate validation requires frozen and scored predictions"
+            )
         if run_payload.get("passed") is not True:
             raise ResearchArtifactError("candidate did not pass its declared evaluation gates")
         if run_payload.get("final_holdout_accessed") is not False:
