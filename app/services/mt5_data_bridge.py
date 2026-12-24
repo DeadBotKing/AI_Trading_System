@@ -32,6 +32,7 @@ class PersistenceResult:
     inserted: int
     duplicates: int
     rejected: int = 0
+    revised: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +50,7 @@ class HistoryIngestionReport:
     terminal_max_bars: int | None
     returned_bars: int
     inserted_bars: int
+    revised_bars: int
     duplicate_bars: int
     rejected_bars: int
     oldest_open_time_utc: datetime | None
@@ -143,30 +145,72 @@ def persist_bars(
     *,
     batch_size: int = 500,
 ) -> PersistenceResult:
-    """Append bars in bounded batches; conflicts are counted and never overwritten."""
+    """Append immutable closed-bar revisions; never overwrite a prior snapshot."""
     if not 1 <= batch_size <= 10_000:
         raise ValueError("batch_size must be between 1 and 10000")
     inserted = 0
+    revised = 0
     duplicates = 0
     rejected = 0
-    persistable = []
+    persistable: list[Mt5Bar] = []
     for bar in bars:
-        # The MT5 adapter attaches explicit quality flags for malformed OHLC,
-        # negative volume, and negative spread. Never persist these rows into
-        # the append-only canonical market history.
         if bar.quality_flags:
             rejected += 1
         else:
             persistable.append(bar)
+
     dialect = session.get_bind().dialect.name
     for offset in range(0, len(persistable), batch_size):
         batch = persistable[offset : offset + batch_size]
-        rows = [
-            {
-                "record_key": (
-                    f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
-                ),
-                "revision_no": 1,
+        keys = [
+            f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
+            for bar in batch
+        ]
+        existing_rows = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key.in_(set(keys)))
+            .order_by(MarketRecord.revision_no)
+        ).all()
+        latest_by_key: dict[str, MarketRecord] = {}
+        for record in existing_rows:
+            latest_by_key[record.record_key] = record
+
+        rows: list[dict[str, Any]] = []
+        row_revision_kinds: dict[tuple[str, int], str] = {}
+        seen_keys: set[str] = set()
+        for bar, record_key in zip(batch, keys, strict=True):
+            if record_key in seen_keys:
+                duplicates += 1
+                continue
+            seen_keys.add(record_key)
+            latest = latest_by_key.get(record_key)
+            if latest is not None:
+                same_payload = (
+                    latest.open == bar.open
+                    and latest.high == bar.high
+                    and latest.low == bar.low
+                    and latest.close == bar.close
+                    and latest.volume == bar.real_volume
+                    and latest.tick_volume == bar.tick_volume
+                    and latest.spread_points == bar.spread_points
+                )
+                already_marked_closed = (
+                    (latest.source_metadata or {}).get("bar_status") == "closed"
+                )
+                if same_payload and already_marked_closed:
+                    duplicates += 1
+                    continue
+                revision_no = latest.revision_no + 1
+                revision_reason = (
+                    "closed_bar_reconciliation" if same_payload else "broker_correction"
+                )
+            else:
+                revision_no = 1
+                revision_reason = "initial_ingest"
+
+            values = {
+                "record_key": record_key,
+                "revision_no": revision_no,
                 "record_kind": "bar",
                 "instrument": bar.instrument,
                 "timeframe": bar.timeframe.value,
@@ -187,42 +231,59 @@ def persist_bars(
                         bar.broker_open_time.isoformat() if bar.broker_open_time else None
                     ),
                     "broker_timezone": bar.broker_timezone,
+                    "bar_status": "closed",
+                    "revision_reason": revision_reason,
                 },
             }
-            for bar in batch
-        ]
+            rows.append(values)
+            row_revision_kinds[(record_key, revision_no)] = (
+                "revised" if revision_no > 1 else "inserted"
+            )
+
+        if not rows:
+            continue
         if dialect == "postgresql":
             statement: Any = (
                 pg_insert(MarketRecord)
                 .values(rows)
                 .on_conflict_do_nothing(constraint="uq_market_record_revision")
-                .returning(MarketRecord.record_key)
+                .returning(MarketRecord.record_key, MarketRecord.revision_no)
             )
             result: Any = session.execute(statement)
-            # psycopg may report rowcount=-1 for INSERT ... ON CONFLICT.
-            # RETURNING provides the exact number of rows actually inserted.
-            count = len(result.fetchall())
+            inserted_rows = result.fetchall()
         elif dialect == "sqlite":
             statement = (
                 sqlite_insert(MarketRecord)
                 .values(rows)
                 .on_conflict_do_nothing(index_elements=["record_key", "revision_no"])
+                .returning(MarketRecord.record_key, MarketRecord.revision_no)
             )
             result = session.execute(statement)
-            count = result.rowcount or 0
+            inserted_rows = result.fetchall()
         else:
+            inserted_rows = []
             repository = MarketRepository(session)
-            count = 0
             for values in rows:
                 try:
                     repository.append_revision(MarketRecord(**values))
-                    count += 1
+                    inserted_rows.append((values["record_key"], values["revision_no"]))
                 except DuplicateRecord:
                     continue
-        inserted += count
-        duplicates += len(batch) - count
-    return PersistenceResult(inserted=inserted, duplicates=duplicates, rejected=rejected)
 
+        inserted_keys = {(row[0], row[1]) for row in inserted_rows}
+        for key, revision_no in inserted_keys:
+            if row_revision_kinds[(key, revision_no)] == "revised":
+                revised += 1
+            else:
+                inserted += 1
+        duplicates += len(rows) - len(inserted_keys)
+
+    return PersistenceResult(
+        inserted=inserted,
+        duplicates=duplicates,
+        rejected=rejected,
+        revised=revised,
+    )
 
 def ingest_available_history(
     session: Session,
@@ -248,6 +309,7 @@ def ingest_available_history(
         terminal_max_bars=batch.terminal_max_bars,
         returned_bars=len(batch.bars),
         inserted_bars=persistence.inserted,
+        revised_bars=persistence.revised,
         duplicate_bars=persistence.duplicates,
         rejected_bars=persistence.rejected,
         oldest_open_time_utc=batch.oldest_open_time_utc,
