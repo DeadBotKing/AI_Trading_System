@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,6 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.llm.protocols import JsonAnalysisProvider
+from app.agent_workspace.reviews import (
+    SupervisorReviewStage,
+    SupervisorStructuredReviewService,
+)
 from app.data.models import (
     EvaluationRun,
     Forecast,
@@ -126,6 +130,34 @@ class MasterSupervisorService:
         self._session_factory = session_factory
         self._provider = provider
         self._model_version = model_version.strip()
+
+    def review_stage(
+        self,
+        session: Session,
+        *,
+        stage: SupervisorReviewStage,
+        decision_snapshot_hash: str,
+        context: Mapping[str, Any],
+        evidence_refs: Sequence[str],
+        now_utc: datetime,
+        outcome_snapshot_hash: str | None = None,
+        parent_review_content_hash: str | None = None,
+    ) -> int:
+        """Create a linked structured review; recommendations always require human approval."""
+        service = SupervisorStructuredReviewService(
+            provider=self._provider,
+            model_version=self._model_version,
+        )
+        return service.review(
+            session,
+            stage=stage,
+            decision_snapshot_hash=decision_snapshot_hash,
+            context=context,
+            evidence_refs=evidence_refs,
+            now_utc=now_utc,
+            outcome_snapshot_hash=outcome_snapshot_hash,
+            parent_review_content_hash=parent_review_content_hash,
+        )
 
     def _load_evidence(self) -> list[dict[str, Any]]:
         records: list[dict[str, Any]] = []

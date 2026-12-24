@@ -108,7 +108,13 @@ def _require_utc(value: datetime) -> None:
 
 def _json_context(context: Mapping[str, Any]) -> str:
     try:
-        encoded = json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        encoded = json.dumps(
+            context,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
     except (TypeError, ValueError) as exc:
         raise ValueError("supervisor context must contain JSON-compatible data only") from exc
     if len(encoded.encode("utf-8")) > _MAX_CONTEXT_BYTES:
@@ -191,9 +197,10 @@ class SupervisorStructuredReviewService:
             _require_sha256(parent_review_content_hash, "parent_review_content_hash")
 
         context_json = _json_context(context)
-        supplied_refs = tuple(dict.fromkeys(evidence_refs))
-        if any(not isinstance(item, str) or not item.strip() for item in supplied_refs):
+        raw_refs = tuple(evidence_refs)
+        if any(not isinstance(item, str) or not item.strip() for item in raw_refs):
             raise ValueError("evidence_refs must contain non-empty strings")
+        supplied_refs = tuple(dict.fromkeys(raw_refs))
         if len(supplied_refs) > 100:
             raise ValueError("evidence_refs exceeds the configured limit")
 
@@ -229,9 +236,17 @@ class SupervisorStructuredReviewService:
                 "Do not modify code, configuration, prompts, models, strategies or database records.",
             ],
         }
+        prompt_json = json.dumps(
+            prompt_context,
+            ensure_ascii=False,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        if len(prompt_json.encode("utf-8")) > _MAX_CONTEXT_BYTES * 2:
+            raise ValueError("combined supervisor review context exceeds the configured size limit")
         result = self._provider.analyze(
             title=f"Master Supervisor {stage.value} review",
-            text=json.dumps(prompt_context, ensure_ascii=False, sort_keys=True),
+            text=prompt_json,
             schema=SupervisorReviewOutput.model_json_schema(),
         )
         review = SupervisorReviewOutput.model_validate(result)
