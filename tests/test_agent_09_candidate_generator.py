@@ -145,6 +145,7 @@ def test_research_evidence_rejects_modified_content_hash() -> None:
             content_sha256="d" * 64,
         )
 
+
 def test_research_generator_rejects_evidence_and_reviews_after_cutoff() -> None:
     generator, _ = _generator(_model_payload())
     future_evidence = _evidence().model_copy(
@@ -174,4 +175,3 @@ def test_research_generator_rejects_evidence_and_reviews_after_cutoff() -> None:
             dataset_snapshot_sha256="e" * 64,
             research_cutoff_utc=NOW,
         )
-

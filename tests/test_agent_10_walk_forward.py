@@ -388,6 +388,7 @@ def test_walk_forward_rejects_unclassified_source_bar() -> None:
     with pytest.raises(ValueError, match="explicitly marked closed"):
         BarObservation.from_market_record(record)
 
+
 def test_walk_forward_binds_candidate_research_cutoff_to_validation_start() -> None:
     engine, sessions = _session_factory()
     bars = _observations()
@@ -452,4 +453,3 @@ def test_walk_forward_rejects_candidate_research_cutoff_after_validation_start()
             run_metadata={"research_cutoff_utc": cutoff.isoformat()},
         )
     engine.dispose()
-

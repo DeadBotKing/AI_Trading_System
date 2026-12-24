@@ -261,6 +261,7 @@ def test_agent9_rejects_evaluation_from_different_dataset_snapshot() -> None:
     session.rollback()
     engine.dispose()
 
+
 def test_agent9_rejects_research_cutoff_after_snapshot_as_of() -> None:
     engine, session = _db()
     snapshot = _snapshot(session, "research-cutoff-after-snapshot")
@@ -378,4 +379,3 @@ def test_agent9_requires_a_reserved_final_holdout_for_validation() -> None:
         )
     session.rollback()
     engine.dispose()
-
