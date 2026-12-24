@@ -861,4 +861,3 @@ def test_bar_ingestion_marks_identical_legacy_row_as_closed_revision() -> None:
 
     client.close()
     engine.dispose()
-
