@@ -21,7 +21,7 @@ def proposal_sha256(proposal: TradeDecision) -> str:
 class RiskPolicy:
     max_risk_per_trade_fraction: Decimal = Decimal("0.0025")
     max_total_open_risk_fraction: Decimal = Decimal("0.01")
-    max_daily_loss_fraction: Decimal = Decimal("0.02")
+    max_daily_loss_fraction: Decimal = Decimal("0.015")
     max_drawdown_fraction: Decimal = Decimal("0.05")
     min_reward_risk_ratio: Decimal = Decimal("1.5")
     max_open_positions: int = 5

@@ -196,6 +196,7 @@ def test_agent_8_fails_closed_on_demo_account_safety(
 @pytest.mark.parametrize(
     ("account", "reason"),
     [
+        (_account(daily_loss=Decimal("150")), "daily_loss_limit_reached"),
         (_account(daily_loss=Decimal("200")), "daily_loss_limit_reached"),
         (
             _account(peak_equity=Decimal("11000"), equity=Decimal("10000")),
