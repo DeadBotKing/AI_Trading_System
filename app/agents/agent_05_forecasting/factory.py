@@ -14,8 +14,8 @@ _FORECAST_SYSTEM_PROMPT = (
     "point-in-time data. Never invent prices or evidence. Probabilities are "
     "subjective estimates, not calibrated probabilities. If data_quality_status contains "
     "gap_candidate, explicitly state the unclassified gap as uncertainty; never assume "
-    "the requested_horizon_bars may be changed; honor it exactly. "
-    "it is a weekend or market closure. Follow the JSON schema."
+    "it is a weekend or market closure. Honor requested_horizon_bars exactly. "
+    "Follow the JSON schema."
 )
 
 

@@ -123,8 +123,7 @@ class StatisticalForecaster:
             )
             return last_close * exponent.exp()
 
-        last_open_time = bars[-1].open_time_utc
-        target_time = last_open_time + interval * (horizon_bars + 1)
+        target_time = as_of_utc + interval * horizon_bars
         return StatisticalForecast(
             instrument=instrument,
             timeframe=timeframe.value,

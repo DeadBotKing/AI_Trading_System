@@ -140,3 +140,16 @@ def test_statistical_forecast_keeps_unclassified_gap_as_explicit_assumption() ->
     assert "market data quality status: gap_candidate" in result.assumptions
     assert "unclassified gaps are not assumed to be market closures" in result.assumptions
 
+def test_statistical_forecast_horizon_is_anchored_to_the_as_of_timestamp() -> None:
+    bars = _bars()
+    as_of = bars[-1].open_time_utc + timedelta(minutes=7)
+    result = StatisticalForecaster().forecast(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=as_of,
+        horizon_bars=12,
+    )
+
+    assert result.target_time_utc == as_of + timedelta(minutes=60)
+
