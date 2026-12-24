@@ -94,7 +94,6 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             now_utc=NOW,
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
-            initial_daily_opening_equity_source="operator_verified",
         )
         session.commit()
         assert first.open_risk == Decimal("61.00")
