@@ -41,6 +41,7 @@ class RiskAccountStateBuilder:
         contract_specs: dict[str, BrokerContractSpec],
         *,
         now_utc: datetime,
+        initial_daily_opening_equity: Decimal | None = None,
     ) -> RiskAccountState:
         if now_utc.tzinfo is None or now_utc.utcoffset() != UTC.utcoffset(now_utc):
             raise ValueError("now_utc must be UTC-aware")
@@ -78,6 +79,8 @@ class RiskAccountStateBuilder:
             )
             .with_for_update()
         )
+        if state is not None and initial_daily_opening_equity is not None:
+            raise RiskSnapshotError("cannot override a persisted daily opening equity baseline")
         if state is None:
             prior_state = session.scalar(
                 select(DailyRiskState)
@@ -90,9 +93,24 @@ class RiskAccountStateBuilder:
                 .limit(1)
                 .with_for_update()
             )
-            opening_equity = metrics.equity
-            peak_equity = metrics.equity
-            if prior_state is not None:
+            if prior_state is None:
+                if initial_daily_opening_equity is None:
+                    raise RiskSnapshotError(
+                        "initial daily opening equity baseline is required for first initialization"
+                    )
+                if (
+                    not isinstance(initial_daily_opening_equity, Decimal)
+                    or not initial_daily_opening_equity.is_finite()
+                    or initial_daily_opening_equity <= 0
+                ):
+                    raise RiskSnapshotError("initial daily opening equity baseline is invalid")
+                opening_equity = initial_daily_opening_equity
+                peak_equity = max(initial_daily_opening_equity, metrics.equity)
+            else:
+                if initial_daily_opening_equity is not None:
+                    raise RiskSnapshotError(
+                        "cannot override a persisted daily opening equity baseline"
+                    )
                 prior_updated = prior_state.updated_at_utc
                 if prior_updated.tzinfo is None:
                     prior_updated = prior_updated.replace(tzinfo=UTC)
