@@ -15,11 +15,47 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.agents.agent_09_research_learning.generator import ResearchEvidence
 
 
 class WebResearchError(RuntimeError):
     """Raised when bounded public web search cannot safely complete."""
+
+
+class SupervisorResearchFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim: str = Field(min_length=1, max_length=1600)
+    evidence_refs: tuple[str, ...] = Field(min_length=1, max_length=10)
+    confidence: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))
+
+
+class SupervisorTeachingRecommendation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    target_agent: str = Field(pattern=r"^(agent_0[1-9]|agent_10|master_supervisor|system)$")
+    lesson: str = Field(min_length=1, max_length=1600)
+    evidence_refs: tuple[str, ...] = Field(min_length=1, max_length=10)
+    required_tests: tuple[str, ...] = Field(min_length=1, max_length=8)
+    expected_effect: str = Field(min_length=1, max_length=1000)
+    requires_human_approval: Literal[True] = True
+
+
+class SupervisorResearchBrief(BaseModel):
+    """Evidence-cited synthesis that can teach agents without changing them."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    summary: str = Field(min_length=1, max_length=4000)
+    findings: tuple[SupervisorResearchFinding, ...] = Field(default=(), max_length=12)
+    teaching_notes: tuple[str, ...] = Field(default=(), max_length=16)
+    recommendations: tuple[SupervisorTeachingRecommendation, ...] = Field(
+        default=(), max_length=12
+    )
+    missing_evidence: tuple[str, ...] = Field(default=(), max_length=12)
+    confidence: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))
 
 
 class WebResearchProvider(Protocol):
