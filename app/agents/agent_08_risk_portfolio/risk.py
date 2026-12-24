@@ -21,6 +21,7 @@ def proposal_sha256(proposal: TradeDecision) -> str:
 class RiskPolicy:
     max_risk_per_trade_fraction: Decimal = Decimal("0.0025")
     max_total_open_risk_fraction: Decimal = Decimal("0.01")
+    max_instrument_open_risk_fraction: Decimal = Decimal("0.005")
     max_daily_loss_fraction: Decimal = Decimal("0.015")
     max_drawdown_fraction: Decimal = Decimal("0.05")
     min_reward_risk_ratio: Decimal = Decimal("1.5")
@@ -35,6 +36,7 @@ class RiskPolicy:
         fraction_fields = (
             ("max_risk_per_trade_fraction", self.max_risk_per_trade_fraction),
             ("max_total_open_risk_fraction", self.max_total_open_risk_fraction),
+            ("max_instrument_open_risk_fraction", self.max_instrument_open_risk_fraction),
             ("max_daily_loss_fraction", self.max_daily_loss_fraction),
             ("max_drawdown_fraction", self.max_drawdown_fraction),
             ("min_reward_risk_ratio", self.min_reward_risk_ratio),
@@ -47,6 +49,7 @@ class RiskPolicy:
         for field_name, value in (
             ("max_risk_per_trade_fraction", self.max_risk_per_trade_fraction),
             ("max_total_open_risk_fraction", self.max_total_open_risk_fraction),
+            ("max_instrument_open_risk_fraction", self.max_instrument_open_risk_fraction),
             ("max_daily_loss_fraction", self.max_daily_loss_fraction),
             ("max_drawdown_fraction", self.max_drawdown_fraction),
             ("max_margin_usage_fraction", self.max_margin_usage_fraction),
@@ -94,6 +97,7 @@ class RiskAccountState:
     open_positions: int
     account_currency: str
     unprotected_positions: int = 0
+    open_risk_by_instrument: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,8 +211,16 @@ class RiskEvaluator:
             or account.open_risk < 0
             or account.open_positions < 0
             or account.unprotected_positions < 0
+            or any(
+                not instrument.strip() or not _positive_decimal(risk)
+                for instrument, risk in account.open_risk_by_instrument
+            )
         ):
             reasons.append("invalid_portfolio_snapshot")
+        if account.open_risk_by_instrument and sum(
+            (risk for _, risk in account.open_risk_by_instrument), Decimal(0)
+        ) != account.open_risk:
+            reasons.append("instrument_risk_snapshot_mismatch")
         if account.unprotected_positions > 0:
             reasons.append("unprotected_open_positions")
         if not account.account_currency.strip():
@@ -336,7 +348,30 @@ class RiskEvaluator:
         portfolio_budget = (
             account.equity * self._policy.max_total_open_risk_fraction - account.open_risk
         )
-        risk_budget = min(trade_budget, portfolio_budget)
+        instrument_open_risk = sum(
+            (
+                risk
+                for instrument, risk in account.open_risk_by_instrument
+                if instrument == proposal.instrument
+            ),
+            Decimal(0),
+        )
+        instrument_budget = (
+            account.equity * self._policy.max_instrument_open_risk_fraction
+            - instrument_open_risk
+        )
+        if instrument_budget <= 0:
+            return RiskAssessment(
+                False,
+                digest,
+                ("instrument_open_risk_limit_reached",),
+                None,
+                None,
+                reward_risk,
+                None,
+                instrument_budget,
+            )
+        risk_budget = min(trade_budget, portfolio_budget, instrument_budget)
         if risk_budget <= 0:
             return RiskAssessment(
                 False,
@@ -376,6 +411,19 @@ class RiskEvaluator:
                 False,
                 digest,
                 ("portfolio_open_risk_limit_reached",),
+                None,
+                None,
+                reward_risk,
+                None,
+                risk_budget,
+            )
+        if instrument_open_risk + actual_risk > (
+            account.equity * self._policy.max_instrument_open_risk_fraction
+        ):
+            return RiskAssessment(
+                False,
+                digest,
+                ("instrument_open_risk_limit_reached",),
                 None,
                 None,
                 reward_risk,

@@ -144,6 +144,7 @@ class RiskAccountStateBuilder:
             session.flush()
 
         open_risk = Decimal("0")
+        open_risk_by_instrument: dict[str, Decimal] = {}
         unprotected_positions = 0
         for position in positions:
             spec = contract_specs.get(position.symbol)
@@ -193,7 +194,11 @@ class RiskAccountStateBuilder:
             if not risk_per_lot.is_finite() or risk_per_lot <= 0:
                 unprotected_positions += 1
                 continue
-            open_risk += risk_per_lot * position.volume
+            position_risk = risk_per_lot * position.volume
+            open_risk += position_risk
+            open_risk_by_instrument[position.symbol] = (
+                open_risk_by_instrument.get(position.symbol, Decimal("0")) + position_risk
+            )
 
         daily_loss = max(Decimal("0"), state.opening_equity - metrics.equity)
         return RiskAccountState(
@@ -206,4 +211,5 @@ class RiskAccountStateBuilder:
             open_positions=len(positions),
             account_currency=metrics.currency,
             unprotected_positions=unprotected_positions,
+            open_risk_by_instrument=tuple(sorted(open_risk_by_instrument.items())),
         )
