@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.adapters.mt5.client import Mt5AccountMetrics, Mt5PositionSnapshot
 from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskAccountState
 from app.core.safety import AccountSnapshot
-from app.data.models import DailyRiskState
+from app.data.models import AuditEvent, DailyRiskState
 
 
 class RiskSnapshotError(ValueError):
@@ -134,6 +134,22 @@ class RiskAccountStateBuilder:
                 updated_at_utc=now_utc,
             )
             session.add(state)
+            if prior_state is None:
+                session.add(
+                    AuditEvent(
+                        actor="agent_08_risk_portfolio",
+                        event_type="DAILY_RISK_BASELINE_INITIALIZED",
+                        correlation_id=None,
+                        occurred_at_utc=now_utc,
+                        payload={
+                            "account_login": str(account.login),
+                            "account_server": account.server,
+                            "trading_date": trading_date.isoformat(),
+                            "opening_equity": str(opening_equity),
+                            "source": "explicit_operator_seed",
+                        },
+                    )
+                )
             session.flush()
         else:
             if state.opening_equity <= 0 or state.opening_balance <= 0 or state.last_equity <= 0:

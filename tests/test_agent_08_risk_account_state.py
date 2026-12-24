@@ -11,7 +11,7 @@ from app.agents.agent_08_risk_portfolio.account_state import (
 )
 from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskEvaluator, RiskPolicy
 from app.core.safety import AccountSnapshot, DemoOnlyConfig
-from app.data.models import Base, DailyRiskState
+from app.data.models import AuditEvent, Base, DailyRiskState
 from app.domain.contracts import MarketQuote, TradeDecision
 from app.domain.enums import AccountTradeMode, DecisionAction, TradeMode
 from sqlalchemy import create_engine, select
@@ -259,6 +259,11 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
         )
         session.commit()
         assert seeded.daily_loss == Decimal("200")
+        baseline_event = session.scalars(
+            select(AuditEvent).where(AuditEvent.event_type == "DAILY_RISK_BASELINE_INITIALIZED")
+        ).one()
+        assert baseline_event.payload["opening_equity"] == "10000"
+        assert baseline_event.payload["source"] == "explicit_operator_seed"
 
         restarted = RiskAccountStateBuilder().build(
             session,
