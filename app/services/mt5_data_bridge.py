@@ -194,9 +194,7 @@ def persist_bars(
                     and latest.tick_volume == bar.tick_volume
                     and latest.spread_points == bar.spread_points
                 )
-                already_marked_closed = (
-                    (latest.source_metadata or {}).get("bar_status") == "closed"
-                )
+                already_marked_closed = (latest.source_metadata or {}).get("bar_status") == "closed"
                 if same_payload and already_marked_closed:
                     duplicates += 1
                     continue
