@@ -535,6 +535,7 @@ def test_agent_8_orchestrator_persists_approval_before_issuing_token() -> None:
         assert len(session.scalars(select(RiskApprovalToken)).all()) == 1
     engine.dispose()
 
+
 def test_agent_8_enforces_per_instrument_open_risk_concentration() -> None:
     account = _account(
         open_risk=Decimal("50"),
@@ -550,6 +551,7 @@ def test_agent_8_enforces_per_instrument_open_risk_concentration() -> None:
 
     assert result.approved is False
     assert result.reason_codes == ("instrument_open_risk_limit_reached",)
+
 
 def test_agent_8_rejects_missing_instrument_risk_breakdown() -> None:
     result = _evaluator().evaluate(
@@ -575,4 +577,3 @@ def test_agent_8_rejects_invalid_instrument_risk_values_without_crashing() -> No
 
     assert result.approved is False
     assert "invalid_portfolio_snapshot" in result.reason_codes
-
