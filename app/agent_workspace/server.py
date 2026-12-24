@@ -53,6 +53,23 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
     )
     app = create_agui_app(service)
 
+    @app.post("/supervisor/research/brief")
+    async def supervisor_research_brief(request: SupervisorResearchRequest) -> dict[str, Any]:
+        captured_at_utc = datetime.now(UTC)
+        try:
+            return service.research_and_summarize(
+                request.query,
+                now_utc=captured_at_utc,
+                max_results=request.max_results,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except WebResearchError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Public web research is temporarily unavailable",
+            ) from exc
+
     @app.post("/supervisor/research")
     async def supervisor_research(request: SupervisorResearchRequest) -> dict[str, Any]:
         captured_at_utc = datetime.now(UTC)
