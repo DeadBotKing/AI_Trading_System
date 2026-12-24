@@ -12,7 +12,6 @@ from app.domain.enums import Timeframe
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-
 def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -56,7 +55,6 @@ def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
     assert result.instrument == "EURUSD"
     assert result.timeframe is Timeframe.M5
 
-
 def test_quant_service_rejects_naive_as_of_boundary() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -71,7 +69,6 @@ def test_quant_service_rejects_naive_as_of_boundary() -> None:
             assert "UTC-aware" in str(exc)
         else:
             raise AssertionError("naive as-of timestamp must fail closed")
-
 
 def test_quant_service_supports_explicit_bar_close_replay() -> None:
     engine = create_engine("sqlite://")
@@ -115,7 +112,6 @@ def test_quant_service_supports_explicit_bar_close_replay() -> None:
 
     assert result.sample_size == 2
     assert result.as_of_utc == as_of
-
 
 def test_quant_service_persists_idempotent_features_with_verified_source_snapshot() -> None:
     engine = create_engine("sqlite://")
@@ -170,7 +166,6 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
         assert session.query(FeatureSet).count() == 1
     engine.dispose()
 
-
 def _market_bars(
     *,
     highs: list[Decimal],
@@ -192,7 +187,6 @@ def _market_bars(
         for index in range(len(closes))
     ]
 
-
 def test_quant_features_calculate_wilder_adx_and_directional_movement() -> None:
     bars = _market_bars(
         highs=[Decimal("101") + Decimal(index) for index in range(40)],
@@ -209,7 +203,6 @@ def test_quant_features_calculate_wilder_adx_and_directional_movement() -> None:
     )
     assert features.values["adx_14"] == Decimal(100)
     assert features.values["plus_di_14"] > features.values["minus_di_14"]
-
 
 def test_quant_features_identify_higher_highs_and_higher_lows() -> None:
     highs = [Decimal("101")] * 30
@@ -231,7 +224,6 @@ def test_quant_features_identify_higher_highs_and_higher_lows() -> None:
     assert features.values["swing_low_latest"] == Decimal("98")
     assert features.values["swing_low_previous"] == Decimal("97")
     assert features.values["market_structure"] == "bullish"
-
 
 def test_quant_features_distinguish_breakout_from_fakeout_candidate() -> None:
     highs = [Decimal("102")] * 20
@@ -261,7 +253,6 @@ def test_quant_features_distinguish_breakout_from_fakeout_candidate() -> None:
         as_of_utc=fakeout_bars[-1].open_time_utc + timedelta(minutes=5),
     )
     assert fakeout.values["breakout_state"] == "bullish_fakeout_candidate"
-
 
 def test_quant_features_flag_gap_and_stale_bar_candidates() -> None:
     from app.agents.agent_02_quant_analysis.indicators import calculate_features
@@ -297,7 +288,6 @@ def test_quant_features_flag_gap_and_stale_bar_candidates() -> None:
     )
     assert stale_result.values["data_quality_status"] == "gap_candidate+stale_candidate"
     assert any(item.startswith("STALE_LAST_BAR_CANDIDATE:") for item in stale_result.warnings)
-
 
 def test_quant_features_reject_current_forming_bar() -> None:
     from app.agents.agent_02_quant_analysis.indicators import calculate_features
@@ -353,4 +343,3 @@ def test_quant_service_rejects_quality_flagged_closed_bar() -> None:
                 as_of_utc=as_of,
             )
     engine.dispose()
-

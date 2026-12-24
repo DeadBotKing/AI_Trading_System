@@ -10,7 +10,6 @@ from app.agents.agent_02_quant_analysis.indicators import (
 )
 from app.domain.enums import Timeframe
 
-
 def _bars(count: int) -> list[PriceBar]:
     start = datetime(2026, 12, 20, tzinfo=UTC)
     result: list[PriceBar] = []
@@ -26,7 +25,6 @@ def _bars(count: int) -> list[PriceBar]:
             )
         )
     return result
-
 
 def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     bars = _bars(100)
@@ -63,7 +61,6 @@ def test_ichimoku_features_include_visible_cloud_and_alignment() -> None:
     assert result.values["ichimoku_senkou_span_a_visible"] == expected_span_a
     assert result.values["ichimoku_senkou_span_b_visible"] == expected_span_b
 
-
 def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     bars = _bars(60)
     result = calculate_features(
@@ -76,7 +73,6 @@ def test_ichimoku_visible_cloud_fails_closed_during_warmup() -> None:
     assert result.values["ichimoku_senkou_span_a_visible"] is None
     assert result.values["ichimoku_senkou_span_b_visible"] is None
     assert any("ichimoku_senkou_span_a_visible" in item for item in result.warnings)
-
 
 def test_ichimoku_cloud_requires_exactly_78_bars_for_first_visible_value() -> None:
     bars = _bars(77)
@@ -99,7 +95,6 @@ def test_ichimoku_cloud_requires_exactly_78_bars_for_first_visible_value() -> No
     assert first_visible.values["ichimoku_senkou_span_a_visible"] is not None
     assert first_visible.values["ichimoku_senkou_span_b_visible"] is not None
 
-
 def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     start = datetime(2026, 12, 20, tzinfo=UTC)
     bars = [
@@ -120,7 +115,6 @@ def test_atr_uses_wilder_smoothing_after_initial_seed() -> None:
     )
     expected = (Decimal("7.5") * Decimal(13) + Decimal(15)) / Decimal(14)
     assert result.values["atr_14"] == expected
-
 
 def test_chikou_uses_prior_high_low_range() -> None:
     bars = _bars(100)
@@ -171,20 +165,20 @@ def test_ichimoku_visible_cloud_is_independent_of_bars_after_its_source_index() 
         as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
     )
 
-    assert changed_future.values["ichimoku_senkou_span_a_visible"] == baseline.values[
-        "ichimoku_senkou_span_a_visible"
-    ]
-    assert changed_future.values["ichimoku_senkou_span_b_visible"] == baseline.values[
-        "ichimoku_senkou_span_b_visible"
-    ]
-
+    assert (
+        changed_future.values["ichimoku_senkou_span_a_visible"]
+        == baseline.values["ichimoku_senkou_span_a_visible"]
+    )
+    assert (
+        changed_future.values["ichimoku_senkou_span_b_visible"]
+        == baseline.values["ichimoku_senkou_span_b_visible"]
+    )
 
 def test_macd_and_signal_match_reference_ema_calculation_for_warmup_and_long_histories() -> None:
     for count in (26, 33, 34, 35, 52, 120):
         start = datetime(2026, 12, 20, tzinfo=UTC)
         closes = [
-            Decimal("100") + Decimal((index * 7) % 23) / Decimal("100")
-            for index in range(count)
+            Decimal("100") + Decimal((index * 7) % 23) / Decimal("100") for index in range(count)
         ]
         bars = [
             PriceBar(
@@ -216,7 +210,6 @@ def test_macd_and_signal_match_reference_ema_calculation_for_warmup_and_long_his
         assert result.values["macd"] == expected_macd
         assert result.values["macd_signal"] == expected_signal
 
-
 def test_macd_does_not_recalculate_ema_for_every_history_prefix(monkeypatch) -> None:
     import app.agents.agent_02_quant_analysis.indicators as indicators
 
@@ -240,4 +233,3 @@ def test_macd_does_not_recalculate_ema_for_every_history_prefix(monkeypatch) -> 
     # EMA12 and EMA26 are computed once for their output fields. MACD's
     # incremental calculation must not call _ema on every historical prefix.
     assert calls == 2
-
