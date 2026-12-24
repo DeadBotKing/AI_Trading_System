@@ -217,6 +217,8 @@ class RiskEvaluator:
             )
         ):
             reasons.append("invalid_portfolio_snapshot")
+        if account.open_positions > 0 and not account.open_risk_by_instrument:
+            reasons.append("instrument_risk_snapshot_missing")
         if account.open_risk_by_instrument and sum(
             (risk for _, risk in account.open_risk_by_instrument), Decimal(0)
         ) != account.open_risk:
@@ -360,6 +362,17 @@ class RiskEvaluator:
             account.equity * self._policy.max_instrument_open_risk_fraction
             - instrument_open_risk
         )
+        if portfolio_budget <= 0:
+            return RiskAssessment(
+                False,
+                digest,
+                ("portfolio_open_risk_limit_reached",),
+                None,
+                None,
+                reward_risk,
+                None,
+                portfolio_budget,
+            )
         if instrument_budget <= 0:
             return RiskAssessment(
                 False,

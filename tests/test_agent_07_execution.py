@@ -67,6 +67,7 @@ def _risk_inputs() -> tuple[RiskAccountState, BrokerContractSpec, MarketQuote]:
         open_risk=Decimal("20"),
         open_positions=1,
         account_currency="USD",
+        open_risk_by_instrument=(("EURUSD", Decimal("20")),),
     )
     contract = BrokerContractSpec(
         instrument="EURUSD",

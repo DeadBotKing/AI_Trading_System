@@ -68,6 +68,7 @@ def _account(
     peak_equity: Decimal = Decimal("10000"),
     open_risk: Decimal = Decimal("20"),
     open_positions: int = 1,
+    open_risk_by_instrument: tuple[tuple[str, Decimal], ...] | None = None,
 ) -> RiskAccountState:
     return RiskAccountState(
         account=AccountSnapshot(
@@ -83,6 +84,11 @@ def _account(
         open_risk=open_risk,
         open_positions=open_positions,
         account_currency="USD",
+        open_risk_by_instrument=(
+            open_risk_by_instrument
+            if open_risk_by_instrument is not None
+            else (("EURUSD", open_risk),) if open_positions > 0 and open_risk > 0 else ()
+        ),
     )
 
 
@@ -528,3 +534,20 @@ def test_agent_8_orchestrator_persists_approval_before_issuing_token() -> None:
         assert len(decisions) == 1 and decisions[0].approved is True
         assert len(session.scalars(select(RiskApprovalToken)).all()) == 1
     engine.dispose()
+
+def test_agent_8_enforces_per_instrument_open_risk_concentration() -> None:
+    account = _account(
+        open_risk=Decimal("50"),
+        open_risk_by_instrument=(("EURUSD", Decimal("50")),),
+    )
+    result = _evaluator().evaluate(
+        _proposal(),
+        account=account,
+        contract=_contract(),
+        quote=_quote(),
+        now_utc=NOW,
+    )
+
+    assert result.approved is False
+    assert result.reason_codes == ("instrument_open_risk_limit_reached",)
+

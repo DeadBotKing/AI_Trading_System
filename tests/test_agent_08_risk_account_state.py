@@ -96,6 +96,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
         )
         session.commit()
         assert first.open_risk == Decimal("61.00")
+        assert first.open_risk_by_instrument == (("EURUSD", Decimal("61.00")),)
         assert first.daily_loss == Decimal("0")
         assert first.peak_equity == Decimal("10000")
         assert first.unprotected_positions == 0
