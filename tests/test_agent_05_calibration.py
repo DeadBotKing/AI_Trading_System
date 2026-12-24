@@ -69,6 +69,7 @@ def _observation(
         scenario=scenario,
         statistical=statistical,
         actual_price=Decimal(actual_price),
+        actual_time_utc=target_time,
         feature_version="quant-v5",
     )
 
@@ -181,6 +182,7 @@ def test_forecast_calibration_rejects_misaligned_target_time() -> None:
             scenario=observation.scenario,
             statistical=invalid_statistical,
             actual_price=observation.actual_price,
+            actual_time_utc=observation.actual_time_utc,
             feature_version=observation.feature_version,
         )
 
@@ -210,5 +212,6 @@ def test_forecast_calibration_rejects_invalid_actual_price() -> None:
             scenario=observation.scenario,
             statistical=observation.statistical,
             actual_price=Decimal("NaN"),
+            actual_time_utc=observation.actual_time_utc,
             feature_version=observation.feature_version,
         )

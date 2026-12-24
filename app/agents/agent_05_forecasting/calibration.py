@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -39,6 +39,7 @@ class ForecastCalibrationObservation:
     scenario: ScenarioForecast
     statistical: StatisticalForecast
     actual_price: Decimal
+    actual_time_utc: datetime
     feature_version: str
 
     def __post_init__(self) -> None:
@@ -68,6 +69,12 @@ class ForecastCalibrationObservation:
         expected_target_time = scenario.as_of_utc + interval * scenario.horizon_bars
         if statistical.target_time_utc != expected_target_time:
             raise ValueError("statistical target time does not match scenario horizon")
+        if (
+            self.actual_time_utc.tzinfo is None
+            or self.actual_time_utc.utcoffset() != UTC.utcoffset(self.actual_time_utc)
+            or self.actual_time_utc != statistical.target_time_utc
+        ):
+            raise ValueError("actual_time_utc must match the forecast target time in UTC")
 
         probabilities = (
             scenario.bullish_probability,
