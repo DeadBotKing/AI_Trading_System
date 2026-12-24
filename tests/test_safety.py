@@ -29,6 +29,7 @@ def acct(**kw: object) -> AccountSnapshot:
         "login": 123456,
         "server": "Broker-Demo",
         "trade_mode": AccountTradeMode.DEMO,
+        "trade_allowed": True,
     }
     data.update(kw)
     return AccountSnapshot(**data)  # type: ignore[arg-type]
@@ -45,6 +46,7 @@ def test_matching_demo_account_passes() -> None:
         ({"live_trading_enabled": True}, {}),
         ({"kill_switch_active": True}, {}),
         ({}, {"connected": False}),
+        ({}, {"trade_allowed": False}),
         ({}, {"trade_mode": AccountTradeMode.REAL}),
         ({}, {"trade_mode": AccountTradeMode.CONTEST}),
         ({}, {"trade_mode": AccountTradeMode.UNKNOWN}),

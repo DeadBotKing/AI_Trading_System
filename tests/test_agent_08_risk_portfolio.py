@@ -76,6 +76,7 @@ def _account(
             login=login,
             server="Broker-Demo",
             trade_mode=mode,
+            trade_allowed=True,
         ),
         equity=equity,
         free_margin=free_margin,

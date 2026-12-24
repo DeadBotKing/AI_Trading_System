@@ -44,7 +44,7 @@ def _proposal() -> TradeDecision:
 
 
 def _account() -> AccountSnapshot:
-    return AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.DEMO)
+    return AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.DEMO, True)
 
 
 def _config() -> DemoOnlyConfig:
@@ -193,7 +193,7 @@ def test_agent_7_rejects_account_switch_before_consuming_token() -> None:
     engine, sessions = _session_factory()
     proposal = _proposal()
     token = _issue_token(sessions, proposal)
-    wrong = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO)
+    wrong = AccountSnapshot(True, 999999, "Broker-Demo", AccountTradeMode.DEMO, True)
     client = FakeExecutionClient(account=wrong)
     executor = Agent7ExecutionService(sessions, client)
 

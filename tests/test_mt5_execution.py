@@ -77,12 +77,14 @@ class FakeExecutionMt5:
         send_none: bool = False,
         include_position: bool = True,
         quote_time: datetime = NOW,
+        trade_allowed: bool = True,
     ) -> None:
         self.trade_mode = trade_mode
         self.check_retcode = check_retcode
         self.send_none = send_none
         self.include_position = include_position
         self.quote_time = quote_time
+        self.trade_allowed = trade_allowed
         self.last_request: dict[str, object] | None = None
         self.order_send_calls = 0
         self.shutdown_called = False
@@ -97,7 +99,12 @@ class FakeExecutionMt5:
         return SimpleNamespace(connected=True)
 
     def account_info(self) -> object:
-        return SimpleNamespace(login=123456, server="Broker-Demo", trade_mode=self.trade_mode)
+        return SimpleNamespace(
+            login=123456,
+            server="Broker-Demo",
+            trade_mode=self.trade_mode,
+            trade_allowed=self.trade_allowed,
+        )
 
     def last_error(self) -> tuple[int, str]:
         return (0, "ok")
@@ -265,3 +272,14 @@ def test_mt5_execution_flags_missing_protective_levels_after_fill() -> None:
     assert result.protection_verified is False
     assert module.order_send_calls == 1
     client.close()
+
+def test_mt5_execution_rejects_disabled_account_trading_permission() -> None:
+    module = FakeExecutionMt5(trade_allowed=False)
+    client = Mt5ExecutionClient(_config(), mt5_module=module, broker_timezone="UTC")
+
+    with pytest.raises(SafetyViolation, match="trading permission is disabled"):
+        client.connect()
+
+    assert module.order_send_calls == 0
+    assert module.shutdown_called
+

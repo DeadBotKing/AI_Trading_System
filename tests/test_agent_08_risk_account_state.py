@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
-ACCOUNT = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.DEMO)
+ACCOUNT = AccountSnapshot(True, 123456, "Broker-Demo", AccountTradeMode.DEMO, True)
 
 
 def _metrics(
