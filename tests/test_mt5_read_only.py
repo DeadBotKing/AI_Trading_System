@@ -745,3 +745,118 @@ def test_read_only_client_exposes_account_metrics_positions_and_orders() -> None
     assert orders[0].volume_current == Decimal("0.2")
     assert not hasattr(client, "order_send")
     client.close()
+
+def test_bar_ingestion_appends_closed_revision_without_mutating_legacy_partial() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bar = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    record_key = f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
+    legacy_available_at = bar.open_time_utc + timedelta(minutes=2)
+
+    with Session(engine) as session:
+        legacy = MarketRecord(
+            record_key=record_key,
+            revision_no=1,
+            record_kind="bar",
+            instrument=bar.instrument,
+            timeframe=bar.timeframe.value,
+            event_time_utc=bar.open_time_utc,
+            available_at_utc=legacy_available_at,
+            open=bar.open,
+            high=bar.high,
+            low=bar.low,
+            close=bar.close - Decimal("0.01"),
+            volume=bar.real_volume,
+            tick_volume=bar.tick_volume,
+            spread_points=bar.spread_points,
+            source="legacy-mt5",
+            quality_flags=[],
+            source_metadata={},
+        )
+        session.add(legacy)
+        session.commit()
+
+        first = persist_bars(session, [bar])
+        session.commit()
+        revisions = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+
+        assert first.inserted == 0
+        assert first.revised == 1
+        assert first.duplicates == 0
+        assert len(revisions) == 2
+        assert revisions[0].close == bar.close - Decimal("0.01")
+        assert revisions[0].source_metadata == {}
+        assert revisions[1].close == bar.close
+        assert revisions[1].revision_no == 2
+        assert revisions[1].source_metadata["bar_status"] == "closed"
+        assert revisions[1].source_metadata["revision_reason"] == "broker_correction"
+
+        second = persist_bars(session, [bar])
+        session.commit()
+        assert second.inserted == 0
+        assert second.revised == 0
+        assert second.duplicates == 1
+        assert session.scalars(
+            select(MarketRecord).where(MarketRecord.record_key == record_key)
+        ).all() == revisions
+
+    client.close()
+    engine.dispose()
+
+
+def test_bar_ingestion_marks_identical_legacy_row_as_closed_revision() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bar = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    record_key = f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
+
+    with Session(engine) as session:
+        session.add(
+            MarketRecord(
+                record_key=record_key,
+                revision_no=1,
+                record_kind="bar",
+                instrument=bar.instrument,
+                timeframe=bar.timeframe.value,
+                event_time_utc=bar.open_time_utc,
+                available_at_utc=bar.open_time_utc + timedelta(minutes=2),
+                open=bar.open,
+                high=bar.high,
+                low=bar.low,
+                close=bar.close,
+                volume=bar.real_volume,
+                tick_volume=bar.tick_volume,
+                spread_points=bar.spread_points,
+                source="legacy-mt5",
+                quality_flags=[],
+                source_metadata={},
+            )
+        )
+        session.commit()
+
+        result = persist_bars(session, [bar])
+        session.commit()
+        rows = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+
+        assert result.revised == 1
+        assert result.inserted == 0
+        assert len(rows) == 2
+        assert rows[0].source_metadata == {}
+        assert rows[1].source_metadata["bar_status"] == "closed"
+        assert rows[1].source_metadata["revision_reason"] == "closed_bar_reconciliation"
+
+    client.close()
+    engine.dispose()
+
