@@ -440,9 +440,7 @@ def test_history_ingestion_rejects_quality_flagged_ohlc_rows() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=InvalidOhlcRows())
     client.connect()
     with Session(engine) as session:
-        report = ingest_available_history(
-            session, client, "EURUSD", Timeframe.M5, max_bars=10
-        )
+        report = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
         session.commit()
         assert report.returned_bars == 2
         assert report.quality_flagged_bars == 1
