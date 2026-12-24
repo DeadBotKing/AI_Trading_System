@@ -12,6 +12,7 @@ from app.domain.enums import Timeframe
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+
 def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)

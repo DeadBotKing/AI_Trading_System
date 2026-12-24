@@ -10,6 +10,7 @@ from app.agents.agent_02_quant_analysis.indicators import (
 )
 from app.domain.enums import Timeframe
 
+
 def _bars(count: int) -> list[PriceBar]:
     start = datetime(2026, 12, 20, tzinfo=UTC)
     result: list[PriceBar] = []
