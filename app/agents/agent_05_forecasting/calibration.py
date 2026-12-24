@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import timedelta
 from decimal import Decimal
-from typing import Any, Sequence
+from typing import Any
 
 from app.agents.agent_05_forecasting.baseline import ForecastDirection
 from app.agents.agent_05_forecasting.local_model import ScenarioForecast
@@ -89,7 +90,7 @@ class ForecastCalibrationObservation:
             statistical.lower_95,
             statistical.upper_95,
         ):
-            if not value.is_finite() or value <= 0:
+            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
                 raise ValueError("statistical forecast prices must be finite and positive")
         if statistical.lower_80 > statistical.upper_80:
             raise ValueError("80 percent interval bounds are invalid")
