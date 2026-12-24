@@ -8,9 +8,9 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 from collections.abc import Callable
+from typing import Any, Protocol
 from datetime import UTC, datetime
 from html.parser import HTMLParser
-from typing import Any
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
@@ -20,6 +20,18 @@ from app.agents.agent_09_research_learning.generator import ResearchEvidence
 
 class WebResearchError(RuntimeError):
     """Raised when bounded public web search cannot safely complete."""
+
+
+class WebResearchProvider(Protocol):
+    """Read-only web evidence search contract used by the Master Supervisor."""
+
+    def search(
+        self,
+        query: str,
+        *,
+        now_utc: datetime,
+        max_results: int = 5,
+    ) -> tuple[ResearchEvidence, ...]: ...
 
 
 class _DuckDuckGoResultParser(HTMLParser):

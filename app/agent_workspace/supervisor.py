@@ -19,6 +19,8 @@ from app.agent_workspace.reviews import (
     SupervisorReviewStage,
     SupervisorStructuredReviewService,
 )
+from app.agent_workspace.web_research import DuckDuckGoHtmlResearchProvider, WebResearchProvider
+from app.agents.agent_09_research_learning.generator import ResearchEvidence
 from app.data.models import (
     EvaluationRun,
     Forecast,
@@ -124,12 +126,30 @@ class MasterSupervisorService:
         session_factory: sessionmaker[Session],
         provider: JsonAnalysisProvider,
         model_version: str,
+        web_research_provider: WebResearchProvider | None = None,
     ) -> None:
         if not model_version.strip():
             raise ValueError("model_version must not be empty")
         self._session_factory = session_factory
         self._provider = provider
         self._model_version = model_version.strip()
+        self._web_research_provider = (
+            web_research_provider or DuckDuckGoHtmlResearchProvider()
+        )
+
+    def research_web(
+        self,
+        query: str,
+        *,
+        now_utc: datetime,
+        max_results: int = 5,
+    ) -> tuple[ResearchEvidence, ...]:
+        """Capture public HTTPS search snippets for evidence-grounded Agent 9 research."""
+        return self._web_research_provider.search(
+            query,
+            now_utc=now_utc,
+            max_results=max_results,
+        )
 
     def review_stage(
         self,
