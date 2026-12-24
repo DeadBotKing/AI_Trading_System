@@ -1,6 +1,7 @@
 """Leakage tests for market and news as-of visibility."""
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from app.data.models import Base, MarketRecord, NewsArticleRevision, NewsSource
 from app.data.point_in_time import InvalidAsOf, PointInTimeDataService
@@ -357,5 +358,5 @@ def test_bar_close_replay_selects_first_closed_revision_after_legacy_partial() -
         )
         assert len(rows) == 1
         assert rows[0].revision_no == 2
-        assert rows[0].close == 1.1
+        assert rows[0].close == Decimal("1.1")
 
