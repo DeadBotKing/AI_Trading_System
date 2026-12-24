@@ -551,3 +551,28 @@ def test_agent_8_enforces_per_instrument_open_risk_concentration() -> None:
     assert result.approved is False
     assert result.reason_codes == ("instrument_open_risk_limit_reached",)
 
+def test_agent_8_rejects_missing_instrument_risk_breakdown() -> None:
+    result = _evaluator().evaluate(
+        _proposal(),
+        account=_account(open_risk_by_instrument=()),
+        contract=_contract(),
+        quote=_quote(),
+        now_utc=NOW,
+    )
+
+    assert result.approved is False
+    assert "instrument_risk_snapshot_missing" in result.reason_codes
+
+
+def test_agent_8_rejects_invalid_instrument_risk_values_without_crashing() -> None:
+    result = _evaluator().evaluate(
+        _proposal(),
+        account=_account(open_risk_by_instrument=(("EURUSD", Decimal("-1")),)),
+        contract=_contract(),
+        quote=_quote(),
+        now_utc=NOW,
+    )
+
+    assert result.approved is False
+    assert "invalid_portfolio_snapshot" in result.reason_codes
+
