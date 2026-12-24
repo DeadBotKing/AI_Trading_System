@@ -385,3 +385,139 @@ def test_master_supervisor_can_capture_web_evidence_for_agent_9() -> None:
     finally:
         session.close()
         engine.dispose()
+
+
+class FakeResearchSynthesisProvider:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self.payload = payload
+
+    def analyze(self, *, title: str, text: str, schema: dict[str, Any]) -> dict[str, Any]:
+        assert "research" in title.lower()
+        assert "allowed_evidence_refs" in text
+        assert schema["type"] == "object"
+        return self.payload
+
+
+def _research_brief_payload(evidence_ref: str) -> dict[str, Any]:
+    return {
+        "summary": "The captured sources support explicit out-of-sample forecast calibration.",
+        "findings": [
+            {
+                "claim": "Forecast probabilities should be assessed against realized outcomes.",
+                "evidence_refs": [evidence_ref],
+                "confidence": "0.9",
+            }
+        ],
+        "teaching_notes": ["Model confidence is not a calibrated probability."],
+        "recommendations": [
+            {
+                "target_agent": "agent_05",
+                "lesson": "Persist scenario probabilities with their exact forecast target timestamps.",
+                "evidence_refs": [evidence_ref],
+                "required_tests": ["Reject a realized outcome with a mismatched target timestamp."],
+                "expected_effect": "Prevent invalid calibration samples.",
+                "requires_human_approval": True,
+            }
+        ],
+        "missing_evidence": ["A larger sample is needed before changing model weights."],
+        "confidence": "0.88",
+    }
+
+
+def test_master_supervisor_persists_evidence_cited_web_research_brief() -> None:
+    engine, session = _database()
+    try:
+        excerpt = "Probability forecasts should be evaluated on held-out outcomes."
+        evidence = ResearchEvidence(
+            source_url="https://example.com/calibration",
+            title="Calibration Study",
+            text=excerpt,
+            captured_at_utc=NOW,
+            content_sha256=hashlib.sha256(excerpt.encode()).hexdigest(),
+        )
+        evidence_ref = f"web:{evidence.content_sha256}"
+        service = MasterSupervisorService(
+            session_factory=sessionmaker(bind=engine),
+            provider=FakeResearchSynthesisProvider(_research_brief_payload(evidence_ref)),
+            model_version="supervisor-local-test-v1",
+            web_research_provider=FakeWebResearchProvider((evidence,)),
+        )
+
+        result = service.research_and_summarize(
+            "forecast probability calibration",
+            now_utc=NOW,
+            max_results=3,
+        )
+        record = session.get(SupervisorRecord, result["record_id"])
+
+        assert record is not None
+        assert record.record_kind == "web_research_brief"
+        assert record.payload["evidence_refs"] == [evidence_ref]
+        assert record.payload["brief"]["teaching_notes"] == [
+            "Model confidence is not a calibrated probability."
+        ]
+        assert record.payload["brief"]["recommendations"][0]["requires_human_approval"] is True
+        assert record.payload["authority"].startswith("advisory_only")
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_master_supervisor_rejects_research_brief_with_invented_citations() -> None:
+    engine, session = _database()
+    try:
+        excerpt = "A source excerpt."
+        evidence = ResearchEvidence(
+            source_url="https://example.com/source",
+            title="Source",
+            text=excerpt,
+            captured_at_utc=NOW,
+            content_sha256=hashlib.sha256(excerpt.encode()).hexdigest(),
+        )
+        service = MasterSupervisorService(
+            session_factory=sessionmaker(bind=engine),
+            provider=FakeResearchSynthesisProvider(_research_brief_payload("web:" + "f" * 64)),
+            model_version="supervisor-local-test-v1",
+            web_research_provider=FakeWebResearchProvider((evidence,)),
+        )
+
+        with pytest.raises(ValueError, match="outside the captured source set"):
+            service.research_and_summarize(
+                "forecast calibration",
+                now_utc=NOW,
+            )
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_master_supervisor_web_research_brief_is_idempotent_for_same_capture() -> None:
+    engine, session = _database()
+    try:
+        excerpt = "A source excerpt."
+        evidence = ResearchEvidence(
+            source_url="https://example.com/source",
+            title="Source",
+            text=excerpt,
+            captured_at_utc=NOW,
+            content_sha256=hashlib.sha256(excerpt.encode()).hexdigest(),
+        )
+        evidence_ref = f"web:{evidence.content_sha256}"
+        service = MasterSupervisorService(
+            session_factory=sessionmaker(bind=engine),
+            provider=FakeResearchSynthesisProvider(_research_brief_payload(evidence_ref)),
+            model_version="supervisor-local-test-v1",
+            web_research_provider=FakeWebResearchProvider((evidence,)),
+        )
+
+        first = service.research_and_summarize("forecast calibration", now_utc=NOW)
+        second = service.research_and_summarize("forecast calibration", now_utc=NOW)
+
+        assert second["record_id"] == first["record_id"]
+        records = session.scalars(
+            select(SupervisorRecord).where(SupervisorRecord.record_kind == "web_research_brief")
+        ).all()
+        assert len(records) == 1
+    finally:
+        session.close()
+        engine.dispose()
