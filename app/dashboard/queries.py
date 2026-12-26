@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -366,7 +366,7 @@ def agent_activity(session: Session, *, limit: int = 50) -> dict[str, Any]:
     }
 
 
-def settings_snapshot(environment: dict[str, str], *, enabled_instruments: Sequence[str]) -> dict[str, Any]:
+def settings_snapshot(environment: Mapping[str, str], *, enabled_instruments: Sequence[str]) -> dict[str, Any]:
     """Expose non-secret runtime settings only."""
     return {
         "trading_mode": environment.get("TRADING_MODE", "unknown"),
