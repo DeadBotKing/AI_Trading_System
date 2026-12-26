@@ -52,9 +52,7 @@ class SupervisorResearchBrief(BaseModel):
     summary: str = Field(min_length=1, max_length=4000)
     findings: tuple[SupervisorResearchFinding, ...] = Field(default=(), max_length=12)
     teaching_notes: tuple[str, ...] = Field(default=(), max_length=16)
-    recommendations: tuple[SupervisorTeachingRecommendation, ...] = Field(
-        default=(), max_length=12
-    )
+    recommendations: tuple[SupervisorTeachingRecommendation, ...] = Field(default=(), max_length=12)
     missing_evidence: tuple[str, ...] = Field(default=(), max_length=12)
     confidence: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))
 
