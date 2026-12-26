@@ -912,3 +912,114 @@ def test_agent_1_ingestion_flows_into_agent_2_point_in_time_analysis() -> None:
         assert len(session.scalars(select(FeatureSet)).all()) == 1
 
     engine.dispose()
+
+def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_source_metadata_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from typing import Any
+
+    from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
+
+    class FakeResponse:
+        def __init__(self, payload: bytes) -> None:
+            self.payload = payload
+
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return self.payload
+
+    calls = 0
+
+    def fake_urlopen(request: Any, timeout: float) -> FakeResponse:
+        nonlocal calls
+        calls += 1
+        assert request.full_url == "http://127.0.0.1:8888/v1/chat/completions"
+        assert timeout == 60
+        request_payload = json.loads(request.data.decode("utf-8"))
+        assert request_payload["temperature"] == 0
+        assert request_payload["response_format"] == {"type": "json_object"}
+        model_result = {
+            "entities": ["Central Bank"],
+            "instruments": ["EURUSD"],
+            "event_category": "central_bank",
+            "sentiment": "neutral",
+            "direction": "unknown",
+            "impact_magnitude": "0.35",
+            "expected_horizon": "intraday",
+            "source_reliability": "0.99",
+            "freshness": "0.9",
+            "uncertainty": "0.25",
+            "evidence_spans": ["Policy rate remains unchanged."],
+        }
+        envelope = {"choices": [{"message": {"content": json.dumps(model_result)}}]}
+        return FakeResponse(json.dumps(envelope).encode("utf-8"))
+
+    monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
+    analyzer = build_news_intelligence_analyzer(
+        {
+            "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
+            "LOCAL_LLM_MODEL": "fixture-local-model",
+        }
+    )
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+
+    with Session(engine) as session:
+        ingestion = ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        assert ingestion.inserted == 1
+
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=ingested_at)
+        session.commit()
+        cached = service.analyze_available(as_of_utc=ingested_at)
+        session.commit()
+
+        assert len(first) == 1
+        assert first[0].assessment.analysis_status == "analyzed"
+        assert first[0].assessment.direction == "unknown"
+        assert first[0].assessment.evidence_spans == ("Policy rate remains unchanged.",)
+        assert first[0].assessment.model_version == "fixture-local-model"
+        assert first[0].assessment.source_reliability == Decimal("0.5")
+        assert first[0].assessment.source_reliability_calibrated is False
+        assert first[0].assessment.source_trust_basis == "unrated"
+        assert first[0].reused_existing is False
+        assert len(cached) == 1
+        assert cached[0].reused_existing is True
+        assert cached[0].assessment == first[0].assessment
+        assert calls == 1
+
+        source = session.scalar(select(NewsSource).where(NewsSource.source_key == "fixture"))
+        assert source is not None
+        source.reliability_metadata = {
+            **source.reliability_metadata,
+            "trust_basis": "primary_official",
+        }
+        session.commit()
+
+        refreshed = service.analyze_available(as_of_utc=ingested_at)
+        session.commit()
+
+        assessments = session.scalars(
+            select(NewsAssessment).order_by(NewsAssessment.id)
+        ).all()
+        assert len(refreshed) == 1
+        assert refreshed[0].reused_existing is False
+        assert refreshed[0].assessment.source_trust_basis == "primary_official"
+        assert len(assessments) == 2
+        assert assessments[-1].assessment["source_trust_basis"] == "primary_official"
+        assert calls == 2
+
+    engine.dispose()
