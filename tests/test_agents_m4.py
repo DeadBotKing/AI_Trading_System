@@ -1003,9 +1003,7 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
         refreshed = service.analyze_available(as_of_utc=ingested_at)
         session.commit()
 
-        assessments = session.scalars(
-            select(NewsAssessment).order_by(NewsAssessment.id)
-        ).all()
+        assessments = session.scalars(select(NewsAssessment).order_by(NewsAssessment.id)).all()
         assert len(refreshed) == 1
         assert refreshed[0].reused_existing is False
         assert refreshed[0].assessment.source_trust_basis == "primary_official"
