@@ -3,12 +3,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
 from app.dashboard.overview import build_dashboard_overview
 from app.data.models import Base
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 
 NOW = datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
