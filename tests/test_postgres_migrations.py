@@ -574,3 +574,101 @@ def test_postgres_concurrent_distinct_news_revisions_are_both_preserved(
         }
 
     engine.dispose()
+
+
+def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two independent workers must converge on one immutable snapshot and feature set."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+    from app.data.snapshots import SnapshotService
+
+    engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
+    symbol = f"QCI{uuid4().hex[:10]}"
+    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(hours=2)
+    as_of = start + timedelta(minutes=5 * 60)
+    with Session(engine) as seed_session:
+        seed_session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"quant-concurrency:{symbol}:{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument=symbol,
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=start + timedelta(minutes=5 * index),
+                    available_at_utc=start + timedelta(minutes=5 * (index + 1)),
+                    open=Decimal(100 + index),
+                    high=Decimal(102 + index),
+                    low=Decimal(99 + index),
+                    close=Decimal(101 + index),
+                    source="postgres-concurrency-ci",
+                    quality_flags=[],
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index in range(60)
+            ]
+        )
+        seed_session.commit()
+
+    both_workers_ready = Barrier(2)
+    original_get_or_create = SnapshotService.get_or_create
+
+    def synchronize_snapshot_creation(
+        service: SnapshotService,
+        *,
+        snapshot_key: str,
+        as_of_utc: datetime,
+        query_spec: dict[str, object],
+        members: list[dict[str, object]] | None = None,
+    ):
+        both_workers_ready.wait(timeout=20)
+        return original_get_or_create(
+            service,
+            snapshot_key=snapshot_key,
+            as_of_utc=as_of_utc,
+            query_spec=query_spec,
+            members=members,
+        )
+
+    monkeypatch.setattr(SnapshotService, "get_or_create", synchronize_snapshot_creation)
+
+    def persist_in_own_transaction() -> tuple[int, int, int]:
+        with Session(engine) as session:
+            result = QuantAnalysisService(session).analyze_and_persist(
+                instrument=symbol,
+                timeframe=Timeframe.M5,
+                as_of_utc=as_of,
+            )
+            session.commit()
+            return result.snapshot_id, result.feature_set_id, result.features.sample_size
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(persist_in_own_transaction)
+            second = executor.submit(persist_in_own_transaction)
+            first_result = first.result(timeout=30)
+            second_result = second.result(timeout=30)
+
+        assert first_result == second_result
+        snapshot_id, feature_set_id, sample_size = first_result
+        assert sample_size == 60
+        with Session(engine) as verification:
+            snapshots = verification.scalars(
+                select(DatasetSnapshot).where(
+                    DatasetSnapshot.snapshot_key.like("quant:%")
+                )
+            ).all()
+            features = verification.scalars(
+                select(FeatureSet).where(FeatureSet.instrument == symbol)
+            ).all()
+            assert [row.id for row in snapshots] == [snapshot_id]
+            assert [row.id for row in features] == [feature_set_id]
+            assert SnapshotService.verify(snapshots[0])
+            assert features[0].source_snapshot_id == snapshot_id
+    finally:
+        engine.dispose()
+
