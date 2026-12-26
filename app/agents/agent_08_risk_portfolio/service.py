@@ -98,8 +98,7 @@ class RiskPortfolioService:
                 "peak_equity": str(account.peak_equity),
                 "open_risk": str(account.open_risk),
                 "open_risk_by_instrument": {
-                    instrument: str(risk)
-                    for instrument, risk in account.open_risk_by_instrument
+                    instrument: str(risk) for instrument, risk in account.open_risk_by_instrument
                 },
                 "open_positions": account.open_positions,
                 "account_currency": account.account_currency,
