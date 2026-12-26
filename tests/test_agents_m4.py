@@ -1221,9 +1221,7 @@ def test_agent_4_rechecks_content_integrity_before_reusing_cached_assessment() -
     with Session(engine) as session:
         ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested_at)
         session.commit()
-        first = NewsIntelligenceService(session, analyzer).analyze_available(
-            as_of_utc=ingested_at
-        )
+        first = NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
         session.commit()
         assert len(first) == 1
         assert first[0].reused_existing is False
