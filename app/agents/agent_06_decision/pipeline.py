@@ -356,11 +356,6 @@ class Agent05Agent06Pipeline:
         with self._session.begin_nested():
             for index, timeframe in enumerate(_REQUIRED_TIMEFRAMES):
                 analysis = verified[timeframe]
-                source = {
-                    "source_snapshot_id": analysis.snapshot_id,
-                    "source_feature_set_id": analysis.feature_set_id,
-                    "feature_version": analysis.features.feature_version,
-                }
                 persisted_forecasts.append(
                     self._forecast_repository.persist(
                         self._session,
@@ -372,7 +367,9 @@ class Agent05Agent06Pipeline:
                         horizon_bars=horizon_bars[timeframe],
                         model_version=technical[index].model_version,
                         forecast_values=self._technical_payload(technical[index]),
-                        **source,
+                        feature_version=analysis.features.feature_version,
+                        source_snapshot_id=analysis.snapshot_id,
+                        source_feature_set_id=analysis.feature_set_id,
                     )
                 )
                 persisted_forecasts.append(
@@ -386,7 +383,9 @@ class Agent05Agent06Pipeline:
                         horizon_bars=horizon_bars[timeframe],
                         model_version=scenarios[index].model_version,
                         forecast_values=scenarios[index].model_dump(mode="json"),
-                        **source,
+                        feature_version=analysis.features.feature_version,
+                        source_snapshot_id=analysis.snapshot_id,
+                        source_feature_set_id=analysis.feature_set_id,
                     )
                 )
                 persisted_forecasts.append(
@@ -400,7 +399,9 @@ class Agent05Agent06Pipeline:
                         horizon_bars=horizon_bars[timeframe],
                         model_version=statistical[index].model_version,
                         forecast_values=self._statistical_payload(statistical[index]),
-                        **source,
+                        feature_version=analysis.features.feature_version,
+                        source_snapshot_id=analysis.snapshot_id,
+                        source_feature_set_id=analysis.feature_set_id,
                     )
                 )
             persisted_proposal = self._proposal_repository.persist(self._session, proposal)
