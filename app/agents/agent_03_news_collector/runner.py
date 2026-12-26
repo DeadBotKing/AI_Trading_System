@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
-from app.agents.agent_03_news_collector.rss import NewsSourceConfig, parse_feed
+from app.agents.agent_03_news_collector.rss import NewsSourceConfig
 from app.agents.agent_03_news_collector.service import (
     NewsIngestionReport,
     TransientNewsFeedError,
