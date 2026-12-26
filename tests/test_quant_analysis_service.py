@@ -354,3 +354,71 @@ def test_quant_service_rejects_quality_flagged_closed_bar() -> None:
                 as_of_utc=as_of,
             )
     engine.dispose()
+
+
+def test_quant_feature_persistence_is_recoverable_after_outer_transaction_rollback() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 12, tzinfo=UTC)
+    opens = (
+        as_of - timedelta(minutes=12),
+        as_of - timedelta(minutes=7),
+        as_of - timedelta(minutes=2),
+    )
+    with Session(engine) as seed_session:
+        seed_session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"rollback-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=open_time,
+                    available_at_utc=as_of,
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close=f"1.{1001 + index:04d}",
+                    source="fixture",
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index, open_time in enumerate(opens)
+            ]
+        )
+        seed_session.commit()
+
+    with Session(engine) as interrupted_session:
+        interrupted = QuantAnalysisService(interrupted_session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        assert interrupted_session.query(DatasetSnapshot).count() == 1
+        assert interrupted_session.query(FeatureSet).count() == 1
+        interrupted_session.rollback()
+
+    with Session(engine) as recovery_session:
+        assert recovery_session.query(DatasetSnapshot).count() == 0
+        assert recovery_session.query(FeatureSet).count() == 0
+        recovered = QuantAnalysisService(recovery_session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        recovery_session.commit()
+        assert recovered.snapshot_id > 0
+        assert recovered.feature_set_id > 0
+
+    with Session(engine) as restarted_session:
+        reused = QuantAnalysisService(restarted_session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        assert reused.snapshot_id == recovered.snapshot_id
+        assert reused.feature_set_id == recovered.feature_set_id
+        assert restarted_session.query(DatasetSnapshot).count() == 1
+        assert restarted_session.query(FeatureSet).count() == 1
+
+    engine.dispose()
