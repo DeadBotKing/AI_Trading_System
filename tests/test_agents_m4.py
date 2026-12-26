@@ -1150,6 +1150,7 @@ def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
 
     engine.dispose()
 
+
 def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
     import json
 
