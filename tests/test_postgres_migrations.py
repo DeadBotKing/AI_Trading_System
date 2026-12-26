@@ -667,4 +667,3 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
             assert features[0].source_snapshot_id == snapshot_id
     finally:
         engine.dispose()
-
