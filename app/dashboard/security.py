@@ -75,6 +75,10 @@ def install_dashboard_security(app: FastAPI, authenticator: DashboardAuthenticat
                 detail="Too many login attempts; try again later",
                 headers={"Retry-After": str(authenticator.settings.login_window_seconds)},
             )
+        origin = request.headers.get("origin")
+        expected_origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
+        if origin and not hmac.compare_digest(origin, expected_origin):
+            raise HTTPException(status_code=403, detail="Login origin is not allowed")
         if not authenticator.verify_credentials(payload.username, payload.password):
             raise HTTPException(status_code=401, detail="Invalid username or password")
         token, csrf_token = authenticator.issue_session()
@@ -106,7 +110,8 @@ def install_dashboard_security(app: FastAPI, authenticator: DashboardAuthenticat
         }
 
     @app.post("/auth/logout")
-    async def dashboard_logout() -> JSONResponse:
+    async def dashboard_logout(request: Request) -> JSONResponse:
+        authenticator.revoke_session(request.cookies.get(_SESSION_COOKIE_NAME))
         response = JSONResponse(
             {"authenticated": False},
             headers={"Cache-Control": "no-store"},
