@@ -64,7 +64,10 @@ class NewsIntelligenceService:
                 .where(NewsArticleRevision.id == revision.id)
                 .with_for_update()
             )
-            if locked_revision is None or not locked_revision.content_reference:
+            if locked_revision is None:
+                continue
+            content_reference = locked_revision.content_reference
+            if not isinstance(content_reference, str) or not content_reference:
                 continue
             revision = locked_revision
 
@@ -102,7 +105,7 @@ class NewsIntelligenceService:
                     continue
 
             try:
-                content: Any = json.loads(revision.content_reference)
+                content: Any = json.loads(content_reference)
             except (TypeError, json.JSONDecodeError) as exc:
                 raise ValueError("stored news content is not valid JSON") from exc
             if not isinstance(content, dict):
