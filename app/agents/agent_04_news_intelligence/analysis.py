@@ -43,6 +43,7 @@ class NewsIntelligence(ContractModel):
     freshness: Probability
     uncertainty: Probability
     evidence_spans: tuple[str, ...] = ()
+    analysis_status: str = Field(default="analyzed", pattern=r"^(analyzed|abstained)$")
     model_version: str = Field(min_length=1, max_length=128)
     assessed_at_utc: datetime
 
@@ -60,7 +61,7 @@ NewsAnalysisProvider = JsonAnalysisProvider
 class NewsIntelligenceAnalyzer:
     """Validate local-model output and bind evidence to the supplied article."""
 
-    def __init__(self, provider: NewsAnalysisProvider, *, model_version: str) -> None:
+    def __init__(self, provider: NewsAnalysisProvider | None, *, model_version: str) -> None:
         if not model_version.strip():
             raise ValueError("model_version must not be empty")
         self._provider = provider
@@ -89,6 +90,27 @@ class NewsIntelligenceAnalyzer:
         trust_basis = context.get("trust_basis", "unrated")
         if trust_basis not in {"primary_official", "unrated"}:
             trust_basis = "unrated"
+        if self._provider is None:
+            return NewsIntelligence(
+                article_key=article_key,
+                entities=(),
+                instruments=(),
+                event_category="unclassified",
+                sentiment="uncertain",
+                direction="unknown",
+                impact_magnitude=Decimal("0"),
+                expected_horizon="unknown",
+                source_reliability=Decimal("0.5"),
+                source_trust_basis=trust_basis,
+                source_metadata_sha256=source_metadata_sha256(context),
+                source_reliability_calibrated=False,
+                freshness=Decimal("0"),
+                uncertainty=Decimal("1"),
+                evidence_spans=(),
+                analysis_status="abstained",
+                model_version=self._model_version,
+                assessed_at_utc=assessed,
+            )
         payload = self._provider.analyze(
             title=title,
             text=text,
