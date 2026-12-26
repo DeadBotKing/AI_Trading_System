@@ -1114,3 +1114,31 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Run the local LLM against the selected target-machine model and verify structured-output quality/latency; no model/runtime has been silently selected by this change.
 - Complete target-Windows MT5 read-only and local-model commissioning. No order submission or live-trading capability was added.
 
+
+## B.31 M4 cross-agent point-in-time integration test — 2026-12-26
+
+**Scope:** strengthened the Agent 2 service-level acceptance evidence within M4; no later milestone is authorized.
+
+### Test added
+- Added an integration test that seeds 60 finalized M5 market-bar revisions, including a later-arriving correction for the newest bar.
+- Agent 2 is exercised through `QuantAnalysisService.analyze_and_persist`, not by calling the indicator function directly.
+- The first as-of run proves the not-yet-available correction is excluded and the original close is used.
+- Repeating the exact request proves the immutable market snapshot and feature-set rows are reused (no duplicate rows).
+- Advancing the as-of boundary proves the later correction becomes visible, changes the resulting feature value, and creates a distinct snapshot/feature-set identity.
+- This covers the hand-off from persisted M2 market records through point-in-time retrieval, Agent 2 calculations, snapshot hashing and immutable feature persistence.
+
+### Validation
+- Commit: [36fa8c7](https://github.com/DeadBotKing/AI_Trading_System/commit/36fa8c73438e4a975a550288bc67340fa816ec3a)
+- GitHub Actions run [51954220665](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51954220665) completed successfully.
+- Windows Python 3.11: **376 passed, 6 skipped, 1 warning**.
+- Windows Python 3.12: **376 passed, 6 skipped, 1 warning**.
+- Windows Python 3.13: **376 passed, 6 skipped, 1 warning**.
+- PostgreSQL migrations/integration: **6 passed**.
+- Ruff lint, Ruff format and strict mypy: passed in all Windows matrix jobs.
+- The six Windows skips are PostgreSQL-`DATABASE_URL` tests; those tests ran in the dedicated PostgreSQL job.
+
+### Remaining M4 scope
+- This adds a focused Agent 2 persistence/PIT integration test; it does not claim that every Agent 1–4 acceptance criterion is complete.
+- Still required: audit the full M4 contract matrix and add end-to-end coverage for the complete Agent 1 ingestion → Agent 2 analysis path, Agent 3 revision ingestion → Agent 4 persisted assessment path, plus failure/restart and concurrency behavior where required.
+- Operator approval of the final live news-source allowlist/terms and target-Windows MT5/local-model commissioning remain external gates.
+- No live trading or order-submission capability was added; M5 remains unauthorized.
