@@ -31,10 +31,8 @@ from app.agents.agent_05_forecasting.statistical import (
     StatisticalForecast,
     StatisticalForecaster,
 )
-from app.agents.agent_06_decision.engine import (
-    DecisionResult,
-    decide_with_scenarios,
-)
+from app.agents.agent_06_decision.engine import DecisionResult
+from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.agents.agent_06_decision.local_assessment import (
     DecisionNarrative,
     LocalDecisionExplainer,
