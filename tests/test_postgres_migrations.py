@@ -3,9 +3,9 @@
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event, Lock
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Event, Lock
 from uuid import uuid4
 
 import pytest
