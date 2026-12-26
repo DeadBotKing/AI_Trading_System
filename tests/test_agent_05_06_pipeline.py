@@ -3,9 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
 from app.agents.agent_02_quant_analysis.service import (
     PersistedQuantAnalysis,
@@ -16,6 +13,9 @@ from app.agents.agent_06_decision.pipeline import Agent05Agent06Pipeline
 from app.data.models import Base, Forecast, MarketRecord, TradeProposalRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import DecisionAction, Timeframe
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 
 AS_OF = datetime(2026, 12, 26, 8, 0, tzinfo=UTC)
 NOW = AS_OF + timedelta(seconds=2)

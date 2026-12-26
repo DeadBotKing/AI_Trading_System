@@ -7,9 +7,6 @@ import os
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.agents.agent_05_forecasting.factory import build_local_scenario_forecaster
 from app.agents.agent_06_decision.factory import build_local_decision_explainer
@@ -17,9 +14,11 @@ from app.agents.agent_06_decision.pipeline import Agent05Agent06Pipeline
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.data.models import MarketRecord
 from app.domain.contracts import MarketQuote
-from app.services.mt5_data_bridge import persist_quote
 from app.domain.enums import Timeframe
+from app.services.mt5_data_bridge import persist_quote
 from scripts.mt5_common import build_read_only_client, load_local_env
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
 

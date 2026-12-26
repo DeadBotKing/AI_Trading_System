@@ -3,11 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from app.data.models import Base, MarketRecord
+from scripts.run_forecast_cycle import latest_quote
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.data.models import Base, MarketRecord
-from scripts.run_forecast_cycle import latest_quote
 
 NOW = datetime(2026, 12, 26, 8, 0, tzinfo=UTC)
 

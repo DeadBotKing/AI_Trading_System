@@ -3,13 +3,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 
 from app.agents.agent_05_forecasting.repository import ForecastRepository, PersistedForecast
 from app.data.models import Base, DatasetSnapshot, FeatureSet, Forecast
 from app.data.snapshots import SnapshotService
 from app.domain.enums import Timeframe
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 
 NOW = datetime(2026, 12, 26, 8, 0, tzinfo=UTC)
 
