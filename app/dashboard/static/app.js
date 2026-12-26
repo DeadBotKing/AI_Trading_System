@@ -87,6 +87,56 @@ async function refreshOverview() {
   }
 }
 
+const dataViews = {
+  "agents-view": { endpoint: "/dashboard/agents", target: "agents-data" },
+  "market-view": { endpoint: "/dashboard/market", target: "market-data" },
+  "news-view": { endpoint: "/dashboard/news", target: "news-data" },
+  "risk-view": { endpoint: "/dashboard/risk", target: "risk-data" },
+  "execution-view": { endpoint: "/dashboard/execution", target: "execution-data" },
+  "backtests-view": { endpoint: "/dashboard/backtests", target: "backtests-data" },
+  "research-view": { endpoint: "/dashboard/research", target: "research-data" },
+  "supervisor-view": { endpoint: "/dashboard/supervisor", target: "supervisor-data" },
+  "audit-view": { endpoint: "/dashboard/audit", target: "audit-data" },
+  "settings-view": { endpoint: "/dashboard/settings", target: "settings-data" },
+};
+
+let currentView = "overview-view";
+
+async function loadDataView(viewId) {
+  if (viewId === "overview-view") {
+    await refreshOverview();
+    return;
+  }
+  if (viewId === "forecasts-view") {
+    const target = byId("forecasts-data");
+    target.textContent = "Loading forecasts and decisions…";
+    try {
+      const [forecastData, decisionData] = await Promise.all([
+        api("/dashboard/forecasts"),
+        api("/dashboard/decisions"),
+      ]);
+      target.textContent = JSON.stringify(
+        { forecasts: forecastData.items, decisions: decisionData.items },
+        null,
+        2,
+      );
+    } catch (error) {
+      target.textContent = error.message || "Unable to load forecasts and decisions.";
+    }
+    return;
+  }
+  const config = dataViews[viewId];
+  if (!config) return;
+  const target = byId(config.target);
+  target.textContent = "Loading persisted records…";
+  try {
+    const result = await api(config.endpoint);
+    target.textContent = JSON.stringify(result, null, 2);
+  } catch (error) {
+    target.textContent = error.message || "Unable to load this view.";
+  }
+}
+
 async function restoreSession() {
   try {
     const session = await api("/auth/session");
@@ -116,7 +166,7 @@ byId("login-form").addEventListener("submit", async (event) => {
   }
 });
 
-byId("refresh-button").addEventListener("click", refreshOverview);
+byId("refresh-button").addEventListener("click", () => loadDataView(currentView));
 
 byId("logout-button").addEventListener("click", async () => {
   try {
@@ -127,11 +177,13 @@ byId("logout-button").addEventListener("click", async () => {
 });
 
 for (const tab of document.querySelectorAll(".tab")) {
-  tab.addEventListener("click", () => {
+  tab.addEventListener("click", async () => {
     for (const item of document.querySelectorAll(".tab")) item.classList.remove("active");
     tab.classList.add("active");
     for (const view of document.querySelectorAll(".view")) view.hidden = true;
-    byId(tab.dataset.view).hidden = false;
+    currentView = tab.dataset.view;
+    byId(currentView).hidden = false;
+    await loadDataView(currentView);
   });
 }
 
