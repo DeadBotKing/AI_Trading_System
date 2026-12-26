@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from app.dashboard.auth import (
     DashboardAuthConfigurationError,
     DashboardAuthenticator,
@@ -9,8 +12,6 @@ from app.dashboard.auth import (
     verify_password,
 )
 from app.dashboard.security import install_dashboard_security
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 
 USERNAME = "local-operator"
@@ -122,6 +123,7 @@ def test_session_signature_expiry_and_revocation_are_verified() -> None:
     assert authenticator.verify_session(token, now=1_000 + 8 * 60 * 60) is None
     tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
     assert authenticator.verify_session(tampered, now=1_001) is None
+    assert authenticator.verify_session("x" * 4097, now=1_001) is None
 
     revocation_token, _ = authenticator.issue_session()
     assert authenticator.revoke_session(revocation_token)

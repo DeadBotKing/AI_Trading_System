@@ -36,6 +36,7 @@ _SALT_BYTES = 16
 _MIN_PASSWORD_LENGTH = 12
 _DEFAULT_SESSION_TTL_SECONDS = 8 * 60 * 60
 _SESSION_COOKIE_NAME = "ats_session"
+_MAX_SESSION_TOKEN_LENGTH = 4096
 
 
 def _b64encode(value: bytes) -> str:
@@ -43,8 +44,16 @@ def _b64encode(value: bytes) -> str:
 
 
 def _b64decode(value: str) -> bytes:
+    if not value or any(
+        character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        for character in value
+    ):
+        raise ValueError("invalid base64url component")
     padding = "=" * (-len(value) % 4)
-    return base64.urlsafe_b64decode(value + padding)
+    decoded = base64.urlsafe_b64decode(value + padding)
+    if _b64encode(decoded) != value:
+        raise ValueError("non-canonical base64url component")
+    return decoded
 
 
 def hash_password(password: str, *, salt: bytes | None = None) -> str:
@@ -200,7 +209,7 @@ class DashboardAuthenticator:
         *,
         now: int | None = None,
     ) -> DashboardSession | None:
-        if not token:
+        if not isinstance(token, str) or not token or len(token) > _MAX_SESSION_TOKEN_LENGTH:
             return None
         try:
             encoded, signature_raw = token.split(".", 1)
