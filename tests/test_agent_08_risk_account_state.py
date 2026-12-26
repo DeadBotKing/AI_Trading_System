@@ -92,6 +92,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             (_position(),),
             {"EURUSD": _spec()},
             now_utc=NOW,
+            orders=(),
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
         )
@@ -113,6 +114,7 @@ def test_agent_8_builds_open_risk_and_persists_daily_equity_peak() -> None:
             (_position(),),
             {"EURUSD": _spec()},
             now_utc=NOW + timedelta(seconds=1),
+            orders=(),
         )
         session.commit()
         assert second.daily_loss == Decimal("200")
@@ -132,6 +134,7 @@ def test_agent_8_marks_missing_or_invalid_position_stops_as_unprotected() -> Non
             (_position(stop_loss=None),),
             {"EURUSD": _spec()},
             now_utc=NOW,
+            orders=(),
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
         )
@@ -193,6 +196,7 @@ def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
                 (),
                 {},
                 now_utc=NOW,
+            orders=(),
             )
         with pytest.raises(RiskSnapshotError, match="stale"):
             builder.build(
@@ -202,6 +206,7 @@ def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
                 (),
                 {},
                 now_utc=NOW,
+            orders=(),
             )
     engine.dispose()
 
@@ -219,6 +224,7 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
             (),
             {},
             now_utc=NOW,
+            orders=(),
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
         )
@@ -229,6 +235,7 @@ def test_agent_8_resets_daily_equity_baseline_on_new_utc_day() -> None:
             (),
             {},
             now_utc=next_day,
+            orders=(),
         )
         session.commit()
         assert first.daily_loss == Decimal("0")
@@ -250,6 +257,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
                 (),
                 {},
                 now_utc=NOW,
+            orders=(),
             )
         with pytest.raises(RiskSnapshotError, match="baseline and source are required"):
             RiskAccountStateBuilder().build(
@@ -259,6 +267,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
                 (),
                 {},
                 now_utc=NOW,
+            orders=(),
                 initial_daily_opening_equity=Decimal("10000"),
             )
         seeded = RiskAccountStateBuilder().build(
@@ -268,6 +277,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
             (),
             {},
             now_utc=NOW,
+            orders=(),
             initial_daily_opening_equity=Decimal("10000"),
             initial_daily_opening_equity_source="operator_verified",
         )
@@ -286,6 +296,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
             (),
             {},
             now_utc=NOW + timedelta(seconds=1),
+            orders=(),
         )
         session.commit()
         assert restarted.daily_loss == Decimal("300")
@@ -304,6 +315,7 @@ def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
                 (),
                 {},
                 now_utc=NOW,
+            orders=(),
                 initial_daily_opening_equity=Decimal("0"),
                 initial_daily_opening_equity_source="operator_verified",
             )

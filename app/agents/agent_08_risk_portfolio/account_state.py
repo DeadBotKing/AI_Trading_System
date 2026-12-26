@@ -41,7 +41,7 @@ class RiskAccountStateBuilder:
         contract_specs: dict[str, BrokerContractSpec],
         *,
         now_utc: datetime,
-        orders: tuple[Mt5OrderSnapshot, ...] = (),
+        orders: tuple[Mt5OrderSnapshot, ...],
         initial_daily_opening_equity: Decimal | None = None,
         initial_daily_opening_equity_source: str | None = None,
     ) -> RiskAccountState:

@@ -84,3 +84,6 @@ During interim ChatGPT-assisted operation, the operator independently verifies c
 ## Pending-order safety
 
 Agent 8 includes pending MT5 orders in its account snapshot. Until pending-order exposure is explicitly modelled by the risk engine, any pending order blocks a new entry with `pending_orders_present`. This is intentionally conservative: the risk engine must not treat a pending broker order as if it did not exist.
+
+
+The account-state builder requires the caller to supply the complete pending-order snapshot from MT5 (`client.orders()`), including an empty tuple when there are no pending orders. Omitting this input is a programming error rather than an implicit assumption that no pending orders exist.
