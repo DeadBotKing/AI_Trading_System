@@ -15,8 +15,8 @@ import json
 import secrets
 import time
 from collections.abc import Mapping
-from threading import Lock
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 
 
