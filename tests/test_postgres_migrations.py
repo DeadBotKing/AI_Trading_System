@@ -584,6 +584,7 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
     from threading import Barrier
 
     from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+    from app.data.snapshots import SnapshotService
 
     engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
     symbol = f"QCI{uuid4().hex[:10]}"
@@ -646,6 +647,49 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
             return result.snapshot_id, result.feature_set_id, result.features.sample_size
 
     try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(persist_in_own_transaction)
+            second = executor.submit(persist_in_own_transaction)
+            first_result = first.result(timeout=30)
+            second_result = second.result(timeout=30)
+
+        assert first_result == second_result
+        snapshot_id, feature_set_id, sample_size = first_result
+        assert sample_size == 60
+
+        # The first phase deterministically exercises the unique-key race for
+        # DatasetSnapshot. Keep that committed snapshot and remove only its
+        # FeatureSet so the second phase can isolate the FeatureSet race.
+        with Session(engine) as cleanup:
+            persisted_features = cleanup.scalars(
+                select(FeatureSet).where(FeatureSet.id == feature_set_id)
+            ).all()
+            assert len(persisted_features) == 1
+            cleanup.delete(persisted_features[0])
+            cleanup.commit()
+
+        monkeypatch.undo()
+        both_feature_lookups_ready = Barrier(2)
+        original_scalar = Session.scalar
+
+        def synchronize_initial_feature_lookup(
+            session: Session,
+            statement: object,
+            *args: object,
+            **kwargs: object,
+        ) -> object:
+            result = original_scalar(session, statement, *args, **kwargs)
+            sql = str(statement)
+            if (
+                "FROM feature_sets" in sql
+                and "feature_sets.source_snapshot_id" in sql
+                and not session.info.get("agent_02_feature_lookup_synchronized")
+            ):
+                session.info["agent_02_feature_lookup_synchronized"] = True
+                both_feature_lookups_ready.wait(timeout=20)
+            return result
+
+        monkeypatch.setattr(Session, "scalar", synchronize_initial_feature_lookup)
         with ThreadPoolExecutor(max_workers=2) as executor:
             first = executor.submit(persist_in_own_transaction)
             second = executor.submit(persist_in_own_transaction)
