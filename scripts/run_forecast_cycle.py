@@ -18,6 +18,7 @@ from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_quote
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from scripts.mt5_common import build_read_only_client, load_local_env
 
 _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
