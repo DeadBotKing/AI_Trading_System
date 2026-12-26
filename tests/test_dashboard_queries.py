@@ -4,9 +4,6 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
 from app.dashboard.queries import (
     agent_activity,
@@ -41,6 +38,9 @@ from app.data.models import (
     TradeProposalRecord,
     TradingEvent,
 )
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 
 NOW = datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
