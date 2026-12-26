@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
 from app.dashboard.auth import (
     DashboardAuthConfigurationError,
     DashboardAuthenticator,
@@ -12,6 +9,8 @@ from app.dashboard.auth import (
     verify_password,
 )
 from app.dashboard.security import install_dashboard_security
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 USERNAME = "local-operator"
 PASSWORD = "a-long-local-password-2026"
