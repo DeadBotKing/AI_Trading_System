@@ -33,6 +33,14 @@ def _client(authenticator: DashboardAuthenticator) -> TestClient:
     app = FastAPI()
     install_dashboard_security(app, authenticator)
 
+    @app.get("/")
+    async def public_login_shell() -> dict[str, bool]:
+        return {"login": True}
+
+    @app.get("/static/app.js")
+    async def public_static_asset() -> dict[str, bool]:
+        return {"asset": True}
+
     @app.get("/private")
     async def private_endpoint() -> dict[str, str]:
         return {"status": "private"}
@@ -54,6 +62,9 @@ def test_password_hash_uses_scrypt_and_verifies_without_plaintext_storage() -> N
 
 def test_dashboard_requires_login_and_csrf_for_mutating_requests() -> None:
     client = _client(_authenticator())
+    assert client.get("/").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/auth/session").status_code == 401
     assert client.get("/private").status_code == 401
     assert client.post("/mutate").status_code == 401
 
