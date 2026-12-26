@@ -114,3 +114,20 @@ Run the two stages separately so ingestion failures and model-analysis failures 
 - Restrict analysis to selected stable article keys: `python -m scripts.news_intelligence_analyze --article-keys "source:key1,source:key2"`
 
 The analysis command reads only revisions visible at its as-of cutoff, persists append-only model assessments and reuses an existing assessment only when both the model version and sanitized source-metadata hash match. It uses the configured local OpenAI-compatible endpoint; no cloud fallback is enabled. Keep the local model service available before running Agent 4.
+
+## 14. Authenticated local operator workspace
+
+The operator workspace requires local dashboard credentials before startup. Do not leave the password hash or session secret blank.
+
+1. Install the workspace dependencies: `python -m pip install -e ".[dev,workspace]"`.
+2. Copy `.env.example` to `.env` if this has not already been done.
+3. Generate a password verifier interactively: `python -m scripts.create_dashboard_password_hash`. The password is not echoed and only the scrypt verifier is printed. Put that value in `DASHBOARD_PASSWORD_HASH`.
+4. Generate a session-signing secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Store the output in `DASHBOARD_SESSION_SECRET`.
+5. Set `DASHBOARD_USERNAME` to the local operator account name. Keep `DASHBOARD_COOKIE_SECURE=false` for the default loopback HTTP setup; set it to `true` only when the workspace is served through HTTPS.
+6. Confirm `APP_HOST=127.0.0.1`, configure PostgreSQL and the local LLM endpoint, then run `alembic upgrade head`.
+7. Start the workspace with `python -m scripts.run_operator_workspace` and open `http://127.0.0.1:8000`.
+
+All workspace API routes require a valid signed, time-limited session cookie. Login attempts are rate-limited. State-changing requests require the CSRF token returned by login or `GET /auth/session` in the `X-CSRF-Token` header. The session cookie is HttpOnly and SameSite=Strict. Logout clears the local session cookie. The service rejects non-loopback client connections and the launcher refuses non-loopback bind addresses.
+
+The current workspace API exposes the Master Supervisor and research endpoints only. The full monitoring/control dashboard and operator command surface are separate implementation work; this launcher does not add order-placement endpoints. Agent 7 remains the only order submitter and Agent 8 remains the independent risk gate.
+
