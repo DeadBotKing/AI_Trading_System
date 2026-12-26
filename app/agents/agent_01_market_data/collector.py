@@ -44,9 +44,7 @@ class MarketDataCollector:
         if not 1 <= max_bars <= 2_000_000:
             raise ValueError("max_bars must be between 1 and 2000000")
         if session.in_transaction():
-            raise RuntimeError(
-                "MarketDataCollector requires a session with no active transaction"
-            )
+            raise RuntimeError("MarketDataCollector requires a session with no active transaction")
 
         fetched = []
         for symbol in symbols:
