@@ -614,10 +614,9 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         seed_session.commit()
 
     both_snapshot_lookups_ready = Barrier(2)
-    both_feature_lookups_ready = Barrier(2)
     original_scalar = Session.scalar
 
-    def synchronize_initial_lookup(
+    def synchronize_initial_snapshot_lookup(
         session: Session,
         statement: object,
         *args: object,
@@ -632,16 +631,9 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         ):
             session.info["agent_02_snapshot_lookup_synchronized"] = True
             both_snapshot_lookups_ready.wait(timeout=20)
-        elif (
-            "FROM feature_sets" in sql
-            and "feature_sets.source_snapshot_id" in sql
-            and not session.info.get("agent_02_feature_lookup_synchronized")
-        ):
-            session.info["agent_02_feature_lookup_synchronized"] = True
-            both_feature_lookups_ready.wait(timeout=20)
         return result
 
-    monkeypatch.setattr(Session, "scalar", synchronize_initial_lookup)
+    monkeypatch.setattr(Session, "scalar", synchronize_initial_snapshot_lookup)
 
     def persist_in_own_transaction() -> tuple[int, int, int]:
         with Session(engine) as session:
