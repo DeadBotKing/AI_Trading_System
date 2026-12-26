@@ -583,8 +583,9 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
-    from app.data.snapshots import SnapshotService
+    from app.agents.agent_02_quant_analysis.indicators import FEATURE_VERSION
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService, _record_manifest
+    from app.data.snapshots import SnapshotService, canonical_sha256
 
     engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
     symbol = f"QCI{uuid4().hex[:10]}"
@@ -636,12 +637,12 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
 
     monkeypatch.setattr(Session, "scalar", synchronize_initial_snapshot_lookup)
 
-    def persist_in_own_transaction() -> tuple[int, int, int]:
+    def persist_in_own_transaction(boundary: datetime = as_of) -> tuple[int, int, int]:
         with Session(engine) as session:
             result = QuantAnalysisService(session).analyze_and_persist(
                 instrument=symbol,
                 timeframe=Timeframe.M5,
-                as_of_utc=as_of,
+                as_of_utc=boundary,
             )
             session.commit()
             return result.snapshot_id, result.feature_set_id, result.features.sample_size
@@ -658,15 +659,40 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         assert sample_size == 60
 
         # The first phase deterministically exercises the unique-key race for
-        # DatasetSnapshot. Keep that committed snapshot and remove only its
-        # FeatureSet so the second phase can isolate the FeatureSet race.
-        with Session(engine) as cleanup:
-            persisted_features = cleanup.scalars(
-                select(FeatureSet).where(FeatureSet.id == feature_set_id)
-            ).all()
-            assert len(persisted_features) == 1
-            cleanup.delete(persisted_features[0])
-            cleanup.commit()
+        # DatasetSnapshot. Keep all append-only rows intact. Prepare a second
+        # immutable snapshot at a later as-of boundary so the FeatureSet race
+        # can be isolated without deleting or mutating historical data.
+        first_snapshot_id = snapshot_id
+        first_feature_set_id = feature_set_id
+        second_as_of = as_of + timedelta(minutes=5)
+        query_spec = {
+            "agent": "agent_02_quant_analysis",
+            "instrument": symbol,
+            "timeframe": Timeframe.M5.value,
+            "availability_mode": "observed",
+            "replay_delay_seconds": 2.0,
+            "support_resistance_window": 20,
+            "feature_version": FEATURE_VERSION,
+        }
+        with Session(engine) as snapshot_session:
+            records, _ = QuantAnalysisService(snapshot_session)._load_closed_bars(
+                instrument=symbol,
+                timeframe=Timeframe.M5,
+                as_of_utc=second_as_of,
+                availability_mode="observed",
+                replay_delay=timedelta(seconds=2),
+            )
+            snapshot_identity = canonical_sha256(
+                {"as_of_utc": second_as_of.isoformat(), "query_spec": query_spec}
+            )
+            prepared_snapshot = SnapshotService(snapshot_session).get_or_create(
+                snapshot_key=f"quant:{snapshot_identity}",
+                as_of_utc=second_as_of,
+                query_spec=query_spec,
+                members=[_record_manifest(record) for record in records],
+            )
+            prepared_snapshot_id = prepared_snapshot.id
+            snapshot_session.commit()
 
         monkeypatch.undo()
         both_feature_lookups_ready = Barrier(2)
@@ -691,22 +717,30 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
 
         monkeypatch.setattr(Session, "scalar", synchronize_initial_feature_lookup)
         with ThreadPoolExecutor(max_workers=2) as executor:
-            first = executor.submit(persist_in_own_transaction)
-            second = executor.submit(persist_in_own_transaction)
+            first = executor.submit(persist_in_own_transaction, second_as_of)
+            second = executor.submit(persist_in_own_transaction, second_as_of)
             first_result = first.result(timeout=30)
             second_result = second.result(timeout=30)
 
         assert first_result == second_result
         snapshot_id, feature_set_id, sample_size = first_result
         assert sample_size == 60
+        assert snapshot_id == prepared_snapshot_id
+        assert snapshot_id != first_snapshot_id
+        assert feature_set_id != first_feature_set_id
         with Session(engine) as verification:
             snapshot = verification.get(DatasetSnapshot, snapshot_id)
             features = verification.scalars(
-                select(FeatureSet).where(FeatureSet.id == feature_set_id)
+                select(FeatureSet).where(
+                    FeatureSet.source_snapshot_id == snapshot_id,
+                    FeatureSet.id == feature_set_id,
+                )
             ).all()
             assert snapshot is not None
             assert len(features) == 1
             assert SnapshotService.verify(snapshot)
             assert features[0].source_snapshot_id == snapshot_id
+            assert verification.get(DatasetSnapshot, first_snapshot_id) is not None
+            assert verification.get(FeatureSet, first_feature_set_id) is not None
     finally:
         engine.dispose()
