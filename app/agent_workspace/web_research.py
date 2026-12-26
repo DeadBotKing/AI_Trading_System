@@ -8,8 +8,9 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 from collections.abc import Callable
-from typing import Any, Protocol
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any, Literal, Protocol
 from html.parser import HTMLParser
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
