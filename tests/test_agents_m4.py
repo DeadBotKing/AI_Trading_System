@@ -813,6 +813,7 @@ def test_agent_3_to_agent_4_persists_and_reuses_explicit_no_llm_abstention() -> 
 
     engine.dispose()
 
+
 def test_agent_1_ingestion_flows_into_agent_2_point_in_time_analysis() -> None:
     from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch, Mt5Bar
     from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
