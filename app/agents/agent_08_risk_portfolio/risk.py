@@ -214,22 +214,18 @@ class RiskEvaluator:
         ):
             reasons.append("invalid_portfolio_snapshot")
         instrument_risk_entries_valid = all(
-            isinstance(instrument, str)
-            and instrument.strip()
-            and _positive_decimal(risk)
+            isinstance(instrument, str) and instrument.strip() and _positive_decimal(risk)
             for instrument, risk in account.open_risk_by_instrument
         )
         if not instrument_risk_entries_valid:
             reasons.append("invalid_portfolio_snapshot")
-        if (
-            (account.open_positions > 0 or account.open_risk > 0)
-            and not account.open_risk_by_instrument
-        ):
+        if (account.open_positions > 0 or account.open_risk > 0) and not account.open_risk_by_instrument:
             reasons.append("instrument_risk_snapshot_missing")
         if instrument_risk_entries_valid and account.open_risk_by_instrument:
-            if sum(
-                (risk for _, risk in account.open_risk_by_instrument), Decimal(0)
-            ) != account.open_risk:
+            if (
+                sum((risk for _, risk in account.open_risk_by_instrument), Decimal(0))
+                != account.open_risk
+            ):
                 reasons.append("instrument_risk_snapshot_mismatch")
         if account.unprotected_positions > 0:
             reasons.append("unprotected_open_positions")
@@ -367,8 +363,7 @@ class RiskEvaluator:
             Decimal(0),
         )
         instrument_budget = (
-            account.equity * self._policy.max_instrument_open_risk_fraction
-            - instrument_open_risk
+            account.equity * self._policy.max_instrument_open_risk_fraction - instrument_open_risk
         )
         if portfolio_budget <= 0:
             return RiskAssessment(
