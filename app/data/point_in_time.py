@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.data.models import MarketRecord, NewsArticleRevision
@@ -48,11 +48,14 @@ class PointInTimeDataService:
     ) -> list[MarketRecord]:
         """Return market records visible under the selected availability policy.
 
-        Observed mode enforces the real ingestion timestamp and selects the
-        latest revision known by the boundary. Bar-close replay is a synthetic
+        Observed mode enforces the real ingestion timestamp, selects the latest
+        revision known by the boundary, and exposes only explicitly finalized
+        bars (ticks retain their ordinary observed-time behavior). Bar-close replay is a synthetic
         historical-replay policy for OHLC bars: visibility begins at nominal
-        candle close plus replay_delay. It selects the first persisted revision
-        so later corrections are not silently substituted into replay. This
+        candle close plus replay_delay. Only revisions explicitly marked as
+        closed by the ingestion adapter are eligible; the earliest eligible
+        closed revision is selected, so pre-close partial snapshots are excluded
+        while later corrections are not silently substituted into replay. This
         does not claim a downloaded snapshot reproduces the exact data a trader
         historically saw.
         """
@@ -68,7 +71,18 @@ class PointInTimeDataService:
             filters.append(MarketRecord.timeframe == timeframe)
 
         if availability_mode == "observed":
-            filters.append(MarketRecord.available_at_utc <= as_of_utc)
+            filters.extend(
+                [
+                    MarketRecord.available_at_utc <= as_of_utc,
+                    or_(
+                        MarketRecord.record_kind == "tick",
+                        and_(
+                            MarketRecord.record_kind == "bar",
+                            MarketRecord.source_metadata["bar_status"].as_string() == "closed",
+                        ),
+                    ),
+                ]
+            )
             revision_number = func.max(MarketRecord.revision_no)
         else:
             if timeframe is None:
@@ -81,6 +95,7 @@ class PointInTimeDataService:
             filters.extend(
                 [
                     MarketRecord.record_kind == "bar",
+                    MarketRecord.source_metadata["bar_status"].as_string() == "closed",
                     MarketRecord.event_time_utc <= as_of_utc - interval - replay_delay,
                 ]
             )

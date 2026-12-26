@@ -10,9 +10,10 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
-from app.services.mt5_data_bridge import ingest_available_history, persist_quote
+from app.services.mt5_data_bridge import persist_quote
 
 from scripts.mt5_common import build_read_only_client, load_local_env
 
@@ -59,6 +60,7 @@ def main() -> int:
     reports: list[dict[str, Any]] = []
     try:
         client.connect()
+        collector = MarketDataCollector(client)
         available_symbols = set(client.symbols())
         for symbol in symbols:
             if symbol not in available_symbols:
@@ -86,13 +88,12 @@ def main() -> int:
             for timeframe in timeframes:
                 try:
                     with session_scope(sessions) as session:
-                        report = ingest_available_history(
+                        report = collector.collect(
                             session,
-                            client,
-                            symbol,
-                            timeframe,
+                            symbols=(symbol,),
+                            timeframes=(timeframe,),
                             max_bars=args.max_bars,
-                        )
+                        )[0]
                     reports.append(asdict(report))
                     print(
                         json.dumps(

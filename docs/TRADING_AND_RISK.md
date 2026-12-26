@@ -79,3 +79,11 @@ This system is an experimental software platform. Backtest and demo results do n
 The Master Supervisor is advisory only. Its pre-outcome review may flag data, forecast or decision concerns before Agent 8 evaluates a proposal, but it cannot approve/reject risk, size a position, issue/consume approval tokens, place/modify/cancel/close orders, alter risk limits or bypass the existing gates. Agent 8 remains the deterministic risk authority and Agent 7 remains the only order submitter. The supervisor is outside the execution critical path and cannot weaken fail-closed behavior.
 
 During interim ChatGPT-assisted operation, the operator independently verifies current quotes and broker constraints and manually submits any demo order in MT5. ChatGPT does not execute orders or interact with the MT5 UI. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
+
+
+## Pending-order safety
+
+Agent 8 includes pending MT5 orders in its account snapshot. Until pending-order exposure is explicitly modelled by the risk engine, any pending order blocks a new entry with `pending_orders_present`. This is intentionally conservative: the risk engine must not treat a pending broker order as if it did not exist.
+
+
+The account-state builder requires the caller to supply the complete pending-order snapshot from MT5 (`client.orders()`), including an empty tuple when there are no pending orders. Omitting this input is a programming error rather than an implicit assumption that no pending orders exist.

@@ -16,6 +16,10 @@ def validate_ohlc(
     *, open_price: Decimal, high: Decimal, low: Decimal, close: Decimal
 ) -> tuple[QualityFinding, ...]:
     findings: list[QualityFinding] = []
+    if min(open_price, high, low, close) <= 0:
+        findings.append(
+            QualityFinding("OHLC_NON_POSITIVE", "error", "all OHLC prices must be positive")
+        )
     if high < max(open_price, close, low):
         findings.append(
             QualityFinding("OHLC_HIGH_INVALID", "error", "high is below another OHLC value")

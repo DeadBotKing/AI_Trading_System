@@ -1,0 +1,116 @@
+"""Validated TOML registry for approved news and macro feeds."""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from urllib.parse import urlparse
+
+from app.agents.agent_03_news_collector.rss import NewsSourceConfig
+
+
+class NewsSourceRegistry:
+    """Load, validate and expose explicitly approved news feed configurations."""
+
+    def __init__(self, sources: tuple[NewsSourceConfig, ...]) -> None:
+        by_key: dict[str, NewsSourceConfig] = {}
+        for source in sources:
+            self._validate(source)
+            if source.source_key in by_key:
+                raise ValueError(f"duplicate news source key: {source.source_key}")
+            by_key[source.source_key] = source
+        if not by_key:
+            raise ValueError("news source registry must contain at least one source")
+        self._by_key = by_key
+
+    @staticmethod
+    def _validate(source: NewsSourceConfig) -> None:
+        if not source.source_key.strip() or len(source.source_key) > 128:
+            raise ValueError("source_key must contain 1..128 characters")
+        if not source.provider.strip() or len(source.provider) > 128:
+            raise ValueError("provider must contain 1..128 characters")
+        if not source.terms_reference.strip():
+            raise ValueError(f"terms reference is required for {source.source_key}")
+        if not source.source_kind.strip() or len(source.source_kind) > 64:
+            raise ValueError(f"source_kind is invalid for {source.source_key}")
+        if source.trust_basis not in {"primary_official", "unrated"}:
+            raise ValueError(f"trust_basis is not supported for {source.source_key}")
+        if source.access_mode not in {"rss", "manual_reference_only"}:
+            raise ValueError(f"access_mode is not supported for {source.source_key}")
+        if source.access_mode == "manual_reference_only":
+            if source.enabled or source.feed_url:
+                raise ValueError(
+                    "manual-reference sources must be disabled and must not define a feed URL"
+                )
+            return
+        if not source.enabled:
+            return
+        parsed = urlparse(source.feed_url)
+        allowed = {host.lower() for host in source.allowed_hosts}
+        if parsed.scheme != "https" or parsed.hostname is None:
+            raise ValueError(f"enabled source {source.source_key} requires an HTTPS feed URL")
+        if parsed.hostname.lower() not in allowed:
+            raise ValueError(f"enabled source {source.source_key} feed host is not allowlisted")
+        if not allowed:
+            raise ValueError(f"enabled source {source.source_key} requires allowed_hosts")
+
+    @classmethod
+    def from_toml(cls, path: str | Path) -> NewsSourceRegistry:
+        """Load a TOML file without adding a third-party parser dependency."""
+        with Path(path).open("rb") as stream:
+            payload = tomllib.load(stream)
+        entries = payload.get("sources")
+        if not isinstance(entries, list):
+            raise ValueError("news source TOML must contain [[sources]] entries")
+        sources: list[NewsSourceConfig] = []
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                raise ValueError(f"news source entry {index} must be a table")
+            hosts = entry.get("allowed_hosts", [])
+            if not isinstance(hosts, list) or not all(
+                isinstance(host, str) and host.strip() for host in hosts
+            ):
+                raise ValueError(f"allowed_hosts is invalid for source entry {index}")
+            string_fields = (
+                "source_key",
+                "provider",
+                "feed_url",
+                "terms_reference",
+                "access_mode",
+                "source_kind",
+                "trust_basis",
+            )
+            for field in string_fields:
+                if field in entry and not isinstance(entry[field], str):
+                    raise ValueError(f"{field} must be a string for source entry {index}")
+            enabled = entry.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise ValueError(f"enabled must be a boolean for source entry {index}")
+            sources.append(
+                NewsSourceConfig(
+                    source_key=entry.get("source_key", ""),
+                    provider=entry.get("provider", ""),
+                    feed_url=entry.get("feed_url", ""),
+                    allowed_hosts=tuple(hosts),
+                    terms_reference=entry.get("terms_reference", ""),
+                    enabled=enabled,
+                    access_mode=entry.get("access_mode", "rss"),
+                    source_kind=entry.get("source_kind", "news"),
+                    trust_basis=entry.get("trust_basis", "unrated"),
+                )
+            )
+        return cls(tuple(sources))
+
+    @property
+    def all_sources(self) -> tuple[NewsSourceConfig, ...]:
+        return tuple(self._by_key.values())
+
+    @property
+    def enabled_sources(self) -> tuple[NewsSourceConfig, ...]:
+        return tuple(source for source in self._by_key.values() if source.enabled)
+
+    def get(self, source_key: str) -> NewsSourceConfig:
+        try:
+            return self._by_key[source_key]
+        except KeyError as exc:
+            raise KeyError(f"unknown news source: {source_key}") from exc

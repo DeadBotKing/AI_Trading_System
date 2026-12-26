@@ -38,7 +38,7 @@ Use migrations and foreign keys. Add indexes for instrument/time, event timestam
 ## 3. Point-in-time access
 
 Do not expose unrestricted historical tables to agents during simulation. Implement a `PointInTimeDataService` with an explicit `as_of_utc` argument. All queries must enforce both event time and availability time:
-- Market record is visible only if its market event and availability timestamps are <= as_of.
+- Market records are visible only if event and availability timestamps are <= as_of. Bar records additionally require an explicit `bar_status=closed` provenance marker in both observed and replay reads; tick snapshots retain ordinary observed-time visibility. Legacy unclassified bars stay out of Agent 2 until a closed-bar re-sync appends a marked revision.
 - News is visible only if it was published and ingested by as_of; apply the configured availability policy consistently.
 - Derived features must record source snapshot and computation version.
 - Corrected data must not rewrite what the simulation knew historically; preserve revisions.
@@ -100,11 +100,11 @@ Replace the connection values locally; never commit credentials. Before applying
 
 The read-only MT5 adapter uses `copy_rates_from_pos` with a bounded maximum request (default 1,000,000 bars; hard ceiling 2,000,000) to retrieve the oldest-to-newest history exposed by the running terminal for each symbol/timeframe. It also reads the terminal's `maxbars` value when available. `HistoryBatch.limit_reached` is a warning that the request or terminal cap may have truncated the sample; it is not proof that the broker has no older data.
 
-The `ingest_available_history` service persists broker contract metadata and all returned bars. Market bars use deterministic broker/symbol/timeframe/open-time keys and append-only insert semantics. PostgreSQL and SQLite use bounded `ON CONFLICT DO NOTHING` batches; duplicate rows are counted, never updated. Bars with an impossible high-below-low range are rejected and counted rather than violating the database constraint; other OHLC quality flags remain attached to retained source rows. The M3 follow-up migration adds nullable `tick_volume` and `spread_points` fields so the adapter does not discard MT5 bar provenance; the existing `volume` field stores MT5 real volume. The history-sync command also persists one quote snapshot per symbol using its event timestamp and ingestion timestamp. Stale quotes are retained with a `STALE_QUOTE` quality flag; future-dated quotes are rejected. The caller owns the database transaction and commits each symbol/timeframe separately.
+The `ingest_available_history` service persists broker contract metadata and all returned bars. Market bars use deterministic broker/symbol/timeframe/open-time keys and immutable append-only revisions. A repeated identical closed bar is counted as a duplicate; a changed bar or a legacy unclassified row receives a new revision number, never an in-place update. PostgreSQL and SQLite use bounded `ON CONFLICT DO NOTHING` inserts so concurrent duplicate attempts do not overwrite existing history. Bars carrying any adapter quality flag (invalid OHLC, non-positive prices, negative volume or negative spread) are rejected and counted rather than persisted into canonical history. The adapter retains the flags in its returned batch and the ingestion report exposes the flagged/rejected counts; no source values are silently repaired. The M3 follow-up migration adds nullable `tick_volume` and `spread_points` fields so the adapter does not discard MT5 bar provenance; the existing `volume` field stores MT5 real volume. The history-sync command also persists one quote snapshot per symbol using its event timestamp and ingestion timestamp. Stale quotes are retained with a `STALE_QUOTE` quality flag; future-dated quotes are rejected. The caller owns the database transaction and commits each symbol/timeframe separately.
 
-The ingestion report includes:
+The ingestion adapter excludes the currently forming candle and marks persisted bars with `source_metadata.bar_status=closed`. If a previously stored legacy row has no closed-state marker, the next successful closed-bar sync appends a reconciliation revision even when its OHLCV values are unchanged. If values differ, it appends a broker-correction revision. Earlier rows remain immutable and inspectable. Both point-in-time policies exclude unclassified legacy bars. `bar_close_replay` selects the earliest explicitly closed revision under its synthetic candle-close boundary, avoiding known pre-close snapshots and later corrections in historical replay. `observed` selects the latest explicitly closed revision actually available by the requested as-of time. Legacy bars become visible to Agent 2 only after a successful re-sync appends a closed revision.\n\nThe ingestion report includes:
 - requested and terminal maximum bar limits;
-- returned, inserted and duplicate bar counts;
+- returned, inserted, revised, duplicate and rejected bar counts;
 - oldest and newest UTC bar-open timestamps;
 - count of bars carrying quality flags;
 - candidate gaps based on the timeframe interval.
@@ -119,3 +119,28 @@ MT5 Python history is limited by the history currently exposed by the terminal a
 ### CSV export
 
 `export_bars_csv` streams persisted bars in chronological order to an atomic CSV file; it does not load the full query result into memory. The export preserves event/availability timestamps, OHLC, real volume, tick volume, spread points, source and quality flags. Existing files are not overwritten unless the operator explicitly opts in. CSV export reads PostgreSQL only and does not require an active MT5 terminal.
+
+
+## 11. Agent 2 quantitative feature persistence (M4 work in progress)
+
+The current Agent 2 implementation uses feature version `quant-v4`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered, unique and fully closed at the requested `as_of_utc`; a forming candle is rejected.
+
+`QuantAnalysisService.analyze_and_persist` stores a `FeatureSet` linked to a `DatasetSnapshot`. The snapshot manifest contains stable record identities and canonical content hashes; the snapshot hash covers the query specification and manifest. Repeated identical requests reuse the existing snapshot and feature row. Reusing an identity with changed source data or changed feature output fails closed. Migration `0004_quant_feature_immutability` adds a unique feature identity and PostgreSQL append-only trigger.
+
+Data-quality status distinguishes missing-bar candidates, irregular cadence and stale latest bars. Session closures are not yet classified by an authoritative market calendar, so gap counts are advisory; stale and irregular cadence prevent local-LLM scenario forecasting. A clean CI result does not replace broker-terminal validation or complete M4 acceptance: Agents 1, 3 and 4 remain separate work items.
+
+
+## 12. Agent 3 approved feed registry and batch collection
+
+Agent 3 loads `config/news_sources.toml` using the Python standard-library TOML parser. Enabled feeds must use HTTPS, an exact host allowlist and a non-empty terms reference. The initial free-source registry includes Federal Reserve, ECB, BLS, EIA and Bank of Japan feeds. Source metadata records source kind, access mode, primary-source basis and the fact that numerical reliability remains uncalibrated.
+
+`NewsCollectorRunner` processes enabled feeds independently using savepoints. A feed/network/parse failure is reported against that source and does not prevent other feeds from being collected. The runner does not commit; the caller owns the transaction. `python -m scripts.news_collect` performs one collection pass and is suitable for Windows Task Scheduler.
+
+Forex Factory is recorded as `manual_reference_only`, disabled and without an automated feed URL. The collector rejects attempts to fetch it. This avoids scraping or redistributing calendar content without a verified permitted access route. The initial registry is a reviewed starter set, not a claim of exhaustive global coverage. Source reliability scores are explicitly uncalibrated.
+
+
+## 13. Agent 4 source provenance and reliability calibration guard
+
+Agent 4 receives a sanitized source context (provider, source kind, trust basis and calibration state) as metadata separate from the article text. The local-model adapter labels this context as metadata, not evidence. Exact evidence-span validation continues to check substrings only against the original article summary.
+
+The model-generated numeric source-reliability estimate is not trusted as calibrated data. Until enough historical outcomes exist to calibrate sources, Agent 4 stores a neutral `0.5` and sets `source_reliability_calibrated=false`; the categorical `source_trust_basis` and source-metadata SHA-256 are stored separately. Existing assessments are reused only when both model version and source-metadata hash match. A source-registry change therefore creates a new append-only assessment instead of silently reusing stale provenance.

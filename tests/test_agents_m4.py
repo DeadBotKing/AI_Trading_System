@@ -1,4 +1,4 @@
-"""Unit tests for the first M4 implementations (Agents 1–4)."""
+"""Integration tests for the first M4 implementations (Agents 1–4)."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -11,8 +11,18 @@ from app.agents.agent_03_news_collector.rss import (
     NewsSourceConfig,
     parse_feed,
 )
+from app.agents.agent_03_news_collector.service import collect_feed, ingest_feed
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
+from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
+from app.data.models import (
+    Base,
+    NewsArticleRevision,
+    NewsAssessment,
+    NewsSource,
+)
 from app.domain.enums import Timeframe
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 
 def test_agent_1_rejects_empty_collection_request_before_io() -> None:
@@ -37,15 +47,20 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
         instrument="EURUSD",
         timeframe=Timeframe.M5,
         bars=bars,
-        as_of_utc=bars[-1].open_time_utc,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
     )
-    assert result.feature_version == "quant-v1"
+    assert result.feature_version == "quant-v5"
     assert result.sample_size == 60
     assert result.values["sma_20"] == Decimal("150.5")
     assert result.values["rsi_14"] == Decimal(100)
     assert result.values["market_regime"] == "uptrend"
     assert result.values["atr_14"] == Decimal(3)
-    assert result.warnings == ()
+    assert len(result.warnings) == 1
+    assert result.warnings[0].startswith("INSUFFICIENT_WARMUP:")
+    assert "ichimoku_senkou_span_a_visible" in result.warnings[0]
+    assert "ichimoku_senkou_span_b_visible" in result.warnings[0]
+    assert result.values["ichimoku_senkou_span_a_visible"] is None
+    assert result.values["ichimoku_senkou_span_b_visible"] is None
 
 
 def test_agent_2_rejects_non_chronological_bars() -> None:
@@ -55,76 +70,124 @@ def test_agent_2_rejects_non_chronological_bars() -> None:
         PriceBar(now - timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
     )
     with pytest.raises(ValueError, match="chronological"):
-        calculate_features(
-            instrument="EURUSD",
-            timeframe=Timeframe.M5,
-            bars=bars,
-            as_of_utc=now,
-        )
+        calculate_features(instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now)
 
 
 def test_agent_2_rejects_bars_after_as_of_boundary() -> None:
     now = datetime(2026, 1, 1, tzinfo=UTC)
     bars = (
         PriceBar(now, Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
-        PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(11), Decimal(9), Decimal(10)),
+        PriceBar(now + timedelta(minutes=5), Decimal(10), Decimal(9), Decimal(11), Decimal(10)),
     )
     with pytest.raises(ValueError, match="future bars"):
-        calculate_features(
-            instrument="EURUSD",
-            timeframe=Timeframe.M5,
-            bars=bars,
-            as_of_utc=now,
-        )
+        calculate_features(instrument="EURUSD", timeframe=Timeframe.M5, bars=bars, as_of_utc=now)
 
 
-def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
-    config = NewsSourceConfig(
+def _news_config() -> NewsSourceConfig:
+    return NewsSourceConfig(
         source_key="fixture",
         provider="Fixture Wire",
         feed_url="https://news.example.test/rss.xml",
         allowed_hosts=("news.example.test",),
         terms_reference="https://news.example.test/terms",
     )
-    payload = b"""<?xml version="1.0"?>
-    <rss version="2.0"><channel><item>
-      <title>Central bank statement</title>
-      <description>Policy rate remains unchanged.</description>
-      <link>https://news.example.test/story/1</link>
-      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
-    </item></channel></rss>"""
+
+
+def _rss(summary: str = "Policy rate remains unchanged.") -> bytes:
+    return (
+        '<?xml version="1.0"?><rss version="2.0"><channel><item>'
+        "<title>Central bank statement</title>"
+        "<guid>fixture-central-bank-1</guid>"
+        f"<description>{summary}</description>"
+        "<link>https://news.example.test/story/1</link>"
+        "<pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>"
+        "</item></channel></rss>"
+    ).encode()
+
+
+def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> None:
     ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
-    articles = parse_feed(config, payload, ingested_at_utc=ingested)
+    articles = parse_feed(_news_config(), _rss(), ingested_at_utc=ingested)
     assert len(articles) == 1
     assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     assert articles[0].ingested_at_utc == ingested
     assert len(articles[0].content_hash) == 64
 
 
-def test_agent_3_rejects_unallowlisted_article_host() -> None:
-    config = NewsSourceConfig(
-        source_key="fixture",
-        provider="Fixture Wire",
-        feed_url="https://news.example.test/rss.xml",
-        allowed_hosts=("news.example.test",),
-        terms_reference="https://news.example.test/terms",
+def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:
+    first_payload = _rss().replace(b"<link>https://news.example.test/story/1</link>", b"")
+    revised_payload = first_payload.replace(
+        b"Central bank statement", b"Revised central bank headline"
     )
-    payload = b"""<rss><channel><item>
-      <title>Headline</title><description>Summary</description>
-      <link>https://other.example.test/story</link>
-      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
-    </item></channel></rss>"""
-    with pytest.raises(NewsFeedError, match="allowlisted"):
+    as_of = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+
+    first = parse_feed(_news_config(), first_payload, ingested_at_utc=as_of)[0]
+    revised = parse_feed(_news_config(), revised_payload, ingested_at_utc=as_of)[0]
+
+    assert first.article_key == revised.article_key
+    assert first.content_hash != revised.content_hash
+
+
+def test_agent_3_preserves_external_https_article_links_without_fetching_them() -> None:
+    payload = _rss().replace(
+        b"https://news.example.test/story/1", b"https://publisher.example.com/story"
+    )
+    articles = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+    assert articles[0].url == "https://publisher.example.com/story"
+
+
+def test_agent_3_rejects_non_https_article_links() -> None:
+    payload = _rss().replace(b"https://news.example.test/story/1", b"javascript:alert(1)")
+    with pytest.raises(NewsFeedError, match="absolute HTTPS"):
         parse_feed(
-            config,
+            _news_config(),
             payload,
             ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
         )
 
 
+def test_agent_3_persists_idempotently_and_tracks_content_revisions() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    with Session(engine) as session:
+        first = ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested)
+        again = ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested)
+        revised = ingest_feed(
+            session,
+            _news_config(),
+            _rss("Policy rate increased by 0.25 percentage points."),
+            ingested_at_utc=ingested,
+        )
+        session.commit()
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert (first.inserted, first.unchanged) == (1, 0)
+        assert (again.inserted, again.unchanged) == (0, 1)
+        assert (revised.inserted, revised.revisions) == (1, 1)
+        assert [row.revision_no for row in revisions] == [1, 2]
+        sources = session.scalars(select(NewsSource)).all()
+        assert len(sources) == 1
+        assert sources[0].reliability_metadata["source_kind"] == "news"
+        assert sources[0].reliability_metadata["reliability_calibration"] == "uncalibrated"
+    engine.dispose()
+
+
 def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
     class Provider:
-        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
             return {
                 "entities": ["Federal Reserve"],
                 "instruments": ["EURUSD"],
@@ -153,7 +216,14 @@ def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
 
 def test_agent_4_rejects_evidence_not_found_in_article() -> None:
     class Provider:
-        def analyze(self, *, title: str, text: str, schema: object) -> dict[str, object]:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
             return {
                 "event_category": "macro",
                 "sentiment": "neutral",
@@ -173,4 +243,348 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
             title="Headline",
             text="Actual source text.",
             assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+        )
+
+
+def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() -> None:
+    class Provider:
+        calls = 0
+        contexts: list[dict[str, object]] = []
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            self.contexts.append(dict(context or {}))
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.4",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "1",
+                "uncertainty": "0.3",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="local-test-v1")  # type: ignore[arg-type]
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
+        source = session.scalar(select(NewsSource).where(NewsSource.source_key == "fixture"))
+        assert source is not None
+        session.add(
+            NewsArticleRevision(
+                article_key="fixture:future",
+                revision_no=1,
+                source_id=source.id,
+                published_at_utc=datetime(2026, 12, 21, 11, 0, tzinfo=UTC),
+                ingested_at_utc=datetime(2026, 12, 21, 11, 1, tzinfo=UTC),
+                url="https://news.example.test/future",
+                content_hash="f" * 64,
+                status="active",
+                content_reference='{"title":"Future","summary":"rates remain unchanged"}',
+            )
+        )
+        session.commit()
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=as_of)
+        second = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(first) == 1
+        assert first[0].assessment.direction == "unknown"
+        assert first[0].assessment.source_trust_basis == "unrated"
+        assert first[0].assessment.source_reliability == Decimal("0.5")
+        assert first[0].assessment.source_reliability_calibrated is False
+        assert len(first[0].assessment.source_metadata_sha256) == 64
+        assert provider.contexts[0]["provider"] == "Fixture Wire"
+        assert provider.contexts[0]["source_key"] == "fixture"
+        assert provider.contexts[0]["terms_reference"] == "https://news.example.test/terms"
+        assert provider.contexts[0]["reliability_calibration"] == "uncalibrated"
+        assert first[0].reused_existing is False
+        assert len(second) == 1 and second[0].reused_existing is True
+        assert provider.calls == 1
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+        assert source.reliability_metadata["trust_basis"] == "unrated"
+        source.reliability_metadata = {
+            **source.reliability_metadata,
+            "trust_basis": "primary_official",
+        }
+        session.flush()
+        updated = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(updated) == 1 and updated[0].reused_existing is False
+        assert updated[0].assessment.source_trust_basis == "primary_official"
+        assert provider.calls == 2
+        assert len(session.scalars(select(NewsAssessment)).all()) == 2
+        latest_reuse = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(latest_reuse) == 1 and latest_reuse[0].reused_existing is True
+        assert provider.calls == 2
+        assert len(session.scalars(select(NewsAssessment)).all()) == 2
+    engine.dispose()
+
+
+def test_agent_3_fetches_only_allowlisted_bounded_feed_and_persists() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls: list[tuple[str, float, int, tuple[str, ...]]] = []
+
+    def fake_fetcher(url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]) -> bytes:
+        calls.append((url, timeout, max_bytes, hosts))
+        return _rss()
+
+    with Session(engine) as session:
+        report = collect_feed(
+            session,
+            _news_config(),
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=fake_fetcher,
+        )
+        session.commit()
+        assert report.inserted == 1
+        assert len(calls) == 1
+        assert calls[0][0] == "https://news.example.test/rss.xml"
+        assert calls[0][3] == ("news.example.test",)
+    engine.dispose()
+
+
+def test_agent_3_rejects_oversized_feed_before_parsing() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    with pytest.raises(ValueError, match="size limit"):
+        fetch_feed_payload(
+            _news_config(),
+            max_bytes=8,
+            fetcher=lambda url, timeout, limit, hosts: b"x" * 9,
+        )
+
+
+def test_agent_3_does_not_fetch_unallowlisted_feed_host() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    config = NewsSourceConfig(
+        source_key="bad",
+        provider="Bad",
+        feed_url="https://evil.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    called = False
+
+    def forbidden_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return b""
+
+    with pytest.raises(ValueError, match="allowlisted"):
+        fetch_feed_payload(config, fetcher=forbidden_fetcher)
+    assert called is False
+
+
+def test_agent_3_loads_approved_sources_and_keeps_forex_factory_manual_only() -> None:
+    from pathlib import Path
+
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+
+    registry = NewsSourceRegistry.from_toml(
+        Path(__file__).parents[1] / "config" / "news_sources.toml"
+    )
+    assert len(registry.enabled_sources) == 7
+    forex_factory = registry.get("forex_factory_calendar")
+    assert forex_factory.enabled is False
+    assert forex_factory.access_mode == "manual_reference_only"
+    assert forex_factory.feed_url == ""
+
+
+def test_agent_3_runner_isolates_feed_failures_and_continues() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    good = _news_config()
+    bad = NewsSourceConfig(
+        source_key="temporary_failure",
+        provider="Temporary Failure",
+        feed_url="https://bad.example.test/rss.xml",
+        allowed_hosts=("bad.example.test",),
+        terms_reference="https://bad.example.test/terms",
+    )
+
+    def fake_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        if "bad.example.test" in url:
+            raise ValueError("temporary source outage")
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((good, bad))).collect_all(
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=fake_fetcher,
+        )
+        session.commit()
+        assert (batch.attempted, batch.succeeded, batch.failed) == (2, 1, 1)
+        assert batch.reports[0].inserted == 1
+        assert batch.errors[0].source_key == "temporary_failure"
+        assert len(session.scalars(select(NewsSource)).all()) == 1
+    engine.dispose()
+
+
+def test_agent_3_refuses_automated_fetch_for_manual_only_source() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    manual = NewsSourceConfig(
+        source_key="manual_calendar",
+        provider="Manual Calendar",
+        feed_url="",
+        allowed_hosts=("calendar.example.test",),
+        terms_reference="https://calendar.example.test/terms",
+        enabled=False,
+        access_mode="manual_reference_only",
+        source_kind="economic_calendar",
+    )
+    called = False
+
+    def forbidden_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return b""
+
+    with pytest.raises(ValueError, match="disabled"):
+        fetch_feed_payload(manual, fetcher=forbidden_fetcher)
+    assert called is False
+
+
+def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backoff() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls = 0
+    delays: list[float] = []
+
+    def flaky_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise TimeoutError("temporary network timeout")
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+            fetcher=flaky_fetcher,
+            retry_attempts=2,
+            retry_backoff_seconds=0.25,
+            sleep_fn=delays.append,
+        )
+        session.commit()
+
+        assert (batch.attempted, batch.succeeded, batch.failed) == (1, 1, 0)
+        assert calls == 3
+        assert delays == [0.25, 0.5]
+        assert len(session.scalars(select(NewsArticleRevision)).all()) == 1
+
+    engine.dispose()
+
+
+def test_agent_3_runner_does_not_retry_invalid_feed_payloads() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls = 0
+
+    def invalid_feed(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal calls
+        calls += 1
+        return b"not valid XML"
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            fetcher=invalid_feed,
+            retry_attempts=4,
+            sleep_fn=lambda delay: pytest.fail("invalid feed must not be retried"),
+        )
+        assert (batch.attempted, batch.succeeded, batch.failed) == (1, 0, 1)
+        assert calls == 1
+        assert batch.errors[0].error_type == "NewsFeedError"
+
+    engine.dispose()
+
+
+def test_agent_1_collects_each_unique_symbol_timeframe_pair(monkeypatch) -> None:
+    from typing import cast
+
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.services.mt5_data_bridge import HistoryIngestionReport
+
+    calls: list[tuple[str, Timeframe, int]] = []
+    sentinel = cast(HistoryIngestionReport, object())
+
+    def fake_ingest(
+        session: Session,
+        client: object,
+        symbol: str,
+        timeframe: Timeframe,
+        *,
+        max_bars: int,
+    ) -> HistoryIngestionReport:
+        calls.append((symbol, timeframe, max_bars))
+        return sentinel
+
+    monkeypatch.setattr(collector_module, "ingest_available_history", fake_ingest)
+    collector = MarketDataCollector(client=object())  # type: ignore[arg-type]
+    reports = collector.collect(
+        object(),  # type: ignore[arg-type]
+        symbols=("EURUSD", "XAUUSD"),
+        timeframes=(Timeframe.M5, Timeframe.H1),
+        max_bars=1234,
+    )
+
+    assert calls == [
+        ("EURUSD", Timeframe.M5, 1234),
+        ("EURUSD", Timeframe.H1, 1234),
+        ("XAUUSD", Timeframe.M5, 1234),
+        ("XAUUSD", Timeframe.H1, 1234),
+    ]
+    assert reports == (sentinel, sentinel, sentinel, sentinel)
+
+
+@pytest.mark.parametrize(
+    ("symbols", "timeframes", "max_bars", "message"),
+    [
+        (("EURUSD", "EURUSD"), (Timeframe.M5,), 100, "symbols must be unique"),
+        (("EURUSD",), (Timeframe.M5, Timeframe.M5), 100, "timeframes must be unique"),
+        ((" ",), (Timeframe.M5,), 100, "empty values"),
+        (("EURUSD",), (Timeframe.M5,), 0, "max_bars"),
+        (("EURUSD",), (Timeframe.M5,), 2_000_001, "max_bars"),
+    ],
+)
+def test_agent_1_rejects_invalid_collection_configuration(
+    symbols: tuple[str, ...],
+    timeframes: tuple[Timeframe, ...],
+    max_bars: int,
+    message: str,
+) -> None:
+    collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=message):
+        collector.collect(
+            object(),  # type: ignore[arg-type]
+            symbols=symbols,
+            timeframes=timeframes,
+            max_bars=max_bars,
         )

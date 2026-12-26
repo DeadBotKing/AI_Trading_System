@@ -23,6 +23,9 @@ class NewsSourceConfig:
     allowed_hosts: tuple[str, ...]
     terms_reference: str
     enabled: bool = True
+    access_mode: str = "rss"
+    source_kind: str = "news"
+    trust_basis: str = "unrated"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +78,10 @@ def parse_feed(
     """Parse RSS 2.0 or Atom without fetching URLs or executing external entities."""
     if not config.enabled:
         return ()
+    if config.access_mode != "rss":
+        raise NewsFeedError("source is not approved for automated RSS ingestion")
+    if not config.source_key.strip() or not config.provider.strip():
+        raise NewsFeedError("source identity and provider are required")
     parsed_url = urlparse(config.feed_url)
     allowed = {host.lower() for host in config.allowed_hosts}
     if parsed_url.scheme != "https" or not parsed_url.hostname:
@@ -104,11 +111,12 @@ def parse_feed(
         if link_node is not None:
             url = link_node.attrib.get("href") or link_node.text
         if url:
-            article_host = urlparse(url).hostname
-            if article_host is None or article_host.lower() not in allowed:
-                raise NewsFeedError("article URL host is not allowlisted")
+            article_url = urlparse(url)
+            if article_url.scheme != "https" or article_url.hostname is None:
+                raise NewsFeedError("article links must use an absolute HTTPS URL")
         language = item.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
-        identity = (url or title).strip()
+        stable_identity = _text(item, "{*}id", "id", "guid")
+        identity = (stable_identity or url or title).strip()
         if not identity or not title:
             raise NewsFeedError("feed item requires a title and stable identity")
         digest = hashlib.sha256((title + "\n" + summary).encode("utf-8")).hexdigest()

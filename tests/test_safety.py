@@ -29,6 +29,7 @@ def acct(**kw: object) -> AccountSnapshot:
         "login": 123456,
         "server": "Broker-Demo",
         "trade_mode": AccountTradeMode.DEMO,
+        "trade_allowed": True,
     }
     data.update(kw)
     return AccountSnapshot(**data)  # type: ignore[arg-type]
@@ -45,6 +46,7 @@ def test_matching_demo_account_passes() -> None:
         ({"live_trading_enabled": True}, {}),
         ({"kill_switch_active": True}, {}),
         ({}, {"connected": False}),
+        ({}, {"trade_allowed": False}),
         ({}, {"trade_mode": AccountTradeMode.REAL}),
         ({}, {"trade_mode": AccountTradeMode.CONTEST}),
         ({}, {"trade_mode": AccountTradeMode.UNKNOWN}),
@@ -63,3 +65,10 @@ def test_live_mode_is_never_allowed() -> None:
     assert_live_trading_disabled(cfg())
     with pytest.raises(SafetyViolation):
         assert_live_trading_disabled(cfg(trading_mode=TradeMode.LIVE))
+
+def test_demo_account_without_trade_permission_is_still_readable() -> None:
+    DemoOnlyGuard.validate(cfg(), acct(trade_allowed=False), require_trade_allowed=False)
+
+    with pytest.raises(SafetyViolation, match="trading permission is disabled"):
+        DemoOnlyGuard.validate(cfg(), acct(trade_allowed=False))
+

@@ -7,12 +7,13 @@ from uuid import uuid4
 
 import pytest
 from app.adapters.mt5.client import Mt5Bar
-from app.data.models import MarketRecord
+from app.data.models import DatasetSnapshot, FeatureSet, Forecast, MarketRecord
+from app.data.point_in_time import PointInTimeDataService
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_bars, persist_quote
 from sqlalchemy import create_engine, inspect, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 pytestmark = pytest.mark.skipif(
@@ -46,6 +47,15 @@ def test_migration_created_expected_domain_tables() -> None:
     assert expected.issubset(names)
     columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
     assert {"tick_volume", "spread_points", "source_metadata"}.issubset(columns)
+    forecast_columns = {column["name"] for column in inspect(engine).get_columns("forecasts")}
+    assert {
+        "source_snapshot_id",
+        "source_feature_set_id",
+        "timeframe",
+        "forecast_kind",
+        "horizon_bars",
+        "forecast_sha256",
+    }.issubset(forecast_columns)
     engine.dispose()
 
 
@@ -138,4 +148,186 @@ def test_postgres_mt5_bar_and_quote_ingestion_is_idempotent() -> None:
         assert stored_quote is not None
         assert stored_quote.bid == Decimal("1.1004000000")
         assert stored_quote.ask == Decimal("1.1006000000")
+    engine.dispose()
+
+
+def test_feature_sets_are_unique_and_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        snapshot = DatasetSnapshot(
+            snapshot_key=f"feature-ci:{uuid4().hex}",
+            snapshot_sha256=uuid4().hex * 2,
+            as_of_utc=now,
+            created_at_utc=now,
+            query_spec={"instrument": "EURUSD"},
+            member_manifest=[],
+        )
+        session.add(snapshot)
+        session.flush()
+        feature = FeatureSet(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5.value,
+            as_of_utc=now,
+            feature_version="quant-test-v1",
+            source_snapshot_id=snapshot.id,
+            feature_values={"sample_size": 2, "values": {"last_close": "1.1"}},
+        )
+        session.add(feature)
+        session.commit()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("UPDATE feature_sets SET feature_version='mutated' WHERE id=:id"),
+                {"id": feature.id},
+            )
+        session.rollback()
+
+        with pytest.raises(IntegrityError):
+            session.add(
+                FeatureSet(
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    as_of_utc=now,
+                    feature_version="quant-test-v1",
+                    source_snapshot_id=snapshot.id,
+                    feature_values={"sample_size": 2, "values": {"last_close": "1.1"}},
+                )
+            )
+            session.commit()
+        session.rollback()
+    engine.dispose()
+
+
+def test_postgres_closed_bar_reconciliation_is_append_only_and_replay_safe() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    symbol = f"CI{uuid4().hex[:12]}"
+    now = datetime.now(UTC)
+    open_time = now - timedelta(minutes=10)
+    record_key = f"mt5:{symbol}:M5:{open_time.isoformat()}"
+    with Session(engine) as session:
+        session.add(
+            MarketRecord(
+                record_key=record_key,
+                revision_no=1,
+                record_kind="bar",
+                instrument=symbol,
+                timeframe="M5",
+                event_time_utc=open_time,
+                available_at_utc=open_time + timedelta(minutes=2),
+                open=Decimal("1.10000"),
+                high=Decimal("1.10100"),
+                low=Decimal("1.09900"),
+                close=Decimal("1.10090"),
+                source="legacy-mt5",
+                quality_flags=[],
+                source_metadata={},
+            )
+        )
+        session.commit()
+
+        closed_bar = Mt5Bar(
+            instrument=symbol,
+            timeframe=Timeframe.M5,
+            open_time_utc=open_time,
+            available_at_utc=now,
+            open=Decimal("1.10000"),
+            high=Decimal("1.10100"),
+            low=Decimal("1.09900"),
+            close=Decimal("1.10050"),
+            tick_volume=123,
+            spread_points=4,
+            real_volume=Decimal("2.5"),
+            quality_flags=(),
+        )
+        reconciled = persist_bars(session, [closed_bar])
+        session.commit()
+        assert reconciled.inserted == 0
+        assert reconciled.revised == 1
+
+        replay = PointInTimeDataService(session).market_records(
+            as_of_utc=open_time + timedelta(minutes=5, seconds=2),
+            instrument=symbol,
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        assert len(replay) == 1
+        assert replay[0].revision_no == 2
+        assert replay[0].close == Decimal("1.1005000000")
+
+        again = persist_bars(session, [closed_bar])
+        session.commit()
+        assert again.revised == 0
+        assert again.duplicates == 1
+
+        history = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+        assert len(history) == 2
+        assert history[0].close == Decimal("1.1009000000")
+        assert history[0].source_metadata == {}
+        assert history[1].source_metadata["bar_status"] == "closed"
+    engine.dispose()
+
+
+def test_forecasts_are_append_only_and_bound_to_feature_snapshots() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        snapshot = DatasetSnapshot(
+            snapshot_key=f"forecast-ci:{uuid4().hex}",
+            snapshot_sha256=uuid4().hex * 2,
+            as_of_utc=now,
+            created_at_utc=now,
+            query_spec={
+                "agent": "agent_02_quant_analysis",
+                "instrument": "EURUSD",
+                "timeframe": "M5",
+                "feature_version": "quant-v5",
+            },
+            member_manifest=[],
+        )
+        session.add(snapshot)
+        session.flush()
+        feature_set = FeatureSet(
+            instrument="EURUSD",
+            timeframe="M5",
+            as_of_utc=now,
+            feature_version="quant-v5",
+            source_snapshot_id=snapshot.id,
+            feature_values={"as_of_utc": now.isoformat(), "sample_size": 100, "values": {}},
+        )
+        session.add(feature_set)
+        session.flush()
+        forecast = Forecast(
+            instrument="EURUSD",
+            horizon="M5:12b",
+            issued_at_utc=now,
+            target_time_utc=now + timedelta(hours=1),
+            model_version="ci-model-v1",
+            forecast_values={"schema_version": "forecast-record-v1", "values": {"direction": "UP"}},
+            source_snapshot_id=snapshot.id,
+            source_feature_set_id=feature_set.id,
+            timeframe="M5",
+            forecast_kind="technical",
+            horizon_bars=12,
+            forecast_sha256=uuid4().hex * 2,
+        )
+        session.add(forecast)
+        session.commit()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("UPDATE forecasts SET model_version='mutated' WHERE id=:id"),
+                {"id": forecast.id},
+            )
+            session.commit()
+        session.rollback()
+        stored = session.get(Forecast, forecast.id)
+        assert stored is not None
+        assert stored.model_version == "ci-model-v1"
+        assert stored.source_snapshot_id == snapshot.id
+        assert stored.source_feature_set_id == feature_set.id
     engine.dispose()

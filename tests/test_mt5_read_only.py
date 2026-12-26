@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
+from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
 from app.domain.contracts import MarketQuote
@@ -29,10 +30,19 @@ class FakeMt5:
     ACCOUNT_TRADE_MODE_CONTEST = 1
     ACCOUNT_TRADE_MODE_REAL = 2
     TIMEFRAME_M5 = 5
+    POSITION_TYPE_BUY = 0
+    POSITION_TYPE_SELL = 1
 
-    def __init__(self, *, login: int = 123456, trade_mode: int = 0) -> None:
+    def __init__(
+        self,
+        *,
+        login: int = 123456,
+        trade_mode: int = 0,
+        trade_allowed: bool = False,
+    ) -> None:
         self.login = login
         self.trade_mode = trade_mode
+        self.trade_allowed = trade_allowed
         self.shutdown_called = False
 
     def initialize(self, **kwargs: object) -> bool:
@@ -45,7 +55,57 @@ class FakeMt5:
         return SimpleNamespace(connected=True, maxbars=1000)
 
     def account_info(self) -> object:
-        return SimpleNamespace(login=self.login, server="Broker-Demo", trade_mode=self.trade_mode)
+        return SimpleNamespace(
+            login=self.login,
+            server="Broker-Demo",
+            trade_mode=self.trade_mode,
+            trade_allowed=self.trade_allowed,
+            currency="USD",
+            balance=10000.0,
+            equity=10100.0,
+            margin=100.0,
+            margin_free=9000.0,
+            margin_level=10100.0,
+            profit=100.0,
+            leverage=100,
+        )
+
+    def positions_get(self) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                ticket=101,
+                symbol="EURUSD",
+                type=0,
+                volume=0.1,
+                price_open=1.1,
+                price_current=1.101,
+                sl=1.095,
+                tp=1.11,
+                profit=10.0,
+                swap=-0.2,
+                commission=-0.5,
+                time=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                magic=77,
+                comment="fixture-position",
+            ),
+        )
+
+    def orders_get(self) -> tuple[object, ...]:
+        return (
+            SimpleNamespace(
+                ticket=202,
+                symbol="EURUSD",
+                type=2,
+                volume_initial=0.2,
+                volume_current=0.2,
+                price_open=1.09,
+                sl=1.08,
+                tp=1.11,
+                time_setup=int(datetime(2026, 1, 1, tzinfo=UTC).timestamp()),
+                magic=77,
+                comment="fixture-order",
+            ),
+        )
 
     def last_error(self) -> tuple[int, str]:
         return (0, "ok")
@@ -341,6 +401,66 @@ def test_available_history_returns_sorted_maximum_terminal_snapshot() -> None:
     client.close()
 
 
+def test_available_history_excludes_the_current_forming_bar() -> None:
+    now = datetime.now(UTC)
+    current_open = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)
+    closed_open = current_open - timedelta(minutes=5)
+
+    class FormingAndClosedRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            def row(open_time: datetime, close: float) -> object:
+                return SimpleNamespace(
+                    time=int(open_time.timestamp()),
+                    open=1.1,
+                    high=1.2,
+                    low=1.0,
+                    close=close,
+                    tick_volume=100,
+                    spread=2,
+                    real_volume=0,
+                )
+
+            return (row(current_open, 1.19), row(closed_open, 1.15))
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=FormingAndClosedRows(), broker_timezone="UTC")
+    client.connect()
+    batch = client.available_history("EURUSD", Timeframe.M5, max_bars=10)
+
+    assert len(batch.bars) == 1
+    assert batch.bars[0].open_time_utc == closed_open
+    assert batch.bars[0].close == Decimal("1.15")
+    client.close()
+
+
+def test_history_ingestion_rejects_quality_flagged_ohlc_rows() -> None:
+    class InvalidOhlcRows(FakeMt5):
+        def copy_rates_from_pos(
+            self, symbol: str, timeframe: int, start_pos: int, count: int
+        ) -> tuple[object, ...]:
+            rows = super().copy_rates_from_pos(symbol, timeframe, start_pos, count)
+            invalid = SimpleNamespace(**{**vars(rows[0]), "high": 1.14})
+            return (invalid, rows[1])
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=InvalidOhlcRows())
+    client.connect()
+    with Session(engine) as session:
+        report = ingest_available_history(session, client, "EURUSD", Timeframe.M5, max_bars=10)
+        session.commit()
+        assert report.returned_bars == 2
+        assert report.quality_flagged_bars == 1
+        assert report.rejected_bars == 1
+        assert report.inserted_bars == 1
+        stored = session.scalars(select(MarketRecord)).all()
+        assert len(stored) == 1
+        assert stored[0].close == Decimal("1.05")
+    client.close()
+    engine.dispose()
+
+
 def test_available_history_rejects_invalid_limit() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     client.connect()
@@ -571,3 +691,192 @@ def test_csv_export_streams_persisted_bars_and_protects_existing_file(tmp_path) 
             export_bars_csv(session, "EURUSD", Timeframe.M5, output)
     client.close()
     engine.dispose()
+
+
+def test_agent_1_collects_requested_symbols_and_timeframes_transactionally() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    collector = MarketDataCollector(client)
+    with Session(engine) as session:
+        reports = collector.collect(
+            session,
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=10,
+        )
+        assert len(reports) == 1
+        assert reports[0].returned_bars == 2
+        assert reports[0].inserted_bars == 2
+        session.commit()
+    with Session(engine) as session:
+        assert len(session.scalars(select(MarketRecord)).all()) == 2
+    client.close()
+    engine.dispose()
+
+
+def test_agent_1_rejects_duplicate_symbols_and_invalid_history_limit() -> None:
+    collector = MarketDataCollector(client=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unique"):
+        collector.collect(
+            object(),
+            symbols=("EURUSD", "EURUSD"),
+            timeframes=(Timeframe.M5,),
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="between 1 and 2000000"):
+        collector.collect(
+            object(),
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=0,
+        )  # type: ignore[arg-type]
+
+
+def test_read_only_client_exposes_account_metrics_positions_and_orders() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metrics = client.account_metrics()
+    positions = client.positions()
+    orders = client.orders()
+
+    assert metrics.login == 123456
+    assert metrics.currency == "USD"
+    assert metrics.equity == Decimal("10100.0")
+    assert metrics.free_margin == Decimal("9000.0")
+    assert len(positions) == 1
+    assert positions[0].side == "BUY"
+    assert positions[0].stop_loss == Decimal("1.095")
+    assert positions[0].commission == Decimal("-0.5")
+    assert len(orders) == 1
+    assert orders[0].ticket == 202
+    assert orders[0].volume_current == Decimal("0.2")
+    assert not hasattr(client, "order_send")
+    client.close()
+
+
+def test_bar_ingestion_appends_closed_revision_without_mutating_legacy_partial() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bar = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    record_key = f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
+    legacy_available_at = bar.open_time_utc + timedelta(minutes=2)
+
+    with Session(engine) as session:
+        legacy = MarketRecord(
+            record_key=record_key,
+            revision_no=1,
+            record_kind="bar",
+            instrument=bar.instrument,
+            timeframe=bar.timeframe.value,
+            event_time_utc=bar.open_time_utc,
+            available_at_utc=legacy_available_at,
+            open=bar.open,
+            high=bar.high,
+            low=bar.low,
+            close=bar.close - Decimal("0.01"),
+            volume=bar.real_volume,
+            tick_volume=bar.tick_volume,
+            spread_points=bar.spread_points,
+            source="legacy-mt5",
+            quality_flags=[],
+            source_metadata={},
+        )
+        session.add(legacy)
+        session.commit()
+
+        first = persist_bars(session, [bar])
+        session.commit()
+        revisions = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+
+        assert first.inserted == 0
+        assert first.revised == 1
+        assert first.duplicates == 0
+        assert len(revisions) == 2
+        assert revisions[0].close == bar.close - Decimal("0.01")
+        assert revisions[0].source_metadata == {}
+        assert revisions[1].close == bar.close
+        assert revisions[1].revision_no == 2
+        assert revisions[1].source_metadata["bar_status"] == "closed"
+        assert revisions[1].source_metadata["revision_reason"] == "broker_correction"
+
+        second = persist_bars(session, [bar])
+        session.commit()
+        assert second.inserted == 0
+        assert second.revised == 0
+        assert second.duplicates == 1
+        stored_revisions = session.scalars(
+            select(MarketRecord).where(MarketRecord.record_key == record_key)
+        ).all()
+        assert stored_revisions == revisions
+
+    client.close()
+    engine.dispose()
+
+
+def test_bar_ingestion_marks_identical_legacy_row_as_closed_revision() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    bar = client.available_history("EURUSD", Timeframe.M5, max_bars=10).bars[0]
+    record_key = f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
+
+    with Session(engine) as session:
+        session.add(
+            MarketRecord(
+                record_key=record_key,
+                revision_no=1,
+                record_kind="bar",
+                instrument=bar.instrument,
+                timeframe=bar.timeframe.value,
+                event_time_utc=bar.open_time_utc,
+                available_at_utc=bar.open_time_utc + timedelta(minutes=2),
+                open=bar.open,
+                high=bar.high,
+                low=bar.low,
+                close=bar.close,
+                volume=bar.real_volume,
+                tick_volume=bar.tick_volume,
+                spread_points=bar.spread_points,
+                source="legacy-mt5",
+                quality_flags=[],
+                source_metadata={},
+            )
+        )
+        session.commit()
+
+        result = persist_bars(session, [bar])
+        session.commit()
+        rows = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == record_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+
+        assert result.revised == 1
+        assert result.inserted == 0
+        assert len(rows) == 2
+        assert rows[0].source_metadata == {}
+        assert rows[1].source_metadata["bar_status"] == "closed"
+        assert rows[1].source_metadata["revision_reason"] == "closed_bar_reconciliation"
+
+    client.close()
+    engine.dispose()
+
+
+def test_read_only_mt5_access_remains_available_when_trading_is_disabled() -> None:
+    module = FakeMt5(trade_allowed=False)
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    snapshot = client.connect()
+
+    assert snapshot.trade_mode is AccountTradeMode.DEMO
+    assert snapshot.trade_allowed is False
+    assert client.account_metrics().equity == Decimal("10100.0")
+    client.close()

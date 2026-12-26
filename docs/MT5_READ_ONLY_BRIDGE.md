@@ -13,6 +13,7 @@ Before exposing any market data, the adapter requires:
 - terminal connected state;
 - an account record;
 - MT5 account mode positively equal to `ACCOUNT_TRADE_MODE_DEMO`;
+- `trade_allowed` is captured in the account snapshot but is not required for read-only collection. A demo account with trading disabled can still provide market/history data; execution and risk approval require trading permission.
 - exact match of configured demo login and server;
 - `TRADING_MODE=demo`, `LIVE_TRADING_ENABLED=false`, and inactive kill switch.
 
@@ -25,7 +26,7 @@ Account identity is rechecked before each public read. A changed, unknown, real,
 - Read a current bid/ask quote and normalize its timestamp to UTC.
 - Read historical bars by symbol, timeframe and explicit UTC range using `copy_rates_range`.
 - Preserve OHLC anomalies as quality flags; do not silently repair broker data.
-- Persist discovered instrument metadata and bars through the M2 SQLAlchemy models. Bar writes are append-only and idempotent; duplicates are counted, not overwritten.
+- Persist discovered instrument metadata and bars through the SQLAlchemy models. Bar writes are append-only and idempotent; changed or previously unclassified legacy bars receive a new immutable revision, while identical closed bars are counted as duplicates. New rows carry an explicit `bar_status=closed` provenance marker.
 - Quote staleness and bar-gap candidates are explicit checks. Gap candidates are not automatically called missing market sessions; broker session calendars must be applied before classifying them.
 
 ## Local read-only API

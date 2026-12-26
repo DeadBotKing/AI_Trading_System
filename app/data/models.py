@@ -1,6 +1,6 @@
 """Relational persistence models for the ten v1 data domains."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -8,6 +8,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -144,6 +145,15 @@ class DatasetSnapshot(Base):
 
 class FeatureSet(Base):
     __tablename__ = "feature_sets"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_snapshot_id",
+            "instrument",
+            "timeframe",
+            "feature_version",
+            name="uq_feature_set_snapshot_identity",
+        ),
+    )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     instrument: Mapped[str] = mapped_column(String(32), nullable=False)
     timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
@@ -159,6 +169,36 @@ class FeatureSet(Base):
 
 class Forecast(Base):
     __tablename__ = "forecasts"
+    __table_args__ = (
+        UniqueConstraint("forecast_sha256", name="uq_forecast_sha256"),
+        Index(
+            "ix_forecasts_source_snapshot",
+            "source_snapshot_id",
+            "timeframe",
+            "issued_at_utc",
+        ),
+        CheckConstraint(
+            "horizon_bars IS NULL OR horizon_bars > 0",
+            name="ck_forecast_horizon_bars_positive",
+        ),
+        CheckConstraint(
+            "forecast_kind IS NULL OR forecast_kind IN ('technical','scenario','statistical')",
+            name="ck_forecast_kind",
+        ),
+        CheckConstraint(
+            "timeframe IS NULL OR timeframe IN ('M1','M5','M15','M30','H1','H4','D1','W1')",
+            name="ck_forecast_timeframe",
+        ),
+        CheckConstraint(
+            "(source_snapshot_id IS NULL AND source_feature_set_id IS NULL "
+            "AND timeframe IS NULL AND forecast_kind IS NULL AND horizon_bars IS NULL "
+            "AND forecast_sha256 IS NULL) OR "
+            "(source_snapshot_id IS NOT NULL AND source_feature_set_id IS NOT NULL "
+            "AND timeframe IS NOT NULL AND forecast_kind IS NOT NULL "
+            "AND horizon_bars IS NOT NULL AND forecast_sha256 IS NOT NULL)",
+            name="ck_forecast_provenance_complete",
+        ),
+    )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     instrument: Mapped[str] = mapped_column(String(32), nullable=False)
     horizon: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -168,6 +208,16 @@ class Forecast(Base):
     forecast_values: Mapped[dict[str, Any]] = mapped_column(
         "forecast_values", JsonDocument, nullable=False
     )
+    source_snapshot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_snapshots.id"), nullable=True
+    )
+    source_feature_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("feature_sets.id"), nullable=True
+    )
+    timeframe: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    forecast_kind: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    horizon_bars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forecast_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class TradeProposalRecord(Base):
@@ -189,6 +239,53 @@ class RiskDecisionRecord(Base):
     reason_codes: Mapped[list[str]] = mapped_column(JsonDocument, nullable=False, default=list)
     payload: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DailyRiskState(Base):
+    __tablename__ = "daily_risk_states"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_login", "account_server", "trading_date", name="uq_daily_risk_account_day"
+        ),
+        CheckConstraint("opening_balance > 0", name="ck_daily_risk_opening_balance"),
+        CheckConstraint("opening_equity > 0", name="ck_daily_risk_opening_equity"),
+        CheckConstraint("peak_equity >= opening_equity", name="ck_daily_risk_peak_equity"),
+        CheckConstraint("last_equity > 0", name="ck_daily_risk_last_equity"),
+    )
+    id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
+    account_login: Mapped[str] = mapped_column(String(32), nullable=False)
+    account_server: Mapped[str] = mapped_column(String(128), nullable=False)
+    trading_date: Mapped[date] = mapped_column(Date, nullable=False)
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    opening_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    peak_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    last_equity: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    updated_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RiskApprovalToken(Base):
+    __tablename__ = "risk_approval_tokens"
+    __table_args__ = (
+        CheckConstraint("expires_at_utc > created_at_utc", name="ck_risk_token_expiry"),
+        CheckConstraint(
+            "consumed_at_utc IS NULL OR consumed_at_utc >= created_at_utc",
+            name="ck_risk_token_consumed_time",
+        ),
+        Index("ix_risk_tokens_proposal_expiry", "proposal_sha256", "expires_at_utc"),
+    )
+    id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    proposal_sha256: Mapped[str] = mapped_column(
+        ForeignKey("trade_proposals.proposal_sha256"), nullable=False
+    )
+    account_login: Mapped[str] = mapped_column(String(32), nullable=False)
+    account_server: Mapped[str] = mapped_column(String(128), nullable=False)
+    instrument: Mapped[str] = mapped_column(String(32), nullable=False)
+    side: Mapped[str] = mapped_column(String(16), nullable=False)
+    volume: Mapped[Decimal] = mapped_column(Numeric(24, 8), nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TradingEvent(Base):

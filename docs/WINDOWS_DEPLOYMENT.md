@@ -88,3 +88,46 @@ Backup/restore and incremental update procedures must include immutable decision
 **Pass criteria:** exact configured demo login/server verified; symbol discovery matches the terminal; quote and bar timestamps are UTC; history coverage is recorded per symbol/timeframe; repeated synchronization adds no duplicate rows; API rejects missing/invalid bearer tokens and all write methods; no external network bind is possible.
 
 **Not covered by M3:** placing, modifying or closing orders; reading positions as an execution precondition; real-money account access; unattended monitoring; Windows installer/update commissioning. Do not treat successful mock/CI tests as proof of real broker connectivity.
+
+
+## 12. Agent 3 — scheduled news collection
+
+Agent 3 is a one-shot worker. On Windows 11, use Windows Task Scheduler rather than keeping a Python process alive indefinitely.
+
+1. Complete PostgreSQL setup and migrations, then verify the project environment can run `python -m scripts.news_collect --help`.
+2. Open **Task Scheduler → Create Task**. Use a descriptive name such as `AI Trading System — News Collection`.
+3. Configure a trigger at the desired cadence (the recommended starting interval is 15 minutes). Avoid overlapping instances; set the task policy to **Do not start a new instance** when one is already running.
+4. Set the action to start the project's virtual-environment Python executable, with arguments `-m scripts.news_collect --retry-attempts 2 --retry-backoff-seconds 1`.
+5. Set **Start in** to the repository root so `config/news_sources.toml` resolves consistently. Run under the Windows account that has access to the local PostgreSQL service and project directory.
+6. Run the task manually once and inspect its Last Run Result and output/logging configuration before enabling the recurring trigger.
+
+Transport retries are bounded and apply only to network failures and retryable HTTP responses (408, 425, 429 and 5xx). Invalid XML, unsafe redirects, invalid configuration and oversized payloads are not retried. The worker remains idempotent: repeating a successful collection does not create duplicate article revisions when content is unchanged. The scheduler must not be configured to launch overlapping worker instances.
+
+
+## 13. Agents 3–4 — news ingestion and local analysis
+
+Run the two stages separately so ingestion failures and model-analysis failures remain distinguishable:
+
+- Collect configured RSS/Atom feeds: `python -m scripts.news_collect --retry-attempts 2 --retry-backoff-seconds 1`
+- Analyze all news revisions visible at the current UTC time with the configured local model: `python -m scripts.news_intelligence_analyze`
+- Reproduce a historical point-in-time analysis: `python -m scripts.news_intelligence_analyze --as-of 2026-12-23T08:00:00Z`
+- Restrict analysis to selected stable article keys: `python -m scripts.news_intelligence_analyze --article-keys "source:key1,source:key2"`
+
+The analysis command reads only revisions visible at its as-of cutoff, persists append-only model assessments and reuses an existing assessment only when both the model version and sanitized source-metadata hash match. It uses the configured local OpenAI-compatible endpoint; no cloud fallback is enabled. Keep the local model service available before running Agent 4.
+
+## 14. Authenticated local operator workspace
+
+The operator workspace requires local dashboard credentials before startup. Do not leave the password hash or session secret blank.
+
+1. Install the workspace dependencies: `python -m pip install -e ".[dev,workspace]"`.
+2. Copy `.env.example` to `.env` if this has not already been done.
+3. Generate a password verifier interactively: `python -m scripts.create_dashboard_password_hash`. The password is not echoed and only the scrypt verifier is printed. Put that value in `DASHBOARD_PASSWORD_HASH`.
+4. Generate a session-signing secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Store the output in `DASHBOARD_SESSION_SECRET`.
+5. Set `DASHBOARD_USERNAME` to the local operator account name. Keep `DASHBOARD_COOKIE_SECURE=false` for the default loopback HTTP setup; set it to `true` only when the workspace is served through HTTPS.
+6. Confirm `APP_HOST=127.0.0.1`, configure PostgreSQL and the local LLM endpoint, then run `alembic upgrade head`.
+7. Start the workspace with `python -m scripts.run_operator_workspace` and open `http://127.0.0.1:8000`.
+
+All workspace API routes require a valid signed, time-limited session cookie. Login attempts are rate-limited. State-changing requests require the CSRF token returned by login or `GET /auth/session` in the `X-CSRF-Token` header. The session cookie is HttpOnly and SameSite=Strict. Logout clears the local session cookie. The service rejects non-loopback client connections and the launcher refuses non-loopback bind addresses.
+
+The initial dashboard provides authenticated sign-in, a read-only overview and data views for agent queue/checkpoint activity, market records, news revisions and assessments, forecasts, proposals and linked risk decisions, daily risk state, execution events, walk-forward evaluations, research artifacts, Supervisor reviews, audit events and non-secret settings. Per-agent runtime telemetry, broker identity, local-model health and orchestrator readiness are explicitly reported as not persisted, not verified or not connected until their real adapters are wired. Charts, operator lifecycle controls and mutating settings remain separate implementation work. This workspace exposes no order-placement endpoint. Agent 7 remains the only order submitter and Agent 8 remains the independent risk gate.
+

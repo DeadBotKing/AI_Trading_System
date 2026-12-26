@@ -1,9 +1,13 @@
 """Integration tests for point-in-time quantitative analysis."""
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
+import pytest
+from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
-from app.data.models import Base, MarketRecord
+from app.data.models import Base, DatasetSnapshot, FeatureSet, MarketRecord
+from app.data.snapshots import SnapshotService
 from app.domain.enums import Timeframe
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -34,6 +38,7 @@ def test_quant_service_uses_only_closed_point_in_time_bars() -> None:
                     low="1.0990",
                     close=f"1.{1001 + index:04d}",
                     source="fixture",
+                    source_metadata={"bar_status": "closed"},
                 )
                 for index, open_time in enumerate(opens)
             ]
@@ -93,6 +98,7 @@ def test_quant_service_supports_explicit_bar_close_replay() -> None:
                     low="1.0990",
                     close=f"1.{1001 + index:04d}",
                     source="MetaTrader5",
+                    source_metadata={"bar_status": "closed"},
                 )
                 for index, open_time in enumerate(opens)
             ]
@@ -109,3 +115,242 @@ def test_quant_service_supports_explicit_bar_close_replay() -> None:
 
     assert result.sample_size == 2
     assert result.as_of_utc == as_of
+
+
+def test_quant_service_persists_idempotent_features_with_verified_source_snapshot() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 12, tzinfo=UTC)
+    opens = (
+        as_of - timedelta(minutes=12),
+        as_of - timedelta(minutes=7),
+        as_of - timedelta(minutes=2),
+    )
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"persist-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=open_time,
+                    available_at_utc=as_of,
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close=f"1.{1001 + index:04d}",
+                    source="fixture",
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index, open_time in enumerate(opens)
+            ]
+        )
+        session.commit()
+        service = QuantAnalysisService(session)
+        first = service.analyze_and_persist(
+            instrument="EURUSD", timeframe=Timeframe.M5, as_of_utc=as_of
+        )
+        second = service.analyze_and_persist(
+            instrument="EURUSD", timeframe=Timeframe.M5, as_of_utc=as_of
+        )
+        session.commit()
+        assert first.snapshot_id == second.snapshot_id
+        assert first.feature_set_id == second.feature_set_id
+        assert first.features.sample_size == 2
+        snapshot = session.get(DatasetSnapshot, first.snapshot_id)
+        feature_set = session.get(FeatureSet, first.feature_set_id)
+        assert snapshot is not None and SnapshotService.verify(snapshot)
+        assert feature_set is not None
+        assert feature_set.source_snapshot_id == snapshot.id
+        assert feature_set.feature_values["sample_size"] == 2
+        assert len(snapshot.member_manifest) == 2
+        assert session.query(DatasetSnapshot).count() == 1
+        assert session.query(FeatureSet).count() == 1
+    engine.dispose()
+
+
+def _market_bars(
+    *,
+    highs: list[Decimal],
+    lows: list[Decimal],
+    closes: list[Decimal],
+    times: list[datetime] | None = None,
+) -> list[PriceBar]:
+    start = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+    return [
+        PriceBar(
+            open_time_utc=(
+                times[index] if times is not None else start + timedelta(minutes=5 * index)
+            ),
+            open=closes[index],
+            high=highs[index],
+            low=lows[index],
+            close=closes[index],
+        )
+        for index in range(len(closes))
+    ]
+
+
+def test_quant_features_calculate_wilder_adx_and_directional_movement() -> None:
+    bars = _market_bars(
+        highs=[Decimal("101") + Decimal(index) for index in range(40)],
+        lows=[Decimal("99") + Decimal(index) for index in range(40)],
+        closes=[Decimal("100") + Decimal(index) for index in range(40)],
+    )
+    from app.agents.agent_02_quant_analysis.indicators import calculate_features
+
+    features = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert features.values["adx_14"] == Decimal(100)
+    assert features.values["plus_di_14"] > features.values["minus_di_14"]
+
+
+def test_quant_features_identify_higher_highs_and_higher_lows() -> None:
+    highs = [Decimal("101")] * 30
+    lows = [Decimal("99")] * 30
+    closes = [Decimal("100")] * 30
+    highs[5], highs[13], highs[21] = Decimal("105"), Decimal("107"), Decimal("109")
+    lows[9], lows[17], lows[25] = Decimal("95"), Decimal("97"), Decimal("98")
+    bars = _market_bars(highs=highs, lows=lows, closes=closes)
+    from app.agents.agent_02_quant_analysis.indicators import calculate_features
+
+    features = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert features.values["swing_high_latest"] == Decimal("109")
+    assert features.values["swing_high_previous"] == Decimal("107")
+    assert features.values["swing_low_latest"] == Decimal("98")
+    assert features.values["swing_low_previous"] == Decimal("97")
+    assert features.values["market_structure"] == "bullish"
+
+
+def test_quant_features_distinguish_breakout_from_fakeout_candidate() -> None:
+    highs = [Decimal("102")] * 20
+    lows = [Decimal("98")] * 20
+    closes = [Decimal("100")] * 20
+    highs[10] = Decimal("110")
+    lows[10] = Decimal("99")
+    highs[-1] = Decimal("112")
+    closes[-1] = Decimal("111")
+    breakout_bars = _market_bars(highs=highs, lows=lows, closes=closes)
+    from app.agents.agent_02_quant_analysis.indicators import calculate_features
+
+    breakout = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=breakout_bars,
+        as_of_utc=breakout_bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert breakout.values["breakout_state"] == "bullish_breakout"
+
+    closes[-1] = Decimal("109")
+    fakeout_bars = _market_bars(highs=highs, lows=lows, closes=closes)
+    fakeout = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=fakeout_bars,
+        as_of_utc=fakeout_bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert fakeout.values["breakout_state"] == "bullish_fakeout_candidate"
+
+
+def test_quant_features_flag_gap_and_stale_bar_candidates() -> None:
+    from app.agents.agent_02_quant_analysis.indicators import calculate_features
+
+    start = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+    gap_times = [
+        start,
+        start + timedelta(minutes=5),
+        start + timedelta(minutes=15),
+        start + timedelta(minutes=20),
+    ]
+    closes = [Decimal("100")] * len(gap_times)
+    bars = _market_bars(
+        highs=[Decimal("101")] * len(gap_times),
+        lows=[Decimal("99")] * len(gap_times),
+        closes=closes,
+        times=gap_times,
+    )
+    gap_result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert gap_result.values["bar_gap_count"] == Decimal(1)
+    assert gap_result.values["data_quality_status"] == "gap_candidate"
+
+    stale_result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=bars,
+        as_of_utc=bars[-1].open_time_utc + timedelta(minutes=25),
+    )
+    assert stale_result.values["data_quality_status"] == "gap_candidate+stale_candidate"
+    assert any(item.startswith("STALE_LAST_BAR_CANDIDATE:") for item in stale_result.warnings)
+
+
+def test_quant_features_reject_current_forming_bar() -> None:
+    from app.agents.agent_02_quant_analysis.indicators import calculate_features
+
+    bars = _market_bars(
+        highs=[Decimal("101"), Decimal("102")],
+        lows=[Decimal("99"), Decimal("100")],
+        closes=[Decimal("100"), Decimal("101")],
+    )
+    try:
+        calculate_features(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            bars=bars,
+            as_of_utc=bars[-1].open_time_utc + timedelta(minutes=4),
+        )
+    except ValueError as exc:
+        assert "forming bars" in str(exc)
+    else:
+        raise AssertionError("forming candles must not enter point-in-time features")
+
+
+def test_quant_service_rejects_quality_flagged_closed_bar() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"flagged-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=10 - 5 * index),
+                    available_at_utc=as_of,
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close="1.1005",
+                    source="legacy-import",
+                    quality_flags=["OHLC_NON_POSITIVE"],
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index in range(2)
+            ]
+        )
+        session.commit()
+        with pytest.raises(ValueError, match="quality flags"):
+            QuantAnalysisService(session).analyze(
+                instrument="EURUSD",
+                timeframe=Timeframe.M5,
+                as_of_utc=as_of,
+            )
+    engine.dispose()

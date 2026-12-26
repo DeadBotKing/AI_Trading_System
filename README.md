@@ -7,7 +7,8 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 - Instruments: `EURUSD`, `XAUUSD`, `BTCUSD` (broker symbol names are configurable).
 - Trading terminal: MetaTrader 5.
 - Execution: automated **demo-account only** in v1.
-- AI inference: local models; no cloud LLM dependency in the trading decision path.
+- AI inference: Unsloth Desktop/Studio serving local models through an OpenAI-compatible API; no paid/cloud LLM dependency in the trading decision path.
+- Agent workspace: OpenBot (personal local desktop setup) connected to repository-owned agents through AG-UI; core orchestration and trading safety remain in this repository.
 - UI: local web dashboard, initially served at `http://127.0.0.1:<configured-port>`.
 - Host: Windows 11.
 - Research and evaluation: leakage-free walk-forward testing with point-in-time data access.
@@ -71,7 +72,9 @@ Copy `.env.example` to `.env` only for local configuration. Do not put secrets i
 
 ## Current implementation status
 
-M0–M2 foundations are implemented; PostgreSQL migration/trigger CI has passed. M3 now includes a read-only MT5 adapter, exact DEMO identity verification, broker contract metadata, quotes, ranged bars, maximum-available-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, and an authenticated loopback-only GET API. M3's expanded CI checks are being run. Real broker/terminal validation must still be completed on the target Windows 11 PC. The adapter exposes no order submission or modification method.
+M0–M2 foundations are implemented. M3 includes a read-only MT5 adapter, exact DEMO identity verification, broker contract metadata, quotes, ranged bars, maximum-available-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, and an authenticated loopback-only GET API. M3 CI checks have passed; real broker/terminal validation remains operator-run on the target Windows 11 PC. The adapter exposes no order submission or modification method.
+
+M4 is still in progress. Agent 2 has a quant-v4 implementation with point-in-time feature calculations, market-structure diagnostics and immutable feature/snapshot persistence. Agent 3 now has a TOML registry of free official RSS sources, allowlisted batch collection and a one-shot scheduler-friendly CLI; Forex Factory remains manual-reference-only pending permitted automated access. CI validates the current implemented scopes, but M4 is not complete: Agents 1, 3 and 4 still need their own end-to-end acceptance.
 
 ## Master Supervisor and interim operating mode
 

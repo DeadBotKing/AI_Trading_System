@@ -30,13 +30,19 @@ class AccountSnapshot:
     login: int | None
     server: str | None
     trade_mode: AccountTradeMode
+    trade_allowed: bool = False
 
 
 class DemoOnlyGuard:
     """Require a connected, positively identified, exact-match demo account."""
 
     @staticmethod
-    def validate(config: DemoOnlyConfig, account: AccountSnapshot) -> None:
+    def validate(
+        config: DemoOnlyConfig,
+        account: AccountSnapshot,
+        *,
+        require_trade_allowed: bool = True,
+    ) -> None:
         if config.trading_mode is not TradeMode.DEMO:
             raise SafetyViolation("v1 permits demo mode only")
         if config.live_trading_enabled:
@@ -47,6 +53,8 @@ class DemoOnlyGuard:
             raise SafetyViolation("terminal is not connected")
         if account.trade_mode is not AccountTradeMode.DEMO:
             raise SafetyViolation("account is not positively identified as DEMO")
+        if require_trade_allowed and account.trade_allowed is not True:
+            raise SafetyViolation("broker/account trading permission is disabled")
         if account.login is None or account.login != config.expected_demo_login:
             raise SafetyViolation("account login does not match configured demo account")
         if account.server is None or account.server != config.expected_demo_server:

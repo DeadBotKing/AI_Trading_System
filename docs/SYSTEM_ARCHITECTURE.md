@@ -10,15 +10,16 @@ All core services run on one Windows 11 workstation:
 - Agent orchestrator.
 - PostgreSQL/TimescaleDB.
 - PostgreSQL-backed durable job queue and in-process scheduler (no Redis dependency in v1).
-- Local model runtime (Ollama behind an adapter).
+- Local model runtime (Unsloth Desktop/Studio through a provider adapter).
+- OpenBot operator workspace connected to the repository's agents through AG-UI (optional presentation/integration layer; not the trading authority).
 - Backtesting and research workers.
 
-The dashboard is served locally and binds to `127.0.0.1` by default. External data providers are accessed only for permitted market/news data.
+The dashboard is served locally and binds to `127.0.0.1` by default. OpenBot is the selected agent workspace for operator interaction; its personal local desktop setup is optional and must not be required for core trading services. External data providers are accessed only for permitted market/news data.
 
 ## 2. Logical layers
 
 ### Presentation layer
-Local web dashboard. It calls the backend API; it never connects directly to MT5, PostgreSQL or Ollama.
+Local web dashboard. It calls the backend API; it never connects directly to MT5, PostgreSQL or the local model runtime.
 
 ### Application/control layer
 FastAPI, authentication/session controls for local use, orchestration, configuration validation, job management, health checks and emergency stop.
@@ -121,3 +122,12 @@ Use Python 3.11 or a currently supported compatible version after validating Met
 Add a separate Master Supervisor service above the ten-agent layer. It consumes immutable decision snapshots and audit events through read-only, point-in-time-scoped interfaces. It issues advisory pre-outcome reviews and separately appends post-outcome assessments. It may create findings and recommendations but cannot submit orders, issue risk tokens, alter active registry aliases or promote candidates. Agent 9 authors candidate changes; Agent 10 independently evaluates them; the operator approves promotion. Keep the supervisor outside the execution critical path: it must not weaken or replace Agent 8/Agent 7 controls.
 
 The interim operator-assisted mode uses the same canonical decision/evidence/outcome contracts. MT5 desktop runs on the operator's Windows machine; ChatGPT analysis is initiated by the operator from supplied snapshots. A future read-only MT5 bridge is exposed through an authenticated local adapter, not by exposing MT5 or localhost to the public internet. See [Master Supervisor & Interim Assisted-Trading Specification](MASTER_SUPERVISOR_AND_ASSISTED_MODE.md).
+
+
+## 10. Unsloth and OpenBot integration boundaries
+
+- Unsloth Desktop/Studio serves the selected local model through its OpenAI-compatible API. Agent code depends only on the repository-owned model-provider contract, never on Unsloth-specific SDK internals.
+- OpenBot is the operator workspace. The ten Python agents and Master Supervisor remain owned by this repository and are exposed to OpenBot through AG-UI adapters. OpenBot must not replace the persisted PostgreSQL-backed state machine or become an alternate path to MT5 order submission.
+- All order authority remains constrained: Agent 7 alone may submit an order, and Agent 8 deterministic risk approval remains mandatory. OpenBot tools, browser/computer capabilities and approvals cannot grant an exception to these controls.
+- Keep OpenBot optional at runtime. If it is stopped, data collection, model inference, backtesting, deterministic risk controls and demo execution safety must continue to work through the local application interfaces.
+- The OpenBot application template is MIT-licensed, but CopilotKit Intelligence has separate licensing. The free personal local desktop path is the v1 target; production/team deployments must be re-evaluated for licensing and cost before adoption.

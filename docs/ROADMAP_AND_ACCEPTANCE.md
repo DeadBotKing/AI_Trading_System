@@ -27,10 +27,11 @@
 - Future market/news records are inaccessible to evaluated agents.
 - Frozen predictions are persisted before outcome reveal.
 - Cost-aware simulation uses broker metadata and clearly labelled assumptions.
-- Final holdout is inaccessible to Agent 9.
+- Final holdout is inaccessible to Agent 9; candidate research evidence and trade reviews are bounded by a recorded UTC cutoff no later than the first validation target.
+- Candidate validation requires walk-forward protocol v2, frozen/scored predictions, a reserved final holdout and an exact candidate/evaluation snapshot binding.
 
 ## Phase 5 — Risk and demo execution
-- Agent 8 enforces all limits and produces exact-payload approval.
+- Agent 8 enforces all limits and produces exact-payload approval; missing daily opening-equity baselines fail closed and cannot be reset by process restart.
 - Agent 7 is the only order-submission component.
 - Duplicate, timeout, partial-fill and restart scenarios are tested.
 - Demo identity is checked before every order.
@@ -100,11 +101,11 @@ This map supersedes the earlier M9/M10 numbering where noted; it does not grant 
 | M2 | PostgreSQL persistence and point-in-time data | SQLAlchemy/Alembic schema, repositories/UoW, durable jobs, append-only snapshots/revisions, market/news as-of enforcement and leakage tests. |
 | M3 | MT5 read-only integration and data bridge | Exact demo identity; broker metadata/quotes/ranged bars; maximum available history per symbol/timeframe; terminal/request cap and coverage report; idempotent PostgreSQL ingestion; authenticated loopback GET API; mock/CI tests; no order submission. Target-terminal validation remains operator-run. |
 | M4 | Agents 1–4 | Market/news ingestion and analysis contracts/tests. |
-| M5 | Agents 5–6 | Forecast baselines, calibration reporting, proposals and NO_TRADE. |
+| M5 | Agents 5–6 | Forecast baselines, out-of-sample calibration/naive comparison, aligned scenario horizons, provenance-checked proposals and NO_TRADE. |
 | M6 | Agents 9–10 research/evaluation | Sequential reveal, frozen predictions, cost-aware simulation, sealed holdout and reproducibility. |
-| M7 | Agent 8 risk engine | Deterministic sizing/limits and payload-bound single-use approval tests. |
-| M8 | Agent 7 demo execution | Demo-only order validation, idempotency, reconciliation, protective stops and emergency controls. |
-| M9 | Master Supervisor | Immutable pre/post outcome reviews, fault taxonomy, evidence-backed recommendations, self-evaluation, read-only permissions and human-gated promotion. |
+| M7 | Agent 8 risk engine | Deterministic sizing, 1.5% daily-loss cap, explicit persisted daily baseline, per-instrument concentration and payload-bound single-use approval tests. Cross-instrument correlation groups remain gated on explicit mappings. |
+| M8 | Agent 7 demo execution | Demo-only order validation, explicit `trade_allowed` gate, idempotency, reconciliation, protective stops and emergency controls. |
+| M9 | Master Supervisor | Linked immutable pre/post/self reviews, fault taxonomy, bounded public web research, evidence-cited teaching briefs, human-gated recommendations and read-only permissions; automated scheduling/Agent 9 handoff/Agent 10 supervisor scoring remain. |
 | M10 | API and local web dashboard | Supervisor workspace, manual-analysis journal, agent/audit screens, authenticated loopback controls. |
 | M11 | Windows packaging and commissioning | Installer/updater, backup/restore, safe maintenance, rollback and target-machine acceptance. |
 

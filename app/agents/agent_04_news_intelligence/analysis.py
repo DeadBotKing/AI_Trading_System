@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from decimal import Decimal
+from typing import Any
 
 from pydantic import Field, field_validator
 
+from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.domain.contracts import ContractModel, Probability
+
+
+def source_metadata_sha256(context: Mapping[str, Any] | None) -> str:
+    """Hash only the sanitized source context used for an assessment."""
+    encoded = json.dumps(
+        dict(context or {}),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 class NewsIntelligence(ContractModel):
@@ -21,6 +37,9 @@ class NewsIntelligence(ContractModel):
     impact_magnitude: Probability
     expected_horizon: str = Field(min_length=1, max_length=64)
     source_reliability: Probability
+    source_trust_basis: str = Field(default="unrated", pattern=r"^(primary_official|unrated)$")
+    source_metadata_sha256: str = Field(default="0" * 64, pattern=r"^[0-9a-f]{64}$")
+    source_reliability_calibrated: bool = False
     freshness: Probability
     uncertainty: Probability
     evidence_spans: tuple[str, ...] = ()
@@ -35,10 +54,7 @@ class NewsIntelligence(ContractModel):
         return value
 
 
-class NewsAnalysisProvider(Protocol):
-    """Shared local-model adapter; providers return structured JSON-like data."""
-
-    def analyze(self, *, title: str, text: str, schema: Mapping[str, Any]) -> Mapping[str, Any]: ...
+NewsAnalysisProvider = JsonAnalysisProvider
 
 
 class NewsIntelligenceAnalyzer:
@@ -50,6 +66,11 @@ class NewsIntelligenceAnalyzer:
         self._provider = provider
         self._model_version = model_version
 
+    @property
+    def model_version(self) -> str:
+        """Return the pinned model identifier used for persisted assessments."""
+        return self._model_version
+
     def analyze(
         self,
         *,
@@ -57,21 +78,32 @@ class NewsIntelligenceAnalyzer:
         title: str,
         text: str,
         assessed_at_utc: datetime | None = None,
+        source_context: Mapping[str, Any] | None = None,
     ) -> NewsIntelligence:
         if not article_key.strip() or not title.strip() or not text.strip():
             raise ValueError("article identity, title and text are required")
         assessed = assessed_at_utc or datetime.now(UTC)
         if assessed.tzinfo is None or assessed.utcoffset() != UTC.utcoffset(assessed):
             raise ValueError("assessed_at_utc must be UTC-aware")
+        context = dict(source_context or {})
+        trust_basis = context.get("trust_basis", "unrated")
+        if trust_basis not in {"primary_official", "unrated"}:
+            trust_basis = "unrated"
         payload = self._provider.analyze(
             title=title,
             text=text,
             schema=NewsIntelligence.model_json_schema(),
+            context=context,
         )
         values = dict(payload)
         values["article_key"] = article_key
         values["model_version"] = self._model_version
         values["assessed_at_utc"] = assessed
+        values["source_trust_basis"] = trust_basis
+        values["source_metadata_sha256"] = source_metadata_sha256(context)
+        # Until historical calibration exists, do not trust a model-generated score.
+        values["source_reliability"] = Decimal("0.5")
+        values["source_reliability_calibrated"] = False
         result = NewsIntelligence.model_validate(values)
         for span in result.evidence_spans:
             if not span.strip() or span not in text:
