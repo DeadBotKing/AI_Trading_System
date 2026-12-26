@@ -79,7 +79,8 @@ def main() -> int:
     args = parser.parse_args()
 
     instrument = args.instrument.strip()
-    enabled = {item.strip() for item in os.getenv("ENABLED_INSTRUMENTS", "").split(",") if item.strip()}
+    enabled_values = os.getenv("ENABLED_INSTRUMENTS", "").split(",")
+    enabled = {item.strip() for item in enabled_values if item.strip()}
     if not instrument or instrument not in enabled:
         parser.error("instrument must be listed in ENABLED_INSTRUMENTS")
     trading_mode = os.getenv("TRADING_MODE", "demo").strip().lower()
