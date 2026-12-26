@@ -1280,9 +1280,7 @@ def test_agent_1_rejects_preexisting_transaction_before_broker_io() -> None:
         def symbol_metadata(self, symbol: str) -> object:
             raise AssertionError("broker I/O must not start inside an active transaction")
 
-        def available_history(
-            self, symbol: str, timeframe: Timeframe, *, max_bars: int
-        ) -> object:
+        def available_history(self, symbol: str, timeframe: Timeframe, *, max_bars: int) -> object:
             raise AssertionError("broker I/O must not start inside an active transaction")
 
     with Session(engine) as session:
