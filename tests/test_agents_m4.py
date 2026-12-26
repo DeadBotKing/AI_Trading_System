@@ -812,3 +812,102 @@ def test_agent_3_to_agent_4_persists_and_reuses_explicit_no_llm_abstention() -> 
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
 
     engine.dispose()
+
+def test_agent_1_ingestion_flows_into_agent_2_point_in_time_analysis() -> None:
+    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch, Mt5Bar
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+    from app.data.models import DatasetSnapshot, FeatureSet, Instrument, MarketRecord
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    timeframe = Timeframe.M5
+    bars = tuple(
+        Mt5Bar(
+            instrument="EURUSD",
+            timeframe=timeframe,
+            open_time_utc=start + timedelta(minutes=5 * index),
+            available_at_utc=start + timedelta(minutes=5 * (index + 1)),
+            open=Decimal(100 + index),
+            high=Decimal(102 + index),
+            low=Decimal(99 + index),
+            close=Decimal(101 + index),
+            tick_volume=100 + index,
+            spread_points=12,
+            real_volume=Decimal(0),
+            quality_flags=(),
+        )
+        for index in range(60)
+    )
+    batch = HistoryBatch(
+        instrument="EURUSD",
+        timeframe=timeframe,
+        bars=bars,
+        requested_max_bars=100,
+        terminal_max_bars=1000,
+        limit_reached=False,
+    )
+    metadata = BrokerSymbolMetadata(
+        symbol="EURUSD",
+        description="Euro vs US Dollar",
+        base_currency="EUR",
+        profit_currency="USD",
+        margin_currency="USD",
+        contract_size=Decimal("100000"),
+        point=Decimal("0.00001"),
+        digits=5,
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        stops_level_points=0,
+        freeze_level_points=0,
+        trade_mode=0,
+    )
+
+    class ReadOnlyFixtureClient:
+        def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
+            assert symbol == "EURUSD"
+            return metadata
+
+        def available_history(
+            self,
+            symbol: str,
+            requested_timeframe: Timeframe,
+            *,
+            max_bars: int,
+        ) -> HistoryBatch:
+            assert symbol == "EURUSD"
+            assert requested_timeframe is timeframe
+            assert max_bars == 100
+            return batch
+
+    as_of = start + timedelta(minutes=5 * 60)
+    with Session(engine) as session:
+        ingestion_reports = MarketDataCollector(ReadOnlyFixtureClient()).collect(
+            session,
+            symbols=("EURUSD",),
+            timeframes=(timeframe,),
+            max_bars=100,
+        )
+        session.commit()
+
+        assert len(ingestion_reports) == 1
+        assert ingestion_reports[0].inserted_bars == 60
+        assert session.scalar(select(Instrument).where(Instrument.internal_symbol == "EURUSD"))
+        assert len(session.scalars(select(MarketRecord)).all()) == 60
+
+        analysis = QuantAnalysisService(session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=timeframe,
+            as_of_utc=as_of,
+        )
+        session.commit()
+
+        assert analysis.features.sample_size == 60
+        assert analysis.features.values["last_close"] == Decimal("160")
+        assert len(session.scalars(select(DatasetSnapshot)).all()) == 1
+        assert len(session.scalars(select(FeatureSet)).all()) == 1
+
+    engine.dispose()
