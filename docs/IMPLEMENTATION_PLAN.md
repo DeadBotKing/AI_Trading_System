@@ -1245,6 +1245,28 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Ruff lint, Ruff format and strict mypy passed in all Windows matrix jobs.
 
 ### Remaining concurrency validation
-- The row-lock clause is covered in the SQLite integration path, but an actual two-connection PostgreSQL contention test that proves one model call and one persisted assessment remains to be added to the PostgreSQL integration suite.
+- A dedicated two-connection PostgreSQL contention test has now been added (see B.36); it holds the first model call open, starts a second worker, observes the second FOR UPDATE statement waiting, then verifies one provider call and one persisted assessment.
 - This locking change is not a substitute for an assessment uniqueness/idempotency policy if deployments use stronger snapshot isolation or multiple database backends.
 - No target-machine model quality or latency claim is made; no M5+ work is authorized.
+## B.36 M4 PostgreSQL concurrent Agent 4 integration — 2026-12-26
+
+**Scope:** added a real PostgreSQL two-worker contention test for the Agent 4 revision lock.
+
+### Test design and assertions
+- Creates an isolated news source and article revision in PostgreSQL using unique test identities.
+- Starts worker 1 in its own SQLAlchemy session. Its provider blocks after the revision row lock has been acquired.
+- Starts worker 2 in a separate session and observes its SELECT FOR UPDATE statement reaching the database while worker 1 still holds the lock.
+- Releases worker 1, allowing it to persist and commit the assessment; worker 2 then acquires the lock and must find/reuse that committed assessment.
+- Asserts worker 1 reports a newly created assessment, worker 2 reports cache reuse, the provider was called exactly once, and exactly one NewsAssessment row exists for the revision.
+- Uses independent connections and a bounded thread pool; test events have timeouts and the first provider call is released in a finally block to avoid a stranded worker on assertion failure.
+
+### Validation
+- Test commit: [eccadba](https://github.com/DeadBotKing/AI_Trading_System/commit/eccadbab1dc8ace74863b9d83c864c93ced33d96), with import/format corrections in [9c0d2c1](https://github.com/DeadBotKing/AI_Trading_System/commit/9c0d2c1552f4aa2f76236470f74acce1a548c4be), [6615119](https://github.com/DeadBotKing/AI_Trading_System/commit/6615119f906e968c2a8865f807721348c4d65f44), and final [05d8c4c](https://github.com/DeadBotKing/AI_Trading_System/commit/05d8c4c2a03187125eee2b1550fa7e10bf00a743).
+- Final GitHub Actions run [51963050633](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51963050633) completed successfully.
+- PostgreSQL migrations/integration: **7 passed**, including the new two-connection contention test.
+- Windows Python 3.11, 3.12 and 3.13: **379 passed, 7 skipped, 1 warning** in each matrix job.
+- Ruff lint, Ruff format and strict mypy passed in all Windows matrix jobs.
+
+### Remaining limitation
+- The test establishes the behavior on the repository's PostgreSQL CI service at READ COMMITTED; deployments using stronger isolation levels or another database backend need their own concurrency policy/verification.
+- The test uses a deterministic provider fixture. Actual local-model analytical quality, latency and Windows runtime remain target-machine commissioning items.
