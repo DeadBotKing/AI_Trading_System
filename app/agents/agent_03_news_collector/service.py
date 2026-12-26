@@ -239,7 +239,7 @@ def persist_articles(
             )
             try:
                 repository.append_revision(row)
-            except DuplicateRecord:
+            except DuplicateRecord as exc:
                 # A concurrent worker may have appended either this exact
                 # content or a different correction at the same revision number.
                 # Re-read the winner; never misreport a distinct correction as unchanged.
@@ -261,11 +261,11 @@ def persist_articles(
                     if article.ingested_at_utc < concurrent_ingested_at:
                         raise RuntimeError(
                             "out-of-order concurrent news revision cannot be appended safely"
-                        )
+                        ) from exc
                 if attempt == 4:
                     raise RuntimeError(
                         "concurrent news revision conflicts exceeded the bounded retry limit"
-                    )
+                    ) from exc
                 continue
             inserted += 1
             revisions += int(revision_no > 1)
