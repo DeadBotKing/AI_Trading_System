@@ -1178,9 +1178,7 @@ def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
         session.commit()
 
         with pytest.raises(ValueError, match="content hash does not match"):
-            NewsIntelligenceService(session, analyzer).analyze_available(
-                as_of_utc=ingested_at
-            )
+            NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
         assert len(session.scalars(select(NewsAssessment)).all()) == 0
 
     engine.dispose()
