@@ -65,8 +65,14 @@ class NewsCollectorRunner:
         if not 0 <= retry_backoff_seconds <= 30:
             raise ValueError("retry_backoff_seconds must be between 0 and 30")
 
+        if self._session.in_transaction():
+            raise RuntimeError(
+                "NewsCollectorRunner requires a session with no active transaction"
+            )
+
         reports: list[NewsIngestionReport] = []
         errors: list[NewsSourceFailure] = []
+        pending_articles: list[tuple[NewsSourceConfig, tuple[object, ...]]] = []
         sources: tuple[NewsSourceConfig, ...] = self._registry.enabled_sources
         for source in sources:
             payload: bytes | None = None
@@ -119,6 +125,12 @@ class NewsCollectorRunner:
                 )
                 continue
 
+            pending_articles.append((source, articles))
+
+        # Complete every network request and parse operation before the first
+        # database write. This keeps later feeds outside the caller-owned DB
+        # transaction as well as outside individual savepoints.
+        for source, articles in pending_articles:
             # Do not catch persistence exceptions here. A failed DB transaction
             # must fail the batch, not be misreported as an unavailable feed.
             with self._session.begin_nested():
