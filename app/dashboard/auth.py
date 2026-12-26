@@ -194,7 +194,12 @@ class DashboardAuthenticator:
         ).digest()
         return f"{encoded}.{_b64encode(signature)}", csrf_token
 
-    def verify_session(self, token: str | None, *, now: int | None = None) -> DashboardSession | None:
+    def verify_session(
+        self,
+        token: str | None,
+        *,
+        now: int | None = None,
+    ) -> DashboardSession | None:
         if not token:
             return None
         try:
