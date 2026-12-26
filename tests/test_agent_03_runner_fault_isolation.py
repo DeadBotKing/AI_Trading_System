@@ -131,3 +131,72 @@ def test_runner_propagates_persistence_failure_instead_of_reporting_feed_failure
             )
 
     engine.dispose()
+
+
+def test_transient_feed_failure_retries_without_repeating_other_sources() -> None:
+    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry((_config("retry_feed", "retry.example.test"),))
+    attempts = 0
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise TransientNewsFeedError("temporary upstream failure")
+        return _rss()
+
+    with Session(engine) as session:
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=fetcher,
+            retry_attempts=1,
+            retry_backoff_seconds=0,
+            sleep_fn=lambda _: None,
+        )
+        session.commit()
+
+        assert attempts == 2
+        assert (report.attempted, report.succeeded, report.failed) == (1, 1, 0)
+        rows = session.scalars(select(NewsArticleRevision)).all()
+        assert len(rows) == 1
+    engine.dispose()
+
+
+def test_runner_restart_reuses_previously_committed_feed_articles() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry((_config("restart_feed", "restart.example.test"),))
+    ingested_at = datetime(2026, 12, 24, 0, 5, tzinfo=UTC)
+    fetch_calls = 0
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal fetch_calls
+        fetch_calls += 1
+        return _rss()
+
+    with Session(engine) as first_session:
+        first = NewsCollectorRunner(first_session, registry).collect_all(
+            ingested_at_utc=ingested_at,
+            fetcher=fetcher,
+        )
+        first_session.commit()
+
+    # Simulate a process restart: a fresh SQLAlchemy Session reruns the same
+    # configured source after the first batch has committed.
+    with Session(engine) as restarted_session:
+        second = NewsCollectorRunner(restarted_session, registry).collect_all(
+            ingested_at_utc=ingested_at,
+            fetcher=fetcher,
+        )
+        restarted_session.commit()
+
+        assert (first.succeeded, first.reports[0].inserted) == (1, 1)
+        assert (second.succeeded, second.reports[0].inserted) == (1, 0)
+        assert second.reports[0].unchanged == 1
+        assert fetch_calls == 2
+        rows = restarted_session.scalars(select(NewsArticleRevision)).all()
+        assert len(rows) == 1
+    engine.dispose()
