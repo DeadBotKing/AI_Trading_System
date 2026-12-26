@@ -1463,3 +1463,20 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Code and regression tests are committed on the active M4 branch. GitHub Actions validation for the latest branch head is pending; no test result is claimed for these new changes until that run completes.
 - This hardening does not close target-Windows local-model commissioning, MT5 read-only commissioning, source allowlist approval, or the complete Agent 1–4 acceptance reconciliation.
 - M4 remains open; no M5 or later milestone is authorized.
+
+
+## B.45 PostgreSQL concurrency-test synchronization scope — 2026-12-27
+
+**Scope:** corrects a test-harness synchronization defect exposed by the latest PostgreSQL CI run; production persistence behavior is unchanged.
+
+### Root cause and correction
+- The Agent 2 test's Session.scalar monkeypatch used a two-worker barrier for the initial snapshot-identity lookup.
+- That monkeypatch remained active while the test prepared its second immutable snapshot in a single Session. The preparation lookup therefore waited for a nonexistent second worker and raised BrokenBarrierError.
+- The snapshot synchronization patch is now removed immediately after the first two-worker race completes, before single-worker snapshot preparation. The feature-set barrier is installed separately only for the subsequent two-worker feature race.
+- Append-only rows remain untouched; neither the assertions nor the uniqueness-race coverage are weakened.
+- The formatting-only Ruff correction in tests/test_agents_m4.py is included in the same validation batch.
+
+### Validation status
+- Previous run [52005397495](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52005397495) passed 392 unit tests on Python 3.11, 3.12 and 3.13, but failed Ruff formatting and the PostgreSQL Agent 2 concurrency test because the snapshot barrier remained active during single-worker setup.
+- The synchronization scope and formatting have been corrected on the active M4 branch. A new complete CI run is required; no passing result is claimed until it finishes.
+- M4 remains open; no M5 or later milestone is authorized.
