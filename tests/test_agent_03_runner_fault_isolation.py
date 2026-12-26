@@ -239,3 +239,71 @@ def test_exhausted_transient_feed_isolated_from_later_healthy_source() -> None:
         assert len(rows) == 1
         assert rows[0].article_key.startswith("healthy_after_retry_exhaustion:")
     engine.dispose()
+
+
+def test_runner_fetches_every_feed_before_first_database_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.agents.agent_03_news_collector.runner as runner_module
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry(
+        (
+            _config("first_feed", "first.example.test"),
+            _config("second_feed", "second.example.test"),
+        )
+    )
+    order: list[str] = []
+
+    with Session(engine) as session:
+        original_persist = runner_module.persist_articles
+
+        def observe_persist(session, source, articles):
+            order.append(f"persist:{source.source_key}")
+            return original_persist(session, source, articles)
+
+        def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+            assert not session.in_transaction(), "feed fetch must precede all DB transactions"
+            key = "first_feed" if "first.example.test" in url else "second_feed"
+            order.append(f"fetch:{key}")
+            return _rss()
+
+        monkeypatch.setattr(runner_module, "persist_articles", observe_persist)
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=fetcher,
+        )
+        session.commit()
+
+        assert order == [
+            "fetch:first_feed",
+            "fetch:second_feed",
+            "persist:first_feed",
+            "persist:second_feed",
+        ]
+        assert (report.attempted, report.succeeded, report.failed) == (2, 2, 0)
+        assert len(session.scalars(select(NewsArticleRevision)).all()) == 2
+
+    engine.dispose()
+
+
+def test_runner_rejects_preexisting_transaction_before_network_io() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry((_config("active_tx", "active.example.test"),))
+    fetch_calls = 0
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal fetch_calls
+        fetch_calls += 1
+        return _rss()
+
+    with Session(engine) as session:
+        session.scalar(select(NewsArticleRevision).limit(1))
+        assert session.in_transaction()
+        with pytest.raises(RuntimeError, match="no active transaction"):
+            NewsCollectorRunner(session, registry).collect_all(fetcher=fetcher)
+        assert fetch_calls == 0
+
+    engine.dispose()
