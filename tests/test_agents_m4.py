@@ -1174,7 +1174,7 @@ def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
         revision.content_reference = json.dumps(corrupted, sort_keys=True)
         session.commit()
 
-        with pytest.raises(ValueError, match='content hash does not match'):
+        with pytest.raises(ValueError, match="content hash does not match"):
             NewsIntelligenceService(session, analyzer).analyze_available(
                 as_of_utc=ingested_at
             )
@@ -1223,7 +1223,7 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
                 competing_inserted = True
                 competing_summary = "Concurrent correction from another worker."
                 competing_hash = hashlib.sha256(
-                    f"{corrected_articles[0].title}\\n{competing_summary}".encode()
+                    f"{corrected_articles[0].title}\n{competing_summary}".encode()
                 ).hexdigest()
                 competing = NewsArticleRevision(
                     article_key=corrected_articles[0].article_key,
