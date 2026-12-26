@@ -171,6 +171,12 @@ class Forecast(Base):
     __tablename__ = "forecasts"
     __table_args__ = (
         UniqueConstraint("forecast_sha256", name="uq_forecast_sha256"),
+        Index(
+            "ix_forecasts_source_snapshot",
+            "source_snapshot_id",
+            "timeframe",
+            "issued_at_utc",
+        ),
         CheckConstraint(
             "horizon_bars IS NULL OR horizon_bars > 0",
             name="ck_forecast_horizon_bars_positive",

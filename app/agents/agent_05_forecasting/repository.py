@@ -94,8 +94,10 @@ class ForecastRepository:
 
         snapshot = session.get(DatasetSnapshot, source_snapshot_id)
         feature_set = session.get(FeatureSet, source_feature_set_id)
-        if snapshot is None or not SnapshotService.verify(snapshot):
-            raise ValueError("forecast source snapshot is missing or failed hash verification")
+        if snapshot is None or not isinstance(snapshot.query_spec, dict):
+            raise ValueError("forecast source snapshot is missing or invalid")
+        if not SnapshotService.verify(snapshot):
+            raise ValueError("forecast source snapshot failed hash verification")
         if feature_set is None:
             raise ValueError("forecast source feature set does not exist")
         if (
@@ -145,6 +147,7 @@ class ForecastRepository:
         def verify_existing(row: Forecast) -> None:
             if (
                 row.instrument != instrument
+                or row.horizon != f"{timeframe.value}:{horizon_bars}b"
                 or row.timeframe != timeframe.value
                 or row.forecast_kind != forecast_kind
                 or row.horizon_bars != horizon_bars

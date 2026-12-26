@@ -7,10 +7,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
 
+from app.agents.agent_02_quant_analysis.indicators import PriceBar, QuantFeatureSet
 from app.agents.agent_02_quant_analysis.service import (
     PersistedQuantAnalysis,
     QuantAnalysisService,
@@ -19,10 +20,7 @@ from app.agents.agent_05_forecasting.baseline import (
     ForecastResult,
     forecast_direction,
 )
-from app.agents.agent_05_forecasting.local_model import (
-    LocalScenarioForecaster,
-    ScenarioForecast,
-)
+from app.agents.agent_05_forecasting.local_model import ScenarioForecast
 from app.agents.agent_05_forecasting.repository import (
     ForecastRepository,
     PersistedForecast,
@@ -58,6 +56,12 @@ _TIMEFRAME_MINUTES = {
 }
 
 
+class ScenarioForecaster(Protocol):
+    def forecast(
+        self, features: QuantFeatureSet, *, horizon_bars: int = 12
+    ) -> ScenarioForecast: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Agent05Agent06Run:
     """Complete, persisted output of one point-in-time forecast/decision cycle."""
@@ -88,7 +92,7 @@ class Agent05Agent06Pipeline:
         self,
         session: Session,
         *,
-        scenario_forecaster: LocalScenarioForecaster,
+        scenario_forecaster: ScenarioForecaster,
         decision_explainer: LocalDecisionExplainer | None = None,
         proposal_policy: ProposalPolicy = ProposalPolicy(),
         forecast_repository: ForecastRepository | None = None,
@@ -111,7 +115,7 @@ class Agent05Agent06Pipeline:
         self,
         timeframe: Timeframe,
         analysis: PersistedQuantAnalysis,
-    ) -> tuple[PersistedQuantAnalysis, tuple[Any, ...]]:
+    ) -> tuple[PersistedQuantAnalysis, tuple[PriceBar, ...]]:
         features = analysis.features
         if features.timeframe is not timeframe:
             raise ValueError("Agent 2 feature timeframe does not match its mapping key")
@@ -240,7 +244,7 @@ class Agent05Agent06Pipeline:
             raise ValueError("exactly M5, M15 and H1 persisted Agent 2 analyses are required")
 
         verified: dict[Timeframe, PersistedQuantAnalysis] = {}
-        bars_by_timeframe: dict[Timeframe, tuple[Any, ...]] = {}
+        bars_by_timeframe: dict[Timeframe, tuple[PriceBar, ...]] = {}
         for timeframe in _REQUIRED_TIMEFRAMES:
             checked, bars = self._verify_analysis(timeframe, analyses[timeframe])
             verified[timeframe] = checked
@@ -262,24 +266,20 @@ class Agent05Agent06Pipeline:
             for timeframe in _REQUIRED_TIMEFRAMES
         )
         statistical_service = StatisticalForecaster()
-        statistical = tuple(
-            statistical_service.forecast(
-                instrument=instrument,
-                timeframe=timeframe,
-                bars=bars_by_timeframe[timeframe],
-                as_of_utc=as_of_utc,
-                horizon_bars=horizon_bars[timeframe],
-                data_quality_status=(
-                    value
-                    if isinstance(
-                        (value := verified[timeframe].features.values.get("data_quality_status")),
-                        str,
-                    )
-                    else None
-                ),
+        statistical_items: list[StatisticalForecast] = []
+        for timeframe in _REQUIRED_TIMEFRAMES:
+            quality_status = verified[timeframe].features.values.get("data_quality_status")
+            statistical_items.append(
+                statistical_service.forecast(
+                    instrument=instrument,
+                    timeframe=timeframe,
+                    bars=bars_by_timeframe[timeframe],
+                    as_of_utc=as_of_utc,
+                    horizon_bars=horizon_bars[timeframe],
+                    data_quality_status=quality_status if isinstance(quality_status, str) else None,
+                )
             )
-            for timeframe in _REQUIRED_TIMEFRAMES
-        )
+        statistical = tuple(statistical_items)
         scenarios = tuple(
             self._scenario_forecaster.forecast(
                 verified[timeframe].features,
