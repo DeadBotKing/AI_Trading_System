@@ -161,6 +161,7 @@ class DashboardAuthenticator:
     def __init__(self, settings: DashboardAuthSettings) -> None:
         self.settings = settings
         self._attempts: dict[str, list[float]] = {}
+        self._revoked_sessions: dict[str, int] = {}
         self._attempts_lock = Lock()
 
     def verify_credentials(self, username: str, password: str) -> bool:
@@ -226,9 +227,28 @@ class DashboardAuthenticator:
                 or expires_at - issued_at > self.settings.session_ttl_seconds
             ):
                 return None
+            fingerprint = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with self._attempts_lock:
+                expired = [
+                    key for key, expiry in self._revoked_sessions.items() if expiry <= current
+                ]
+                for key in expired:
+                    del self._revoked_sessions[key]
+                if fingerprint in self._revoked_sessions:
+                    return None
             return DashboardSession(username, csrf_token, expires_at)
         except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
             return None
+
+    def revoke_session(self, token: str | None) -> bool:
+        """Revoke a valid session until its original expiry."""
+        session = self.verify_session(token)
+        if session is None or token is None:
+            return False
+        fingerprint = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._attempts_lock:
+            self._revoked_sessions[fingerprint] = session.expires_at
+        return True
 
     def allow_login_attempt(self, client_key: str, *, now: float | None = None) -> bool:
         """Bound failed and successful login attempts per client key."""
