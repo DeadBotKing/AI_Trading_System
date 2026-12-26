@@ -13,7 +13,6 @@ from app.dashboard.auth import (
 )
 from app.dashboard.security import install_dashboard_security
 
-
 USERNAME = "local-operator"
 PASSWORD = "a-long-local-password-2026"
 
