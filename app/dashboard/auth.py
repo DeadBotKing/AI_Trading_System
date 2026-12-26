@@ -165,7 +165,10 @@ class DashboardAuthenticator:
 
     def verify_credentials(self, username: str, password: str) -> bool:
         password_ok = verify_password(password, self.settings.password_hash)
-        username_ok = hmac.compare_digest(username, self.settings.username)
+        username_ok = hmac.compare_digest(
+            username.encode("utf-8"),
+            self.settings.username.encode("utf-8"),
+        )
         return password_ok and username_ok
 
     def issue_session(self, *, now: int | None = None) -> tuple[str, str]:
