@@ -109,8 +109,7 @@ def test_dashboard_logout_revokes_cookie_from_client() -> None:
     client = _client(_authenticator())
     login = client.post("/auth/login", json={"username": USERNAME, "password": PASSWORD})
     csrf_token = login.json()["csrf_token"]
-    session_cookie = login.cookies.get("ats_session")
-    assert session_cookie
+    assert login.cookies.get("ats_session")
     logout = client.post("/auth/logout", headers={"X-CSRF-Token": csrf_token})
     assert logout.status_code == 200
     assert logout.json() == {"authenticated": False}
