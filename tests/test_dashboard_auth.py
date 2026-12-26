@@ -61,7 +61,9 @@ def test_password_hash_uses_scrypt_and_verifies_without_plaintext_storage() -> N
 
 
 def test_dashboard_requires_login_and_csrf_for_mutating_requests() -> None:
-    client = _client(_authenticator())
+    authenticator = _authenticator()
+    assert not authenticator.verify_credentials("مهرشاد", PASSWORD)
+    client = _client(authenticator)
     assert client.get("/").status_code == 200
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/auth/session").status_code == 401
