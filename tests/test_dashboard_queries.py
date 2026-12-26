@@ -4,7 +4,6 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-
 from app.dashboard.queries import (
     agent_activity,
     audit_events,
