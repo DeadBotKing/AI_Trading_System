@@ -1294,3 +1294,24 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - The full Agent 1–4 acceptance matrix still needs final reconciliation against every contract and documented failure mode.
 - Operator-approved live news-source allowlist/terms and target-Windows MT5/local-model commissioning remain external gates.
 - No M5 or later milestone is authorized.
+
+## B.38 M4 Agent 3 retry-exhaustion source isolation — 2026-12-26
+
+**Scope:** verifies that a feed which remains unavailable after all configured transient retries does not prevent subsequent healthy feeds from being collected.
+
+### Test added
+- The first configured source raises a transient transport error on all three permitted attempts.
+- The runner records one source failure after retry exhaustion, proceeds to the next source, and persists the healthy source's article.
+- Assertions verify the exact attempt counts (3 for the unavailable source, 1 for the healthy source), batch totals, failure attribution and absence of partial data from the failed source.
+
+### Validation
+- Implementation commit: [bb468e0](https://github.com/DeadBotKing/AI_Trading_System/commit/bb468e00f65f7f087aa81ba89ec22d07a3493d38).
+- GitHub Actions run: [51967230875](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51967230875) — successful.
+- Windows Python 3.11, 3.12 and 3.13: 382 passed, 7 skipped, 1 warning on each version.
+- PostgreSQL migration/integration job: 7 passed.
+- Ruff lint, Ruff format, dashboard JavaScript syntax validation and strict mypy: successful.
+
+### Remaining M4 scope
+- Agent 3's retry, malformed-feed isolation, persistence-failure propagation, idempotency and committed-batch restart paths now have explicit regression coverage. A crash before the caller commits still relies on transaction rollback; no durable scheduler/lease mechanism is claimed.
+- The complete Agent 1–4 acceptance matrix and target-environment gates remain open.
+- No M5 or later milestone is authorized.
