@@ -10,11 +10,12 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
-from app.agents.agent_03_news_collector.rss import NewsSourceConfig
+from app.agents.agent_03_news_collector.rss import NewsSourceConfig, parse_feed
 from app.agents.agent_03_news_collector.service import (
     NewsIngestionReport,
     TransientNewsFeedError,
-    collect_feed,
+    fetch_feed_payload,
+    ingest_feed,
 )
 
 
@@ -52,11 +53,11 @@ class NewsCollectorRunner:
         retry_backoff_seconds: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> NewsCollectionBatchReport:
-        """Collect every enabled source with bounded exponential transport retries.
+        """Fetch outside database transactions and persist each feed atomically.
 
         retry_attempts counts retries after the first request. Only failures
-        explicitly classified as transient by the transport layer are retried;
-        malformed feeds, invalid configuration and unsafe redirects fail once.
+        explicitly classified as transient by the transport layer are retried.
+        Network waits never hold a database transaction or savepoint open.
         """
         if not 0 <= retry_attempts <= 5:
             raise ValueError("retry_attempts must be between 0 and 5")
@@ -69,14 +70,20 @@ class NewsCollectorRunner:
         for source in sources:
             for attempt in range(retry_attempts + 1):
                 try:
+                    payload = fetch_feed_payload(
+                        source,
+                        timeout_seconds=timeout_seconds,
+                        max_bytes=max_bytes,
+                        fetcher=fetcher,
+                    )
+                    # Parsing and persistence are bounded by a per-source savepoint;
+                    # a malformed feed cannot poison successful earlier/later feeds.
                     with self._session.begin_nested():
-                        report = collect_feed(
+                        report = ingest_feed(
                             self._session,
                             source,
+                            payload,
                             ingested_at_utc=ingested_at_utc,
-                            timeout_seconds=timeout_seconds,
-                            max_bytes=max_bytes,
-                            fetcher=fetcher,
                         )
                     reports.append(report)
                     break
