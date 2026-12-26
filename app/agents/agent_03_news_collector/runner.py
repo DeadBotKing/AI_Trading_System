@@ -10,7 +10,12 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
-from app.agents.agent_03_news_collector.rss import NewsFeedError, NewsSourceConfig, parse_feed
+from app.agents.agent_03_news_collector.rss import (
+    CollectedNewsArticle,
+    NewsFeedError,
+    NewsSourceConfig,
+    parse_feed,
+)
 from app.agents.agent_03_news_collector.service import (
     NewsIngestionReport,
     TransientNewsFeedError,
@@ -72,7 +77,7 @@ class NewsCollectorRunner:
 
         reports: list[NewsIngestionReport] = []
         errors: list[NewsSourceFailure] = []
-        pending_articles: list[tuple[NewsSourceConfig, tuple[object, ...]]] = []
+        pending_articles: list[tuple[NewsSourceConfig, tuple[CollectedNewsArticle, ...]]] = []
         sources: tuple[NewsSourceConfig, ...] = self._registry.enabled_sources
         for source in sources:
             payload: bytes | None = None
