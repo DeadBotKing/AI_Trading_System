@@ -189,7 +189,7 @@ class MasterSupervisorService:
         now_utc: datetime,
         max_results: int = 5,
     ) -> dict[str, Any]:
-        """Search public sources, synthesize cited lessons and append an immutable research brief."""
+        """Search public sources, synthesize cited lessons, and append an immutable brief."""
         evidence = self.research_web(query, now_utc=now_utc, max_results=max_results)
         if not evidence:
             raise WebResearchError("public search returned no usable HTTPS evidence")
