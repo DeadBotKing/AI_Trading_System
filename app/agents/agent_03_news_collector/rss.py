@@ -119,7 +119,10 @@ def parse_feed(
         identity = (stable_identity or url or title).strip()
         if not identity or not title:
             raise NewsFeedError("feed item requires a title and stable identity")
-        digest = hashlib.sha256((title + "\n" + summary).encode("utf-8")).hexdigest()
+        # Persist and hash the exact same normalized summary. Agent 4 verifies
+        # the immutable stored title/summary pair before analysis or cache reuse.
+        normalized_summary = re.sub(r"\s+", " ", summary)
+        digest = hashlib.sha256((title + "\n" + normalized_summary).encode("utf-8")).hexdigest()
         key = f"{config.source_key}:{hashlib.sha256(identity.encode('utf-8')).hexdigest()}"
         articles.append(
             CollectedNewsArticle(
@@ -127,7 +130,7 @@ def parse_feed(
                 source_key=config.source_key,
                 provider=config.provider,
                 title=title,
-                summary=re.sub(r"\s+", " ", summary),
+                summary=normalized_summary,
                 url=url,
                 language=language,
                 published_at_utc=published_at,

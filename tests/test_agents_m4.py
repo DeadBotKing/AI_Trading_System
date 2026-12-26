@@ -1,5 +1,6 @@
 """Integration tests for the first M4 implementations (Agents 1–4)."""
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -112,6 +113,22 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
     assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     assert articles[0].ingested_at_utc == ingested
     assert len(articles[0].content_hash) == 64
+
+
+def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
+    raw_summary = "  Policy   rate\\n remains   unchanged.  "
+    payload = _rss(raw_summary)
+    article = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )[0]
+
+    assert article.summary == "Policy rate remains unchanged."
+    expected = hashlib.sha256(
+        f"{article.title}\\n{article.summary}".encode("utf-8")
+    ).hexdigest()
+    assert article.content_hash == expected
 
 
 def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:

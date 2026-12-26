@@ -1480,3 +1480,21 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Previous run [52005397495](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52005397495) passed 392 unit tests on Python 3.11, 3.12 and 3.13, but failed Ruff formatting and the PostgreSQL Agent 2 concurrency test because the snapshot barrier remained active during single-worker setup.
 - The synchronization scope and formatting have been corrected on the active M4 branch. A new complete CI run is required; no passing result is claimed until it finishes.
 - M4 remains open; no M5 or later milestone is authorized.
+
+
+## B.46 Agent 3 normalized-content hash consistency — 2026-12-27
+
+**Scope:** closes a data-integrity mismatch between RSS normalization/persistence and Agent 4's mandatory stored-content verification.
+
+### Root cause
+- Agent 3 previously calculated `content_hash` from the raw RSS summary, then normalized whitespace before returning and persisting the article.
+- Agent 4 correctly recalculates the hash from the persisted title and summary. For feeds with repeated spaces, tabs or line breaks, the persisted bytes therefore differed from the original hash and Agent 4 rejected an otherwise valid article.
+
+### Correction and regression coverage
+- Normalize the summary once, calculate the content hash from that normalized value, and persist the exact same value.
+- Add a regression test with leading/trailing whitespace, repeated spaces and a line break; assert the hash matches the normalized title/summary pair.
+- This preserves Agent 4's fail-closed integrity check; it does not weaken validation or rewrite historical article revisions.
+
+### Validation status
+- Code, regression test and this record are committed together on the active M4 branch.
+- GitHub Actions must complete against the new commit before this change is considered validated. M4 remains open; no M5 or later milestone is authorized.
