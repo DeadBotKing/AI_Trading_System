@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+import pytest
 from fastapi.testclient import TestClient
 
 from app.dashboard.auth import (
     DashboardAuthSettings,
     DashboardAuthenticator,
     hash_password,
+    verify_password,
 )
 from app.dashboard.security import install_dashboard_security
 
@@ -46,14 +48,8 @@ def test_password_hash_uses_scrypt_and_verifies_without_plaintext_storage() -> N
     verifier = hash_password(PASSWORD, salt=b"dashboard-test-salt")
     assert verifier.startswith("scrypt$16384$8$1$")
     assert PASSWORD not in verifier
-    assert verify_password_for_test(PASSWORD, verifier)
-    assert not verify_password_for_test("wrong-password", verifier)
-
-
-def verify_password_for_test(password: str, verifier: str) -> bool:
-    from app.dashboard.auth import verify_password
-
-    return verify_password(password, verifier)
+    assert verify_password(PASSWORD, verifier)
+    assert not verify_password("wrong-password", verifier)
 
 
 def test_dashboard_requires_login_and_csrf_for_mutating_requests() -> None:
@@ -115,10 +111,6 @@ def test_session_signature_and_expiry_are_verified() -> None:
 
 
 def test_password_hash_rejects_weak_passwords_and_unbounded_parameters() -> None:
-    import pytest
-
-    from app.dashboard.auth import verify_password
-
     with pytest.raises(ValueError, match="at least 12"):
         hash_password("short")
     assert not verify_password(PASSWORD, "scrypt$999999999$8$1$bad$bad")
