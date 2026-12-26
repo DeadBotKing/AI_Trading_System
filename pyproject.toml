@@ -34,6 +34,9 @@ workspace = [
   "python-dotenv>=1,<2",
 ]
 
+[tool.setuptools.package-data]
+"app.dashboard" = ["static/*.html", "static/*.css", "static/*.js"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
