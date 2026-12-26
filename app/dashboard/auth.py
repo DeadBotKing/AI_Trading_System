@@ -15,6 +15,7 @@ import json
 import secrets
 import time
 from collections.abc import Mapping
+from threading import Lock
 from dataclasses import dataclass
 from typing import Any
 
@@ -67,8 +68,7 @@ def hash_password(password: str, *, salt: bytes | None = None) -> str:
     )
 
 
-def verify_password(password: str, verifier: str) -> bool:
-    """Verify only the fixed, bounded scrypt parameter set generated above."""
+def _decode_password_verifier(verifier: str) -> tuple[bytes, bytes] | None:
     try:
         algorithm, n_raw, r_raw, p_raw, salt_raw, digest_raw = verifier.split("$")
         if (
@@ -77,11 +77,23 @@ def verify_password(password: str, verifier: str) -> bool:
             or int(r_raw) != _PASSWORD_R
             or int(p_raw) != _PASSWORD_P
         ):
-            return False
+            return None
         salt = _b64decode(salt_raw)
         expected = _b64decode(digest_raw)
         if len(salt) < _SALT_BYTES or len(expected) != _PASSWORD_DKLEN:
-            return False
+            return None
+        return salt, expected
+    except (ValueError, TypeError, UnicodeError):
+        return None
+
+
+def verify_password(password: str, verifier: str) -> bool:
+    """Verify only the fixed, bounded scrypt parameter set generated above."""
+    decoded = _decode_password_verifier(verifier)
+    if decoded is None or not isinstance(password, str):
+        return False
+    salt, expected = decoded
+    try:
         actual = hashlib.scrypt(
             password.encode("utf-8"),
             salt=salt,
@@ -90,9 +102,9 @@ def verify_password(password: str, verifier: str) -> bool:
             p=_PASSWORD_P,
             dklen=_PASSWORD_DKLEN,
         )
-        return hmac.compare_digest(actual, expected)
     except (ValueError, TypeError, UnicodeError):
         return False
+    return hmac.compare_digest(actual, expected)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,24 +127,10 @@ class DashboardAuthSettings:
         secret = environ.get("DASHBOARD_SESSION_SECRET", "").strip()
         if not username:
             raise DashboardAuthConfigurationError("DASHBOARD_USERNAME must be configured")
-        if not password_hash or not verify_password("configuration-check-only", password_hash):
-            # A verifier cannot be validated without its password; validate its structure instead.
-            try:
-                algorithm, n_raw, r_raw, p_raw, salt_raw, digest_raw = password_hash.split("$")
-                structurally_valid = (
-                    algorithm == "scrypt"
-                    and int(n_raw) == _PASSWORD_N
-                    and int(r_raw) == _PASSWORD_R
-                    and int(p_raw) == _PASSWORD_P
-                    and len(_b64decode(salt_raw)) >= _SALT_BYTES
-                    and len(_b64decode(digest_raw)) == _PASSWORD_DKLEN
-                )
-            except (ValueError, TypeError):
-                structurally_valid = False
-            if not structurally_valid:
-                raise DashboardAuthConfigurationError(
-                    "DASHBOARD_PASSWORD_HASH must be a valid scrypt verifier"
-                )
+        if not password_hash or _decode_password_verifier(password_hash) is None:
+            raise DashboardAuthConfigurationError(
+                "DASHBOARD_PASSWORD_HASH must be a valid scrypt verifier"
+            )
         if len(secret.encode("utf-8")) < 32:
             raise DashboardAuthConfigurationError(
                 "DASHBOARD_SESSION_SECRET must contain at least 32 bytes"
@@ -163,6 +161,7 @@ class DashboardAuthenticator:
     def __init__(self, settings: DashboardAuthSettings) -> None:
         self.settings = settings
         self._attempts: dict[str, list[float]] = {}
+        self._attempts_lock = Lock()
 
     def verify_credentials(self, username: str, password: str) -> bool:
         password_ok = verify_password(password, self.settings.password_hash)
@@ -232,10 +231,21 @@ class DashboardAuthenticator:
         """Bound failed and successful login attempts per client key."""
         current = time.monotonic() if now is None else now
         cutoff = current - self.settings.login_window_seconds
-        attempts = [item for item in self._attempts.get(client_key, []) if item > cutoff]
-        if len(attempts) >= self.settings.max_login_attempts:
+        with self._attempts_lock:
+            attempts = [item for item in self._attempts.get(client_key, []) if item > cutoff]
+            if len(attempts) >= self.settings.max_login_attempts:
+                self._attempts[client_key] = attempts
+                return False
+            if client_key not in self._attempts and len(self._attempts) >= 1024:
+                self._attempts = {
+                    key: [item for item in values if item > cutoff]
+                    for key, values in self._attempts.items()
+                }
+                self._attempts = {
+                    key: values for key, values in self._attempts.items() if values
+                }
+                if len(self._attempts) >= 1024:
+                    return False
+            attempts.append(current)
             self._attempts[client_key] = attempts
-            return False
-        attempts.append(current)
-        self._attempts[client_key] = attempts
-        return True
+            return True
