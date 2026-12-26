@@ -1193,3 +1193,34 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - The Agent 3 → Agent 4 no-LLM abstention/cache path is covered by B.32. Normal local-model output persistence, malformed-feed/provider failure recovery and concurrency/restart behavior still require a complete acceptance audit.
 - Operator-approved live news-source terms/allowlist and target-machine local-model commissioning remain open.
 - No M5 or later milestone is authorized by this record.
+## B.34 M4 Agent 3 → Agent 4 local-model persistence lifecycle — 2026-12-26
+
+**Scope:** verified the normal local-model path through the real OpenAI-compatible adapter, Agent 4 validation, persisted assessment, cache reuse and source-metadata invalidation. The HTTP boundary is mocked in CI; no target-machine model is claimed to have been commissioned.
+
+### Test added
+- Ingests a timestamped RSS item through Agent 3 and persists its article revision.
+- Constructs Agent 4 using the environment-backed factory with an explicit loopback endpoint and model identifier.
+- Exercises the production OpenAI-compatible adapter request shape (chat completions, JSON-object response format, deterministic temperature) using a deterministic local HTTP fixture.
+- Validates the returned model payload against Agent 4's schema and exact article evidence.
+- Verifies persistence of an analyzed assessment with the pinned model version.
+- Verifies that an identical repeat reuses the assessment without a second model call.
+- Changes the persisted source trust metadata and verifies the metadata hash invalidates the old cache entry, invokes analysis again, and appends a second assessment carrying the updated trust basis.
+- Verifies model-generated source reliability is not accepted as calibrated evidence: persisted value remains the conservative uncalibrated default.
+
+### Validation and correction history
+- Initial implementation commit: [a13d49c](https://github.com/DeadBotKing/AI_Trading_System/commit/a13d49c511793a3f6e02fe401b8f94844875e394).
+- First CI exposed a test-fixture NameError; replaced the local response class with a deterministic context-manager mock.
+- The next CI run exposed a formatting-only issue; applied the exact Ruff spacing/line-wrap correction.
+- Final commit: [fe956e3](https://github.com/DeadBotKing/AI_Trading_System/commit/fe956e3ddefa1516addebc3e8899023e9e517f5a).
+- Final GitHub Actions run [51961331134](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51961331134) completed successfully.
+- Windows Python 3.11: **379 passed, 6 skipped, 1 warning**.
+- Windows Python 3.12: **379 passed, 6 skipped, 1 warning**.
+- Windows Python 3.13: **379 passed, 6 skipped, 1 warning**.
+- PostgreSQL migrations/integration: **6 passed**.
+- Ruff lint, Ruff format and strict mypy passed in all Windows matrix jobs.
+
+### Remaining M4 scope
+- This validates the normal Agent 3 → Agent 4 model-backed persistence lifecycle with a mocked local endpoint. It does not validate the actual model's analytical quality, latency, context limits or Windows runtime.
+- The next code-level focus is failure/restart/concurrency behavior for news collection and assessment persistence, plus a final contract audit across Agents 1–4.
+- The operator-approved news-source allowlist/terms and target-machine MT5/local-model commissioning remain open.
+- No M5 or later milestone is authorized by this record.
