@@ -1098,13 +1098,13 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 ### Changes delivered
 - Agent 1 now completes the requested MT5 metadata/history reads for all symbol/timeframe pairs before starting database persistence. The bridge exposes separate fetch and persistence functions; the collector no longer performs later broker requests while an earlier pair's persistence transaction is open.
 - Agent 3 now separates transport, XML parsing and database persistence. Only explicitly transient transport errors are retried; malformed feed payloads are isolated per source; persistence/database/programming failures propagate instead of being misreported as feed failures. Network waits remain outside savepoints.
-- Agent 4 now supports an explicit `LOCAL_LLM_ENABLED=false` degraded mode. It emits a structured `abstained` assessment with unknown direction, uncertain sentiment, maximum uncertainty and no fabricated evidence; it does not require or contact a model endpoint in this mode.
-- Added regression coverage for Agent 1 fetch-before-persist ordering, Agent 3 malformed-feed continuation and persistence-error propagation, and Agent 4 no-LLM abstention/configuration validation.
+- Agent 4 now supports an explicit `LOCAL_LLM_ENABLED=false` degraded mode. It emits a structured `abstained` assessment with unknown direction, uncertain sentiment, maximum uncertainty and no fabricated evidence; it does not require or contact a model endpoint in this mode. Invalid model schemas, fabricated evidence spans and unavailable local-model endpoints also produce explicit abstentions with machine-readable reasons instead of aborting the news-analysis batch.
+- Added regression coverage for Agent 1 fetch-before-persist ordering, Agent 3 malformed-feed continuation and persistence-error propagation, and Agent 4 no-LLM, schema-invalid, evidence-invalid and provider-unavailable abstention paths.
 - Updated `.env.example` with the explicit Agent 4 local-LLM enable switch.
 
 ### Validation
-- GitHub Actions run [51952913108](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51952913108) completed successfully.
-- Windows Python 3.11, 3.12 and 3.13: **373 passed, 6 skipped** in each matrix job; Ruff lint, Ruff format and strict mypy passed.
+- GitHub Actions run [51953372603](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51953372603) completed successfully.
+- Windows Python 3.11, 3.12 and 3.13: **375 passed, 6 skipped** in each matrix job; Ruff lint, Ruff format and strict mypy passed.
 - PostgreSQL migration/integration job passed, including append-only schema/guard verification.
 - The six skipped tests in the Windows jobs require `DATABASE_URL`; PostgreSQL-specific validation ran in its dedicated CI job.
 - CI uses deterministic fixtures/mocks. Real broker terminal reads, live provider feed terms/reachability, and local-model runtime quality remain **NOT VALIDATED ON TARGET WINDOWS**.
