@@ -372,7 +372,7 @@ def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None
             published_at_utc=now - timedelta(seconds=5),
             ingested_at_utc=now,
             content_hash=hashlib.sha256(
-                b"Concurrency test headline\\nPolicy rate remains unchanged."
+                b"Concurrency test headline\nPolicy rate remains unchanged."
             ).hexdigest(),
             status="active",
             content_reference=json.dumps(
