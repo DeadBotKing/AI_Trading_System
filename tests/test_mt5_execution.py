@@ -283,4 +283,3 @@ def test_mt5_execution_rejects_disabled_account_trading_permission() -> None:
 
     assert module.order_send_calls == 0
     assert module.shutdown_called
-
