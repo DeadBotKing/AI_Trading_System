@@ -23,9 +23,7 @@ _REVIEW_SCHEMA_VERSION = "supervisor-review-v1"
 _MAX_CONTEXT_BYTES = 100_000
 _AGENT_ID_PATTERN = r"^(agent_0[1-9]|agent_10|master_supervisor|system)$"
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_AUTHORITY = (
-    "advisory_only_no_order_execution_no_risk_approval_no_configuration_or_code_mutation"
-)
+_AUTHORITY = "advisory_only_no_order_execution_no_risk_approval_no_configuration_or_code_mutation"
 
 
 class SupervisorReviewStage(StrEnum):
@@ -271,9 +269,7 @@ class SupervisorStructuredReviewService:
         )
         review = SupervisorReviewOutput.model_validate(result)
         cited_refs = {
-            reference
-            for finding in review.findings
-            for reference in finding.evidence_refs
+            reference for finding in review.findings for reference in finding.evidence_refs
         } | {
             reference
             for recommendation in review.recommendations
