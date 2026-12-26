@@ -1439,3 +1439,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - The preceding run [52004585230](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52004585230) passed unit tests and PostgreSQL integration but failed the Ruff formatting gate because of an extra trailing blank line in `tests/test_postgres_migrations.py`. That file ending has been normalized; the new run must confirm the complete matrix.
 - This is database concurrency coverage only; it does not replace target-Windows MT5 commissioning, local-model runtime/quality validation, or final Agent 1–4 acceptance reconciliation.
 - M4 remains open; no M5 or later milestone is authorized.
+
+## B.44 Agent 4 cache-integrity and transient-model recovery hardening — 2026-12-26
+
+**Scope:** closes two cache-lifecycle defects found during the Agent 4 persistence audit. This remains M4.
+
+### Integrity-before-cache invariant
+- Agent 4 now parses the persisted article payload and recomputes SHA-256 over the stored title and summary before it looks up or reuses any `NewsAssessment`.
+- A content reference modified after an earlier successful assessment therefore fails closed even when a matching assessment already exists. Cache reuse can no longer conceal post-assessment tampering.
+
+### Transient abstention retry policy
+- Successfully analyzed assessments remain reusable when the source-metadata hash matches.
+- An intentional `llm_disabled` abstention remains reusable because inference is explicitly disabled by configuration.
+- `local_model_unavailable`, invalid-model-output and evidence-validation abstentions are retained as audit records but are not treated as durable cache hits. A later run can retry inference after a transient outage or model-output failure.
+- Once a subsequent attempt succeeds, later runs reuse the latest valid analyzed assessment instead of repeatedly calling the provider.
+
+### Regression coverage
+- Added a test that first creates a valid assessment, tampers with the persisted article content, and proves the next call rejects the content before returning a cache hit or calling the model again.
+- Added a recovery test in which the provider fails once with `LocalModelError`, succeeds on the next attempt, and is called no further times after the successful assessment is committed.
+- B.43 separately covers deterministic PostgreSQL uniqueness contention for Agent 2 snapshot and feature-set creation.
+
+### Validation status
+- Code and regression tests are committed on the active M4 branch. GitHub Actions validation for the latest branch head is pending; no test result is claimed for these new changes until that run completes.
+- This hardening does not close target-Windows local-model commissioning, MT5 read-only commissioning, source allowlist approval, or the complete Agent 1–4 acceptance reconciliation.
+- M4 remains open; no M5 or later milestone is authorized.
