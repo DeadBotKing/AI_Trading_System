@@ -658,6 +658,12 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         snapshot_id, feature_set_id, sample_size = first_result
         assert sample_size == 60
 
+        # Restrict the snapshot barrier to the two-worker race above. Snapshot
+        # preparation below is intentionally single-worker and must not wait
+        # for a second participant.
+        monkeypatch.undo()
+        original_scalar = Session.scalar
+
         # The first phase deterministically exercises the unique-key race for
         # DatasetSnapshot. Keep all append-only rows intact. Prepare a second
         # immutable snapshot at a later as-of boundary so the FeatureSet race
@@ -694,9 +700,7 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
             prepared_snapshot_id = prepared_snapshot.id
             snapshot_session.commit()
 
-        monkeypatch.undo()
         both_feature_lookups_ready = Barrier(2)
-        original_scalar = Session.scalar
 
         def synchronize_initial_feature_lookup(
             session: Session,
