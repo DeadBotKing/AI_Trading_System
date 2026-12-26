@@ -271,8 +271,6 @@ def test_postgres_closed_bar_reconciliation_is_append_only_and_replay_safe() -> 
         assert history[1].source_metadata["bar_status"] == "closed"
     engine.dispose()
 
-
-
 def test_forecasts_are_append_only_and_bound_to_feature_snapshots() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     now = datetime.now(UTC)
