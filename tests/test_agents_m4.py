@@ -116,7 +116,7 @@ def test_agent_3_parses_rss_and_preserves_publication_and_ingestion_times() -> N
 
 
 def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
-    raw_summary = "  Policy   rate\\n remains   unchanged.  "
+    raw_summary = "  Policy   rate\n remains   unchanged.  "
     payload = _rss(raw_summary)
     article = parse_feed(
         _news_config(),
@@ -126,7 +126,7 @@ def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
 
     assert article.summary == "Policy rate remains unchanged."
     expected = hashlib.sha256(
-        f"{article.title}\\n{article.summary}".encode("utf-8")
+        f"{article.title}\n{article.summary}".encode("utf-8")
     ).hexdigest()
     assert article.content_hash == expected
 
