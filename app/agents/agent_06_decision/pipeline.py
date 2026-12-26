@@ -6,7 +6,6 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
@@ -30,7 +29,6 @@ from app.agents.agent_05_forecasting.statistical import (
     StatisticalForecaster,
 )
 from app.agents.agent_06_decision.engine import DecisionResult
-from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.agents.agent_06_decision.local_assessment import (
     DecisionNarrative,
     LocalDecisionExplainer,
@@ -43,6 +41,7 @@ from app.agents.agent_06_decision.repository import (
     PersistedTradeProposal,
     TradeProposalRepository,
 )
+from app.agents.agent_06_decision.scenario_consensus import decide_with_scenarios
 from app.data.models import DatasetSnapshot, FeatureSet
 from app.data.snapshots import SnapshotService
 from app.domain.contracts import MarketQuote, TradeDecision
@@ -94,14 +93,16 @@ class Agent05Agent06Pipeline:
         *,
         scenario_forecaster: ScenarioForecaster,
         decision_explainer: LocalDecisionExplainer | None = None,
-        proposal_policy: ProposalPolicy = ProposalPolicy(),
+        proposal_policy: ProposalPolicy | None = None,
         forecast_repository: ForecastRepository | None = None,
         proposal_repository: TradeProposalRepository | None = None,
     ) -> None:
         self._session = session
         self._scenario_forecaster = scenario_forecaster
         self._decision_explainer = decision_explainer
-        self._proposal_policy = proposal_policy
+        self._proposal_policy = (
+            proposal_policy if proposal_policy is not None else ProposalPolicy()
+        )
         self._forecast_repository = forecast_repository or ForecastRepository()
         self._proposal_repository = proposal_repository or TradeProposalRepository()
 
