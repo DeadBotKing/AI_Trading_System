@@ -1405,3 +1405,22 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - This verifies the Agent 2 rollback/restart lifecycle under an explicit outer transaction; it does not replace a PostgreSQL-specific concurrent Agent 2 feature-persistence test.
 - The complete Agent 1–4 acceptance matrix, target-Windows MT5/local-model commissioning, and operator approval of the RSS source allowlist/terms remain open.
 - No M5 or later milestone is authorized.
+
+
+## B.42 Agent 2 PostgreSQL concurrent persistence convergence — 2026-12-26
+
+**Scope:** adds a PostgreSQL-only integration test using two independent SQLAlchemy Sessions and worker threads against the same 60 closed, point-in-time bars.
+
+### Test behavior
+- Seeds an isolated instrument and 60 closed M5 bars.
+- Synchronizes both workers immediately before immutable snapshot creation so neither can rely on a pre-existing snapshot lookup.
+- Runs Agent 2 `analyze_and_persist` in independent transactions.
+- Requires both workers to converge on identical snapshot and feature-set identifiers and the same 60-bar sample.
+- Verifies exactly one matching snapshot and one feature set exist, the snapshot hash verifies, and the feature set references that snapshot.
+- Uses bounded barrier/future waits and a unique per-run instrument to avoid cross-run fixture collisions.
+
+### Validation status
+- Added to the PostgreSQL-only integration suite; it is expected to run in the dedicated PostgreSQL CI job, not the Windows SQLite matrix.
+- CI result is pending until the workflow for this commit completes. This test does not constitute target-Windows MT5 commissioning or validate live broker data.
+- M4 remains open; no later milestone is authorized.
+
