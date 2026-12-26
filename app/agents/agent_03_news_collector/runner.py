@@ -71,9 +71,7 @@ class NewsCollectorRunner:
             raise ValueError("retry_backoff_seconds must be between 0 and 30")
 
         if self._session.in_transaction():
-            raise RuntimeError(
-                "NewsCollectorRunner requires a session with no active transaction"
-            )
+            raise RuntimeError("NewsCollectorRunner requires a session with no active transaction")
 
         reports: list[NewsIngestionReport] = []
         errors: list[NewsSourceFailure] = []
