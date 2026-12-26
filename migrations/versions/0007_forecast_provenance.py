@@ -15,9 +15,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column("forecasts", sa.Column("source_snapshot_id", sa.BigInteger(), nullable=True))
-    op.add_column(
-        "forecasts", sa.Column("source_feature_set_id", sa.BigInteger(), nullable=True)
-    )
+    op.add_column("forecasts", sa.Column("source_feature_set_id", sa.BigInteger(), nullable=True))
     op.add_column("forecasts", sa.Column("timeframe", sa.String(length=8), nullable=True))
     op.add_column("forecasts", sa.Column("forecast_kind", sa.String(length=24), nullable=True))
     op.add_column("forecasts", sa.Column("horizon_bars", sa.Integer(), nullable=True))

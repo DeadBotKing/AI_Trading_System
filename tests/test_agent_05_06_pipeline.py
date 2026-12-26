@@ -29,9 +29,7 @@ class FakeScenarioForecaster:
     def __init__(self, *, fail_timeframe: str | None = None) -> None:
         self.fail_timeframe = fail_timeframe
 
-    def forecast(
-        self, features: QuantFeatureSet, *, horizon_bars: int = 12
-    ) -> ScenarioForecast:
+    def forecast(self, features: QuantFeatureSet, *, horizon_bars: int = 12) -> ScenarioForecast:
         if features.timeframe.value == self.fail_timeframe:
             raise RuntimeError("local model unavailable")
         close = features.values["last_close"]
@@ -137,12 +135,8 @@ def test_agent_05_06_pipeline_persists_three_forecast_types_and_trade_proposal()
         assert len(session.scalars(select(Forecast)).all()) == 9
         proposals = session.scalars(select(TradeProposalRecord)).all()
         assert len(proposals) == 1
-        assert all(
-            item.source_snapshot_id for item in session.scalars(select(Forecast)).all()
-        )
-        assert any(
-            value.startswith("source_snapshot:M5:") for value in result.proposal.provenance
-        )
+        assert all(item.source_snapshot_id for item in session.scalars(select(Forecast)).all())
+        assert any(value.startswith("source_snapshot:M5:") for value in result.proposal.provenance)
     engine.dispose()
 
 

@@ -198,6 +198,7 @@ def test_feature_sets_are_unique_and_append_only() -> None:
         session.rollback()
     engine.dispose()
 
+
 def test_postgres_closed_bar_reconciliation_is_append_only_and_replay_safe() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     symbol = f"CI{uuid4().hex[:12]}"
