@@ -214,7 +214,7 @@ def test_agent_4_validates_model_output_and_exact_evidence_spans() -> None:
     assert result.evidence_spans == ("rates remain unchanged",)
 
 
-def test_agent_4_rejects_evidence_not_found_in_article() -> None:
+def test_agent_4_abstains_when_evidence_is_not_present_in_article() -> None:
     class Provider:
         def analyze(
             self,
@@ -237,13 +237,82 @@ def test_agent_4_rejects_evidence_not_found_in_article() -> None:
             }
 
     analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="exact substrings"):
-        analyzer.analyze(
-            article_key="wire:123",
-            title="Headline",
-            text="Actual source text.",
-            assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
-        )
+    result = analyzer.analyze(
+        article_key="wire:123",
+        title="Headline",
+        text="Actual source text.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "evidence_validation_failed"
+    assert result.direction == "unknown"
+    assert result.uncertainty == 1
+    assert result.evidence_spans == ()
+
+
+def test_agent_4_abstains_on_schema_invalid_model_output() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "event_category": "macro",
+                "sentiment": "neutral",
+                "direction": "not-a-valid-direction",
+                "impact_magnitude": "0.1",
+                "expected_horizon": "unknown",
+                "source_reliability": "0.5",
+                "freshness": "1",
+                "uncertainty": "0.8",
+                "evidence_spans": [],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:invalid-schema",
+        title="Headline",
+        text="Actual source text.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "invalid_model_output"
+    assert result.direction == "unknown"
+    assert result.uncertainty == 1
+
+
+def test_agent_4_abstains_when_local_model_provider_is_unavailable() -> None:
+    from app.adapters.llm.openai_compatible import LocalModelError
+
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            raise LocalModelError("local model offline")
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:offline",
+        title="Headline",
+        text="Actual source text.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "local_model_unavailable"
+    assert result.direction == "unknown"
+    assert result.evidence_spans == ()
 
 
 def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() -> None:
