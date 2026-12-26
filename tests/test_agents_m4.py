@@ -1181,3 +1181,89 @@ def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
         assert len(session.scalars(select(NewsAssessment)).all()) == 0
 
     engine.dispose()
+
+
+def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hashlib
+    import json
+
+    from app.agents.agent_03_news_collector.service import persist_articles
+    from app.data.repositories import DuplicateRecord, NewsRepository
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+    original_append = NewsRepository.append_revision
+    competing_inserted = False
+
+    with Session(engine) as session:
+        initial = ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        assert initial.inserted == 1
+        corrected_articles = parse_feed(
+            _news_config(),
+            _rss("Policy rate increased by 0.25 percentage points."),
+            ingested_at_utc=ingested_at,
+        )
+
+        def append_with_competing_revision(
+            repository: NewsRepository, article: object
+        ) -> NewsArticleRevision:
+            nonlocal competing_inserted
+            if not competing_inserted:
+                competing_inserted = True
+                competing_summary = "Concurrent correction from another worker."
+                competing_hash = hashlib.sha256(
+                    f"{corrected_articles[0].title}\\n{competing_summary}".encode()
+                ).hexdigest()
+                competing = NewsArticleRevision(
+                    article_key=corrected_articles[0].article_key,
+                    revision_no=2,
+                    source_id=session.scalar(select(NewsSource.id)),
+                    published_at_utc=corrected_articles[0].published_at_utc,
+                    ingested_at_utc=corrected_articles[0].ingested_at_utc,
+                    corrected_at_utc=corrected_articles[0].ingested_at_utc,
+                    language=corrected_articles[0].language,
+                    url=corrected_articles[0].url,
+                    content_hash=competing_hash,
+                    status="active",
+                    content_reference=json.dumps(
+                        {
+                            "title": corrected_articles[0].title,
+                            "summary": competing_summary,
+                            "provider": corrected_articles[0].provider,
+                            "source_kind": "news",
+                        },
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                )
+                repository._session.add(competing)
+                repository._session.flush()
+                raise DuplicateRecord("simulated concurrent revision insert")
+            return original_append(repository, article)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(NewsRepository, "append_revision", append_with_competing_revision)
+        report = persist_articles(session, _news_config(), corrected_articles)
+        session.commit()
+
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert (report.inserted, report.revisions, report.unchanged) == (1, 1, 0)
+        assert [revision.revision_no for revision in revisions] == [1, 2, 3]
+        assert revisions[1].content_hash != corrected_articles[0].content_hash
+        assert revisions[2].content_hash == corrected_articles[0].content_hash
+        assert revisions[2].content_reference is not None
+        stored_content = json.loads(revisions[2].content_reference)
+        assert stored_content["summary"] == corrected_articles[0].summary
+
+    engine.dispose()
