@@ -10,12 +10,12 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
-from app.agents.agent_03_news_collector.rss import NewsSourceConfig
+from app.agents.agent_03_news_collector.rss import NewsFeedError, NewsSourceConfig, parse_feed
 from app.agents.agent_03_news_collector.service import (
     NewsIngestionReport,
     TransientNewsFeedError,
     fetch_feed_payload,
-    ingest_feed,
+    persist_articles,
 )
 
 
@@ -53,10 +53,11 @@ class NewsCollectorRunner:
         retry_backoff_seconds: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> NewsCollectionBatchReport:
-        """Fetch outside database transactions and persist each feed atomically.
+        """Fetch and validate each feed before opening its persistence savepoint.
 
-        retry_attempts counts retries after the first request. Only failures
-        explicitly classified as transient by the transport layer are retried.
+        Only transport failures explicitly classified as transient are retried.
+        Expected source/format errors are isolated to that source. Database and
+        programming errors are deliberately allowed to propagate to the caller.
         Network waits never hold a database transaction or savepoint open.
         """
         if not 0 <= retry_attempts <= 5:
@@ -68,6 +69,7 @@ class NewsCollectorRunner:
         errors: list[NewsSourceFailure] = []
         sources: tuple[NewsSourceConfig, ...] = self._registry.enabled_sources
         for source in sources:
+            payload: bytes | None = None
             for attempt in range(retry_attempts + 1):
                 try:
                     payload = fetch_feed_payload(
@@ -76,16 +78,6 @@ class NewsCollectorRunner:
                         max_bytes=max_bytes,
                         fetcher=fetcher,
                     )
-                    # Parsing and persistence are bounded by a per-source savepoint;
-                    # a malformed feed cannot poison successful earlier/later feeds.
-                    with self._session.begin_nested():
-                        report = ingest_feed(
-                            self._session,
-                            source,
-                            payload,
-                            ingested_at_utc=ingested_at_utc,
-                        )
-                    reports.append(report)
                     break
                 except TransientNewsFeedError as exc:
                     if attempt < retry_attempts:
@@ -107,6 +99,31 @@ class NewsCollectorRunner:
                         )
                     )
                     break
+
+            if payload is None:
+                continue
+
+            try:
+                articles = parse_feed(
+                    source,
+                    payload,
+                    ingested_at_utc=ingested_at_utc,
+                )
+            except NewsFeedError as exc:
+                errors.append(
+                    NewsSourceFailure(
+                        source_key=source.source_key,
+                        error_type=type(exc).__name__,
+                        message=str(exc)[:500],
+                    )
+                )
+                continue
+
+            # Do not catch persistence exceptions here. A failed DB transaction
+            # must fail the batch, not be misreported as an unavailable feed.
+            with self._session.begin_nested():
+                report = persist_articles(self._session, source, articles)
+            reports.append(report)
 
         return NewsCollectionBatchReport(
             attempted=len(sources),
