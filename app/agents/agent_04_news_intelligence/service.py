@@ -89,22 +89,9 @@ class NewsIntelligenceService:
                     "reliability_calibration", "uncalibrated"
                 ),
             }
-            metadata_hash = source_metadata_sha256(source_context)
-            existing = self._session.scalar(
-                select(NewsAssessment)
-                .where(
-                    NewsAssessment.article_revision_id == revision.id,
-                    NewsAssessment.model_version == self._analyzer.model_version,
-                )
-                .order_by(NewsAssessment.created_at_utc.desc(), NewsAssessment.id.desc())
-                .limit(1)
-            )
-            if existing is not None and isinstance(existing.assessment, dict):
-                if existing.assessment.get("source_metadata_sha256") == metadata_hash:
-                    assessment = NewsIntelligence.model_validate(existing.assessment)
-                    results.append(PersistedNewsAssessment(revision.id, assessment, True))
-                    continue
-
+            # Verify immutable article content before considering any cache hit.
+            # Otherwise a tampered content_reference could be hidden indefinitely
+            # by an assessment created before the tampering occurred.
             try:
                 content: Any = json.loads(content_reference)
             except (TypeError, json.JSONDecodeError) as exc:
@@ -118,6 +105,27 @@ class NewsIntelligenceService:
             stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
             if stored_content_hash != revision.content_hash:
                 raise ValueError("stored news content hash does not match article revision")
+
+            metadata_hash = source_metadata_sha256(source_context)
+            existing = self._session.scalar(
+                select(NewsAssessment)
+                .where(
+                    NewsAssessment.article_revision_id == revision.id,
+                    NewsAssessment.model_version == self._analyzer.model_version,
+                )
+                .order_by(NewsAssessment.created_at_utc.desc(), NewsAssessment.id.desc())
+                .limit(1)
+            )
+            if existing is not None and isinstance(existing.assessment, dict):
+                assessment = NewsIntelligence.model_validate(existing.assessment)
+                cacheable = (
+                    assessment.analysis_status == "analyzed"
+                    or assessment.abstention_reason == "llm_disabled"
+                )
+                if cacheable and assessment.source_metadata_sha256 == metadata_hash:
+                    results.append(PersistedNewsAssessment(revision.id, assessment, True))
+                    continue
+
             assessed_at = max(as_of_utc, _utc(revision.ingested_at_utc))
             assessment = self._analyzer.analyze(
                 article_key=revision.article_key,
