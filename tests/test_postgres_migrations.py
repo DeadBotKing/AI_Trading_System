@@ -470,15 +470,12 @@ def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None
         assert provider_calls == 1
         with Session(engine) as session:
             count = session.scalar(
-                select(NewsAssessment)
-                .where(NewsAssessment.article_revision_id == revision_id)
+                select(NewsAssessment).where(NewsAssessment.article_revision_id == revision_id)
             )
             assert count is not None
             assert count.id is not None
             assessments = session.scalars(
-                select(NewsAssessment).where(
-                    NewsAssessment.article_revision_id == revision_id
-                )
+                select(NewsAssessment).where(NewsAssessment.article_revision_id == revision_id)
             ).all()
             assert len(assessments) == 1
     finally:
