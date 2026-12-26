@@ -1089,3 +1089,28 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Latest CI run before this update had passing full pytest and PostgreSQL migration jobs but failed repository-wide Ruff checks because pre-existing M0–M2 files contain import-order, line-length and modernization diagnostics. Those unrelated style diagnostics are tracked as legacy debt; M3 now receives focused lint/format/type gates in CI.
 - Real MT5 terminal/broker history depth, terminal max-bars behavior and Windows 11/PostgreSQL target setup remain **NOT VALIDATED ON TARGET WINDOWS** until the operator runs the documented commands.
 - No live account, order submission, order modification or automated trading cycle was added.
+
+
+## B.30 M4 implementation hardening record — 2026-12-26
+
+**Scope:** additional reliability work within M4 (Agents 1–4). This record does not authorize M5 or any later milestone.
+
+### Changes delivered
+- Agent 1 now completes the requested MT5 metadata/history reads for all symbol/timeframe pairs before starting database persistence. The bridge exposes separate fetch and persistence functions; the collector no longer performs later broker requests while an earlier pair's persistence transaction is open.
+- Agent 3 now separates transport, XML parsing and database persistence. Only explicitly transient transport errors are retried; malformed feed payloads are isolated per source; persistence/database/programming failures propagate instead of being misreported as feed failures. Network waits remain outside savepoints.
+- Agent 4 now supports an explicit `LOCAL_LLM_ENABLED=false` degraded mode. It emits a structured `abstained` assessment with unknown direction, uncertain sentiment, maximum uncertainty and no fabricated evidence; it does not require or contact a model endpoint in this mode.
+- Added regression coverage for Agent 1 fetch-before-persist ordering, Agent 3 malformed-feed continuation and persistence-error propagation, and Agent 4 no-LLM abstention/configuration validation.
+- Updated `.env.example` with the explicit Agent 4 local-LLM enable switch.
+
+### Validation
+- GitHub Actions run [51952913108](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51952913108) completed successfully.
+- Windows Python 3.11, 3.12 and 3.13: **373 passed, 6 skipped** in each matrix job; Ruff lint, Ruff format and strict mypy passed.
+- PostgreSQL migration/integration job passed, including append-only schema/guard verification.
+- The six skipped tests in the Windows jobs require `DATABASE_URL`; PostgreSQL-specific validation ran in its dedicated CI job.
+- CI uses deterministic fixtures/mocks. Real broker terminal reads, live provider feed terms/reachability, and local-model runtime quality remain **NOT VALIDATED ON TARGET WINDOWS**.
+
+### Remaining M4 gates
+- Confirm the final operator-approved news source allowlist and applicable provider terms/rate limits before enabling real collection.
+- Run the local LLM against the selected target-machine model and verify structured-output quality/latency; no model/runtime has been silently selected by this change.
+- Complete target-Windows MT5 read-only and local-model commissioning. No order submission or live-trading capability was added.
+
