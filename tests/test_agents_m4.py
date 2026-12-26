@@ -1207,6 +1207,8 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
         )
         session.commit()
         assert initial.inserted == 1
+        source = session.scalar(select(NewsSource))
+        assert source is not None
         corrected_articles = parse_feed(
             _news_config(),
             _rss("Policy rate increased by 0.25 percentage points."),
@@ -1214,7 +1216,7 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
         )
 
         def append_with_competing_revision(
-            repository: NewsRepository, article: object
+            repository: NewsRepository, article: NewsArticleRevision
         ) -> NewsArticleRevision:
             nonlocal competing_inserted
             if not competing_inserted:
@@ -1226,7 +1228,7 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
                 competing = NewsArticleRevision(
                     article_key=corrected_articles[0].article_key,
                     revision_no=2,
-                    source_id=session.scalar(select(NewsSource.id)),
+                    source_id=source.id,
                     published_at_utc=corrected_articles[0].published_at_utc,
                     ingested_at_utc=corrected_articles[0].ingested_at_utc,
                     corrected_at_utc=corrected_articles[0].ingested_at_utc,
@@ -1246,10 +1248,10 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
                         separators=(",", ":"),
                     ),
                 )
-                repository._session.add(competing)
-                repository._session.flush()
+                session.add(competing)
+                session.flush()
                 raise DuplicateRecord("simulated concurrent revision insert")
-            return original_append(repository, article)  # type: ignore[arg-type]
+            return original_append(repository, article)
 
         monkeypatch.setattr(NewsRepository, "append_revision", append_with_competing_revision)
         report = persist_articles(session, _news_config(), corrected_articles)
