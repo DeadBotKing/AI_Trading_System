@@ -1105,3 +1105,47 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
         assert len(verification_session.scalars(select(NewsAssessment)).all()) == 1
 
     engine.dispose()
+
+def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls: list[str] = []
+
+    class FailingReadOnlyClient:
+        def symbol_metadata(self, symbol: str) -> object:
+            calls.append(f"metadata:{symbol}")
+            if symbol == "GBPUSD":
+                raise RuntimeError("broker metadata request failed")
+            return object()
+
+        def available_history(
+            self,
+            symbol: str,
+            timeframe: Timeframe,
+            *,
+            max_bars: int,
+        ) -> object:
+            calls.append(f"history:{symbol}:{timeframe.value}")
+            return object()
+
+    with Session(engine) as session:
+        with pytest.raises(RuntimeError, match="broker metadata request failed"):
+            MarketDataCollector(FailingReadOnlyClient()).collect(
+                session,
+                symbols=("EURUSD", "GBPUSD"),
+                timeframes=(Timeframe.M5,),
+                max_bars=100,
+            )
+
+        assert calls == [
+            "metadata:EURUSD",
+            "history:EURUSD:M5",
+            "metadata:GBPUSD",
+        ]
+        assert session.scalar(select(NewsAssessment).limit(1)) is None
+        from app.data.models import Instrument, MarketRecord
+
+        assert session.scalar(select(Instrument).limit(1)) is None
+        assert session.scalar(select(MarketRecord).limit(1)) is None
+
+    engine.dispose()
