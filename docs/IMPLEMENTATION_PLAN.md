@@ -1270,3 +1270,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 ### Remaining limitation
 - The test establishes the behavior on the repository's PostgreSQL CI service at READ COMMITTED; deployments using stronger isolation levels or another database backend need their own concurrency policy/verification.
 - The test uses a deterministic provider fixture. Actual local-model analytical quality, latency and Windows runtime remain target-machine commissioning items.
+
+## B.37 M4 Agent 3 transient retry and restart idempotency — 2026-12-26
+
+**Scope:** adds regression coverage for transient upstream recovery and process-restart behavior in the Agent 3 batch runner. This remains within M4.
+
+### Tests added
+- A transient transport failure is retried once under an explicitly bounded retry policy; the next attempt succeeds and exactly one article revision is persisted.
+- A simulated restart creates a fresh SQLAlchemy Session and reruns the same feed after the first batch has committed. The second run reports the article as unchanged and does not create a duplicate revision.
+- Existing fault-isolation tests continue to verify that non-transient invalid payloads are not retried, malformed feeds do not stop later sources, and persistence failures propagate rather than being classified as feed errors.
+
+### Validation
+- Implementation commit: [835690f](https://github.com/DeadBotKing/AI_Trading_System/commit/835690f851f0f2b3293895207bfd9e79e22d61a7).
+- GitHub Actions run: [51966834011](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51966834011) — successful.
+- Windows Python 3.11: 381 passed, 7 skipped, 1 warning.
+- Windows Python 3.12: 381 passed, 7 skipped, 1 warning.
+- Windows Python 3.13: 381 passed, 7 skipped, 1 warning.
+- PostgreSQL migration/integration job: 7 passed.
+- Ruff lint, Ruff format, dashboard JavaScript syntax validation and strict mypy: successful.
+
+### Remaining M4 scope
+- This closes the tested transient-retry and committed-batch restart paths, not all Agent 3 operational failure modes. A process crash before the caller commits still relies on the caller's transaction rollback; no durable scheduler/lease mechanism is claimed.
+- The full Agent 1–4 acceptance matrix still needs final reconciliation against every contract and documented failure mode.
+- Operator-approved live news-source allowlist/terms and target-Windows MT5/local-model commissioning remain external gates.
+- No M5 or later milestone is authorized.
