@@ -392,7 +392,7 @@ def test_quant_feature_persistence_is_recoverable_after_outer_transaction_rollba
         # SQLite's legacy transaction mode does not emit BEGIN for SELECT;
         # start the physical outer transaction before nested savepoints.
         interrupted_session.connection().exec_driver_sql("BEGIN")
-        interrupted = QuantAnalysisService(interrupted_session).analyze_and_persist(
+        QuantAnalysisService(interrupted_session).analyze_and_persist(
             instrument="EURUSD",
             timeframe=Timeframe.M5,
             as_of_utc=as_of,
