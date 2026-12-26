@@ -164,9 +164,7 @@ class MasterSupervisorService:
         self._session_factory = session_factory
         self._provider = provider
         self._model_version = model_version.strip()
-        self._web_research_provider = (
-            web_research_provider or DuckDuckGoHtmlResearchProvider()
-        )
+        self._web_research_provider = web_research_provider or DuckDuckGoHtmlResearchProvider()
 
     def research_web(
         self,
@@ -228,9 +226,7 @@ class MasterSupervisorService:
         )
         brief = SupervisorResearchBrief.model_validate(result)
         cited_refs = {
-            reference
-            for finding in brief.findings
-            for reference in finding.evidence_refs
+            reference for finding in brief.findings for reference in finding.evidence_refs
         } | {
             reference
             for recommendation in brief.recommendations
