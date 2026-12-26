@@ -100,9 +100,7 @@ class Agent05Agent06Pipeline:
         self._session = session
         self._scenario_forecaster = scenario_forecaster
         self._decision_explainer = decision_explainer
-        self._proposal_policy = (
-            proposal_policy if proposal_policy is not None else ProposalPolicy()
-        )
+        self._proposal_policy = proposal_policy if proposal_policy is not None else ProposalPolicy()
         self._forecast_repository = forecast_repository or ForecastRepository()
         self._proposal_repository = proposal_repository or TradeProposalRepository()
 
@@ -263,8 +261,7 @@ class Agent05Agent06Pipeline:
             raise ValueError("market quote instrument does not match Agent 2 features")
 
         technical = tuple(
-            forecast_direction(verified[timeframe].features)
-            for timeframe in _REQUIRED_TIMEFRAMES
+            forecast_direction(verified[timeframe].features) for timeframe in _REQUIRED_TIMEFRAMES
         )
         statistical_service = StatisticalForecaster()
         statistical_items: list[StatisticalForecast] = []
@@ -346,9 +343,7 @@ class Agent05Agent06Pipeline:
                     f"feature_set:{timeframe.value}:{analysis.feature_set_id}",
                 )
             )
-        provenance.extend(
-            f"scenario:{item.timeframe}:{item.model_version}" for item in scenarios
-        )
+        provenance.extend(f"scenario:{item.timeframe}:{item.model_version}" for item in scenarios)
         provenance.extend(
             f"statistical:{item.timeframe}:{item.model_version}" for item in statistical
         )
