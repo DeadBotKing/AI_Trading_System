@@ -1072,9 +1072,9 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     # Simulate a worker that successfully calls the provider but crashes before
     # its database transaction commits the assessment.
     with Session(engine) as interrupted_session:
-        interrupted = NewsIntelligenceService(
-            interrupted_session, analyzer
-        ).analyze_available(as_of_utc=ingested_at)
+        interrupted = NewsIntelligenceService(interrupted_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
         assert len(interrupted) == 1
         assert interrupted[0].reused_existing is False
         assert provider.calls == 1
@@ -1082,29 +1082,28 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
 
     # A fresh worker/session must not mistake the rolled-back result for a cache hit.
     with Session(engine) as restarted_session:
-        recovered = NewsIntelligenceService(
-            restarted_session, analyzer
-        ).analyze_available(as_of_utc=ingested_at)
+        recovered = NewsIntelligenceService(restarted_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
         assert len(recovered) == 1
         assert recovered[0].reused_existing is False
         assert recovered[0].assessment.analysis_status == "analyzed"
-        assert recovered[0].assessment.evidence_spans == (
-            "Policy rate remains unchanged.",
-        )
+        assert recovered[0].assessment.evidence_spans == ("Policy rate remains unchanged.",)
         assert provider.calls == 2
         restarted_session.commit()
 
     # Once committed, a later restart must reuse the durable assessment.
     with Session(engine) as verification_session:
-        cached = NewsIntelligenceService(
-            verification_session, analyzer
-        ).analyze_available(as_of_utc=ingested_at)
+        cached = NewsIntelligenceService(verification_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
         assert len(cached) == 1
         assert cached[0].reused_existing is True
         assert provider.calls == 2
         assert len(verification_session.scalars(select(NewsAssessment)).all()) == 1
 
     engine.dispose()
+
 
 def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
     engine = create_engine("sqlite://")
