@@ -10,8 +10,8 @@ import ipaddress
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Literal, Protocol
 from html.parser import HTMLParser
+from typing import Any, Literal, Protocol
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
