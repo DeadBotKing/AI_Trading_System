@@ -1424,3 +1424,18 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - CI result is pending until the workflow for this commit completes. This test does not constitute target-Windows MT5 commissioning or validate live broker data.
 - M4 remains open; no later milestone is authorized.
 
+## B.43 Agent 2 deterministic PostgreSQL uniqueness-race coverage — 2026-12-26
+
+**Scope:** strengthens B.42 so the PostgreSQL integration test deterministically exercises both unique-identity recovery paths in Agent 2, rather than merely starting workers near the same time.
+
+### Test behavior
+- Phase 1 synchronizes two independent Sessions after each has queried the same absent `DatasetSnapshot.snapshot_key`. Both therefore attempt the same immutable snapshot identity; the PostgreSQL unique constraint selects one writer and the other must reload and verify the committed winner.
+- Phase 2 keeps the committed snapshot, removes only the first phase's `FeatureSet`, and synchronizes both Sessions after each has queried the absent feature identity. Both then race to persist the same feature identity; the losing worker must recover the committed row and return the same identifier.
+- Both phases use per-Session one-shot synchronization flags, bounded barriers/future waits, separate transactions, and a unique per-run instrument. The feature phase begins only after the snapshot is committed, avoiding a test-induced lock-order deadlock.
+- Final assertions require identical results from both workers, a valid immutable snapshot hash, exactly one resulting feature row, and the feature row's `source_snapshot_id` to match the snapshot.
+
+### Validation status
+- Test and formatting corrections are committed on the M4 branch; GitHub Actions run [52005022859](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52005022859) is pending at the time of this record.
+- The preceding run [52004585230](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52004585230) passed unit tests and PostgreSQL integration but failed the Ruff formatting gate because of an extra trailing blank line in `tests/test_postgres_migrations.py`. That file ending has been normalized; the new run must confirm the complete matrix.
+- This is database concurrency coverage only; it does not replace target-Windows MT5 commissioning, local-model runtime/quality validation, or final Agent 1–4 acceptance reconciliation.
+- M4 remains open; no M5 or later milestone is authorized.
