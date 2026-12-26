@@ -88,7 +88,9 @@ def _account(
         open_risk_by_instrument=(
             open_risk_by_instrument
             if open_risk_by_instrument is not None
-            else (("EURUSD", open_risk),) if open_positions > 0 and open_risk > 0 else ()
+            else (("EURUSD", open_risk),)
+            if open_positions > 0 and open_risk > 0
+            else ()
         ),
     )
 
