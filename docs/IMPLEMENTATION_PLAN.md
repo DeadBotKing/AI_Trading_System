@@ -1498,3 +1498,17 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 ### Validation status
 - Code, regression test and this record are committed together on the active M4 branch.
 - GitHub Actions must complete against the new commit before this change is considered validated. M4 remains open; no M5 or later milestone is authorized.
+
+
+## B.47 Agent 3 article-link whitespace normalization — 2026-12-27
+
+**Scope:** makes RSS/Atom article-link parsing tolerant of harmless formatting whitespace while retaining strict HTTPS validation.
+
+### Correction and regression coverage
+- RSS link text and Atom `href` attributes are now stripped before URL validation and persistence; an empty value remains `None`.
+- Added a regression test with line breaks and surrounding spaces around an otherwise valid HTTPS article URL.
+- Scheme and absolute-host checks remain unchanged. No article URL is fetched by the collector.
+
+### Validation status
+- The change and regression test are committed on the active M4 branch. Full CI validation remains pending; no passing result is claimed until the latest workflow completes.
+- M4 remains open; no M5 or later milestone is authorized.

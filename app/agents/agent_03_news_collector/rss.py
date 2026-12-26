@@ -109,7 +109,8 @@ def parse_feed(
         link_node = item.find("{*}link")
         url = None
         if link_node is not None:
-            url = link_node.attrib.get("href") or link_node.text
+            raw_url = link_node.attrib.get("href") or link_node.text or ""
+            url = raw_url.strip() or None
         if url:
             article_url = urlparse(url)
             if article_url.scheme != "https" or article_url.hostname is None:

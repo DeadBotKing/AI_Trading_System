@@ -157,6 +157,19 @@ def test_agent_3_preserves_external_https_article_links_without_fetching_them() 
     assert articles[0].url == "https://publisher.example.com/story"
 
 
+def test_agent_3_strips_whitespace_around_article_links() -> None:
+    payload = _rss().replace(
+        b"<link>https://news.example.test/story/1</link>",
+        b"<link>\n  https://news.example.test/story/1  \n</link>",
+    )
+    article = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )[0]
+    assert article.url == "https://news.example.test/story/1"
+
+
 def test_agent_3_rejects_non_https_article_links() -> None:
     payload = _rss().replace(b"https://news.example.test/story/1", b"javascript:alert(1)")
     with pytest.raises(NewsFeedError, match="absolute HTTPS"):
