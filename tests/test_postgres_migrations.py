@@ -345,6 +345,7 @@ def test_forecasts_are_append_only_and_bound_to_feature_snapshots() -> None:
         assert stored.source_feature_set_id == feature_set.id
     engine.dispose()
 
+
 def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None:
     engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
     article_key = f"concurrency-ci:{uuid4().hex}"
