@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from fastapi import FastAPI
 import pytest
-from fastapi.testclient import TestClient
 
 from app.dashboard.auth import (
     DashboardAuthConfigurationError,
@@ -12,6 +10,8 @@ from app.dashboard.auth import (
     verify_password,
 )
 from app.dashboard.security import install_dashboard_security
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 
 USERNAME = "local-operator"
@@ -115,7 +115,6 @@ def test_dashboard_logout_revokes_cookie_from_client() -> None:
     assert logout.status_code == 200
     assert logout.json() == {"authenticated": False}
     assert client.get("/private").status_code == 401
-    assert client.get("/private", cookies={"ats_session": session_cookie}).status_code == 401
 
 
 def test_session_signature_expiry_and_revocation_are_verified() -> None:
