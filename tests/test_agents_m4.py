@@ -1149,3 +1149,34 @@ def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
         assert session.scalar(select(MarketRecord).limit(1)) is None
 
     engine.dispose()
+
+def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
+    import json
+
+    analyzer = NewsIntelligenceAnalyzer(None, model_version="hash-check-no-llm-v1")
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+
+    with Session(engine) as session:
+        ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        revision = session.scalar(select(NewsArticleRevision))
+        assert revision is not None and revision.content_reference is not None
+        corrupted = json.loads(revision.content_reference)
+        corrupted["summary"] = "tampered article text"
+        revision.content_reference = json.dumps(corrupted, sort_keys=True)
+        session.commit()
+
+        with pytest.raises(ValueError, match='content hash does not match'):
+            NewsIntelligenceService(session, analyzer).analyze_available(
+                as_of_utc=ingested_at
+            )
+        assert len(session.scalars(select(NewsAssessment)).all()) == 0
+
+    engine.dispose()
