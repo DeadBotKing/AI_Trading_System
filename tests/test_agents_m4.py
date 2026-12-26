@@ -913,6 +913,7 @@ def test_agent_1_ingestion_flows_into_agent_2_point_in_time_analysis() -> None:
 
     engine.dispose()
 
+
 def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_source_metadata_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
