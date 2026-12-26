@@ -486,3 +486,97 @@ def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None
         release_first_model_call.set()
         event.remove(engine, "before_cursor_execute", observe_lock_statement)
         engine.dispose()
+
+
+def test_postgres_concurrent_distinct_news_revisions_are_both_preserved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from threading import Barrier
+
+    from app.agents.agent_03_news_collector.rss import NewsSourceConfig, parse_feed
+    from app.agents.agent_03_news_collector.service import persist_articles
+    from app.data.repositories import NewsRepository
+
+    engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
+    now = datetime.now(UTC)
+    published_at = now - timedelta(minutes=1)
+    config = NewsSourceConfig(
+        source_key=f"concurrent-revision:{uuid4().hex}",
+        provider="Concurrent revision CI",
+        feed_url="https://feed.example.test/rss.xml",
+        allowed_hosts=("feed.example.test",),
+        terms_reference="https://feed.example.test/terms",
+    )
+
+    def payload(summary: str) -> bytes:
+        return (
+            '<?xml version="1.0"?><rss version="2.0"><channel><item>'
+            "<title>Concurrent correction headline</title>"
+            "<guid>same-article-guid</guid>"
+            f"<description>{summary}</description>"
+            f"<pubDate>{published_at.isoformat()}</pubDate>"
+            "</item></channel></rss>"
+        ).encode()
+
+    initial = parse_feed(
+        config,
+        payload("Initial article body."),
+        ingested_at_utc=now - timedelta(seconds=1),
+    )
+    correction_a = parse_feed(
+        config, payload("Correction from worker A."), ingested_at_utc=now
+    )
+    correction_b = parse_feed(
+        config, payload("Correction from worker B."), ingested_at_utc=now
+    )
+    assert correction_a[0].article_key == correction_b[0].article_key
+    assert correction_a[0].content_hash != correction_b[0].content_hash
+
+    with Session(engine) as session:
+        initial_report = persist_articles(session, config, initial)
+        session.commit()
+        assert initial_report.inserted == 1
+
+    original_append = NewsRepository.append_revision
+    both_workers_ready = Barrier(2)
+
+    def synchronize_competing_revision(
+        repository: NewsRepository, article: NewsArticleRevision
+    ) -> NewsArticleRevision:
+        if article.revision_no == 2:
+            both_workers_ready.wait(timeout=20)
+        return original_append(repository, article)
+
+    monkeypatch.setattr(
+        NewsRepository, "append_revision", synchronize_competing_revision
+    )
+
+    def persist_in_own_transaction(article) -> object:
+        with Session(engine) as session:
+            report = persist_articles(session, config, (article,))
+            session.commit()
+            return report
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        worker_a = executor.submit(persist_in_own_transaction, correction_a[0])
+        worker_b = executor.submit(persist_in_own_transaction, correction_b[0])
+        report_a = worker_a.result(timeout=30)
+        report_b = worker_b.result(timeout=30)
+
+    assert report_a.inserted == report_b.inserted == 1
+    assert report_a.revisions == report_b.revisions == 1
+    assert report_a.unchanged == report_b.unchanged == 0
+
+    with Session(engine) as session:
+        revisions = session.scalars(
+            select(NewsArticleRevision)
+            .where(NewsArticleRevision.article_key == correction_a[0].article_key)
+            .order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert [revision.revision_no for revision in revisions] == [1, 2, 3]
+        assert {revision.content_hash for revision in revisions[1:]} == {
+            correction_a[0].content_hash,
+            correction_b[0].content_hash,
+        }
+
+    engine.dispose()
