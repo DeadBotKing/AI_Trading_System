@@ -1166,3 +1166,30 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Remaining work is the complete Agent 1 → Agent 2 service integration, Agent 3 → Agent 4 normal model-output integration under persisted revisions, and targeted failure/concurrency/restart acceptance coverage.
 - The final operator-approved source allowlist/terms and target-machine MT5/local-model commissioning remain open.
 - No M5 or later milestone is authorized by this record.
+
+## B.33 M4 Agent 1 → Agent 2 end-to-end integration — 2026-12-26
+
+**Scope:** added a deterministic end-to-end hand-off test from the read-only market-data collector through Agent 2's point-in-time analysis and immutable feature persistence.
+
+### Test added
+- Uses a fixture implementing only the MT5 read methods required by Agent 1; no order/execution interface exists.
+- Agent 1 receives broker symbol metadata and 60 closed M5 bars, then persists the instrument metadata and market records through the production bridge persistence functions.
+- Agent 2 then reads those persisted rows through its point-in-time service, calculates the quantitative feature set and persists its source snapshot and feature-set record.
+- Assertions verify all 60 bars were ingested, broker metadata exists, Agent 2 sees the expected 60-bar sample and last close, and exactly one immutable snapshot/feature-set pair is created.
+- Together with B.31, this covers both the complete ingestion-to-analysis path and the late-arriving revision/as-of replay behavior.
+
+### Validation
+- Implementation commit: [4f409d7](https://github.com/DeadBotKing/AI_Trading_System/commit/4f409d7c2e02c6a590f707bf2846899037339373).
+- The first CI attempt found a formatting-only blank-line issue in the new test; it was corrected in [637b2c5](https://github.com/DeadBotKing/AI_Trading_System/commit/637b2c552f24db80f784a0e3625ad5fe16e81d34).
+- Final GitHub Actions run [51955530858](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51955530858) completed successfully.
+- Windows Python 3.11: **378 passed, 6 skipped, 1 warning**.
+- Windows Python 3.12: **378 passed, 6 skipped, 1 warning**.
+- Windows Python 3.13: **378 passed, 6 skipped, 1 warning**.
+- PostgreSQL migrations/integration: **6 passed**.
+- Ruff lint, Ruff format and strict mypy passed in all Windows matrix jobs.
+
+### Remaining M4 scope
+- This closes the deterministic Agent 1 → Agent 2 market-data service hand-off in CI; the real MT5 terminal and broker remain target-Windows commissioning tasks.
+- The Agent 3 → Agent 4 no-LLM abstention/cache path is covered by B.32. Normal local-model output persistence, malformed-feed/provider failure recovery and concurrency/restart behavior still require a complete acceptance audit.
+- Operator-approved live news-source terms/allowlist and target-machine local-model commissioning remain open.
+- No M5 or later milestone is authorized by this record.
