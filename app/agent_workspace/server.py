@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from os import environ
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import make_url
 
