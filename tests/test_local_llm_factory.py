@@ -132,3 +132,28 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
     assert result.model_version == "unsloth-local-model"
     assert result.direction == "unknown"
     assert result.evidence_spans == ("rates remain unchanged",)
+
+
+
+def test_agent_4_supports_explicit_no_llm_abstention_without_endpoint_configuration() -> None:
+    analyzer = build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "false"})
+
+    result = analyzer.analyze(
+        article_key="wire:no-llm",
+        title="Central bank statement",
+        text="Policy rate remains unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 12, 0, tzinfo=UTC),
+        source_context={"trust_basis": "primary_official"},
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.direction == "unknown"
+    assert result.sentiment == "uncertain"
+    assert result.uncertainty == 1
+    assert result.evidence_spans == ()
+    assert result.model_version == "no-llm-abstain-v1"
+
+
+def test_agent_4_rejects_invalid_no_llm_switch() -> None:
+    with pytest.raises(LocalLLMConfigurationError, match="LOCAL_LLM_ENABLED"):
+        build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "sometimes"})
