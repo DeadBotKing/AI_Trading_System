@@ -109,19 +109,25 @@ def test_dashboard_logout_revokes_cookie_from_client() -> None:
     client = _client(_authenticator())
     login = client.post("/auth/login", json={"username": USERNAME, "password": PASSWORD})
     csrf_token = login.json()["csrf_token"]
+    session_cookie = login.cookies.get("ats_session")
+    assert session_cookie
     logout = client.post("/auth/logout", headers={"X-CSRF-Token": csrf_token})
     assert logout.status_code == 200
     assert logout.json() == {"authenticated": False}
     assert client.get("/private").status_code == 401
+    assert client.get("/private", cookies={"ats_session": session_cookie}).status_code == 401
 
 
-def test_session_signature_and_expiry_are_verified() -> None:
+def test_session_signature_expiry_and_revocation_are_verified() -> None:
     authenticator = _authenticator()
     token, _ = authenticator.issue_session(now=1_000)
     assert authenticator.verify_session(token, now=1_001) is not None
     assert authenticator.verify_session(token, now=1_000 + 8 * 60 * 60) is None
     tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
     assert authenticator.verify_session(tampered, now=1_001) is None
+
+    assert authenticator.revoke_session(token)
+    assert authenticator.verify_session(token, now=1_001) is None
 
 
 def test_password_hash_rejects_weak_passwords_and_unbounded_parameters() -> None:
@@ -161,3 +167,14 @@ def test_dashboard_auth_settings_validate_required_secrets() -> None:
                 "DASHBOARD_SESSION_SECRET": "a" * 48,
             }
         )
+
+
+
+def test_dashboard_login_rejects_cross_origin_post() -> None:
+    client = _client(_authenticator())
+    response = client.post(
+        "/auth/login",
+        headers={"Origin": "https://attacker.example"},
+        json={"username": USERNAME, "password": PASSWORD},
+    )
+    assert response.status_code == 403
