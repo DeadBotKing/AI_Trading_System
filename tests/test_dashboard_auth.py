@@ -166,7 +166,6 @@ def test_dashboard_auth_settings_validate_required_secrets() -> None:
         )
 
 
-
 def test_dashboard_login_rejects_cross_origin_post() -> None:
     client = _client(_authenticator())
     response = client.post(
