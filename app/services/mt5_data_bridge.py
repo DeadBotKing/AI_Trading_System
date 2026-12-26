@@ -284,20 +284,29 @@ def persist_bars(
     )
 
 
-def ingest_available_history(
-    session: Session,
+def fetch_available_history(
     client: Mt5ReadOnlyClient,
     symbol: str,
     timeframe: Timeframe,
     *,
     max_bars: int = 2_000_000,
-) -> HistoryIngestionReport:
-    """Fetch and persist the maximum bounded history exposed by the connected terminal.
-
-    The caller owns the SQLAlchemy transaction and must commit or roll back.
-    """
+) -> tuple[BrokerSymbolMetadata, HistoryBatch]:
+    """Fetch broker metadata and history without opening or touching a DB session."""
+    if not 1 <= max_bars <= 2_000_000:
+        raise ValueError("max_bars must be between 1 and 2000000")
     metadata = client.symbol_metadata(symbol)
-    batch: HistoryBatch = client.available_history(symbol, timeframe, max_bars=max_bars)
+    batch = client.available_history(symbol, timeframe, max_bars=max_bars)
+    return metadata, batch
+
+
+def persist_history_batch(
+    session: Session,
+    symbol: str,
+    timeframe: Timeframe,
+    metadata: BrokerSymbolMetadata,
+    batch: HistoryBatch,
+) -> HistoryIngestionReport:
+    """Persist a previously fetched broker batch; performs no MT5/network calls."""
     persist_symbol_metadata(session, metadata)
     persistence = persist_bars(session, batch.bars)
     gaps = find_bar_gap_candidates(batch.bars, expected_interval=_TIMEFRAME_INTERVALS[timeframe])
@@ -317,6 +326,27 @@ def ingest_available_history(
         quality_flagged_bars=sum(bool(bar.quality_flags) for bar in batch.bars),
         gap_candidates=gaps,
     )
+
+
+def ingest_available_history(
+    session: Session,
+    client: Mt5ReadOnlyClient,
+    symbol: str,
+    timeframe: Timeframe,
+    *,
+    max_bars: int = 2_000_000,
+) -> HistoryIngestionReport:
+    """Fetch and persist one bounded history batch.
+
+    The caller owns the SQLAlchemy transaction and must commit or roll back.
+    """
+    metadata, batch = fetch_available_history(
+        client,
+        symbol,
+        timeframe,
+        max_bars=max_bars,
+    )
+    return persist_history_batch(session, symbol, timeframe, metadata, batch)
 
 
 def persist_quote(
