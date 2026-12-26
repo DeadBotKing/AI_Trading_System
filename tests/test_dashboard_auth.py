@@ -4,8 +4,8 @@ import pytest
 
 from app.dashboard.auth import (
     DashboardAuthConfigurationError,
-    DashboardAuthSettings,
     DashboardAuthenticator,
+    DashboardAuthSettings,
     hash_password,
     verify_password,
 )
