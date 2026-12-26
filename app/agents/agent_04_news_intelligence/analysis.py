@@ -9,8 +9,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationError, field_validator
 
+from app.adapters.llm.openai_compatible import LocalModelError
 from app.adapters.llm.protocols import JsonAnalysisProvider
 from app.domain.contracts import ContractModel, Probability
 
@@ -44,6 +45,7 @@ class NewsIntelligence(ContractModel):
     uncertainty: Probability
     evidence_spans: tuple[str, ...] = ()
     analysis_status: str = Field(default="analyzed", pattern=r"^(analyzed|abstained)$")
+    abstention_reason: str | None = Field(default=None, max_length=128)
     model_version: str = Field(min_length=1, max_length=128)
     assessed_at_utc: datetime
 
@@ -72,6 +74,38 @@ class NewsIntelligenceAnalyzer:
         """Return the pinned model identifier used for persisted assessments."""
         return self._model_version
 
+    def _abstain(
+        self,
+        *,
+        article_key: str,
+        assessed_at_utc: datetime,
+        trust_basis: str,
+        source_context: Mapping[str, Any],
+        reason: str,
+    ) -> NewsIntelligence:
+        """Return a machine-readable abstention without fabricating article evidence."""
+        return NewsIntelligence(
+            article_key=article_key,
+            entities=(),
+            instruments=(),
+            event_category="unclassified",
+            sentiment="uncertain",
+            direction="unknown",
+            impact_magnitude=Decimal("0"),
+            expected_horizon="unknown",
+            source_reliability=Decimal("0.5"),
+            source_trust_basis=trust_basis,
+            source_metadata_sha256=source_metadata_sha256(source_context),
+            source_reliability_calibrated=False,
+            freshness=Decimal("0"),
+            uncertainty=Decimal("1"),
+            evidence_spans=(),
+            analysis_status="abstained",
+            abstention_reason=reason,
+            model_version=self._model_version,
+            assessed_at_utc=assessed_at_utc,
+        )
+
     def analyze(
         self,
         *,
@@ -91,43 +125,55 @@ class NewsIntelligenceAnalyzer:
         if trust_basis not in {"primary_official", "unrated"}:
             trust_basis = "unrated"
         if self._provider is None:
-            return NewsIntelligence(
+            return self._abstain(
                 article_key=article_key,
-                entities=(),
-                instruments=(),
-                event_category="unclassified",
-                sentiment="uncertain",
-                direction="unknown",
-                impact_magnitude=Decimal("0"),
-                expected_horizon="unknown",
-                source_reliability=Decimal("0.5"),
-                source_trust_basis=trust_basis,
-                source_metadata_sha256=source_metadata_sha256(context),
-                source_reliability_calibrated=False,
-                freshness=Decimal("0"),
-                uncertainty=Decimal("1"),
-                evidence_spans=(),
-                analysis_status="abstained",
-                model_version=self._model_version,
                 assessed_at_utc=assessed,
+                trust_basis=trust_basis,
+                source_context=context,
+                reason="llm_disabled",
             )
-        payload = self._provider.analyze(
-            title=title,
-            text=text,
-            schema=NewsIntelligence.model_json_schema(),
-            context=context,
-        )
-        values = dict(payload)
-        values["article_key"] = article_key
-        values["model_version"] = self._model_version
-        values["assessed_at_utc"] = assessed
-        values["source_trust_basis"] = trust_basis
-        values["source_metadata_sha256"] = source_metadata_sha256(context)
-        # Until historical calibration exists, do not trust a model-generated score.
-        values["source_reliability"] = Decimal("0.5")
-        values["source_reliability_calibrated"] = False
-        result = NewsIntelligence.model_validate(values)
-        for span in result.evidence_spans:
-            if not span.strip() or span not in text:
-                raise ValueError("evidence spans must be exact substrings of article text")
-        return result
+
+        try:
+            payload = self._provider.analyze(
+                title=title,
+                text=text,
+                schema=NewsIntelligence.model_json_schema(),
+                context=context,
+            )
+            values = dict(payload)
+            values["article_key"] = article_key
+            values["model_version"] = self._model_version
+            values["assessed_at_utc"] = assessed
+            values["source_trust_basis"] = trust_basis
+            values["source_metadata_sha256"] = source_metadata_sha256(context)
+            # Until historical calibration exists, do not trust a model-generated score.
+            values["source_reliability"] = Decimal("0.5")
+            values["source_reliability_calibrated"] = False
+            values["analysis_status"] = "analyzed"
+            values["abstention_reason"] = None
+            result = NewsIntelligence.model_validate(values)
+            if any(not span.strip() or span not in text for span in result.evidence_spans):
+                return self._abstain(
+                    article_key=article_key,
+                    assessed_at_utc=assessed,
+                    trust_basis=trust_basis,
+                    source_context=context,
+                    reason="evidence_validation_failed",
+                )
+            return result
+        except LocalModelError:
+            return self._abstain(
+                article_key=article_key,
+                assessed_at_utc=assessed,
+                trust_basis=trust_basis,
+                source_context=context,
+                reason="local_model_unavailable",
+            )
+        except (ValidationError, TypeError, ValueError):
+            return self._abstain(
+                article_key=article_key,
+                assessed_at_utc=assessed,
+                trust_basis=trust_basis,
+                source_context=context,
+                reason="invalid_model_output",
+            )
