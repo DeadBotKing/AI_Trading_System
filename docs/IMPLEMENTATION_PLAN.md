@@ -1381,3 +1381,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - This closes the tested concurrent revision-collision path; it does not add a durable feed scheduler, lease system or automatic retry of a failed outer database transaction.
 - The target-environment commissioning and full Agent 1–4 acceptance reconciliation listed in B.39 remain open.
 - No M5 or later milestone is authorized.
+
+## B.41 Agent 2 feature-persistence rollback and restart recovery — 2026-12-26
+
+**Scope:** adds an explicit lifecycle regression test for Agent 2's immutable snapshot and feature-set persistence when the caller rolls back the outer transaction, then retries from a fresh Session.
+
+### Test added
+- Seeds a fixed, point-in-time market-bar set and starts a physical outer SQLite transaction before the nested savepoint path. This explicit SQL BEGIN is required because SQLite's legacy transaction mode does not start a database transaction for a preceding SELECT; without it, releasing the first SAVEPOINT can commit independently of SQLAlchemy's logical Session transaction.
+- Calls analyze_and_persist, verifies the snapshot and feature rows are visible inside the uncommitted transaction, and rolls the transaction back.
+- A fresh Session verifies that neither persisted row survived the rollback, then retries and commits the same analysis.
+- A subsequent fresh Session verifies idempotent reuse of the committed snapshot and feature set, with exactly one row of each.
+
+### Validation
+- Test commit: [5161546](https://github.com/DeadBotKing/AI_Trading_System/commit/5161546ae17ca2649c7fbabde6c6f69ec54b5855).
+- GitHub Actions run: [51987491620](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51987491620) — successful.
+- Windows Python 3.11: **390 passed, 8 skipped, 1 warning**.
+- Windows Python 3.12: **390 passed, 8 skipped, 1 warning**.
+- Windows Python 3.13: **390 passed, 8 skipped, 1 warning**.
+- PostgreSQL migration/integration job: **8 passed**.
+- Ruff lint, Ruff format, strict mypy and dashboard JavaScript syntax validation: successful.
+
+### Remaining M4 scope
+- This verifies the Agent 2 rollback/restart lifecycle under an explicit outer transaction; it does not replace a PostgreSQL-specific concurrent Agent 2 feature-persistence test.
+- The complete Agent 1–4 acceptance matrix, target-Windows MT5/local-model commissioning, and operator approval of the RSS source allowlist/terms remain open.
+- No M5 or later milestone is authorized.
