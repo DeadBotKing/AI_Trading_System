@@ -772,6 +772,7 @@ def test_agent_2_persists_idempotent_point_in_time_features_and_excludes_late_re
 
     engine.dispose()
 
+
 def test_agent_3_to_agent_4_persists_and_reuses_explicit_no_llm_abstention() -> None:
     from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 
