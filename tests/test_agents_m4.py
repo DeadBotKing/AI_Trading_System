@@ -1184,6 +1184,140 @@ def test_agent_4_rejects_persisted_article_content_hash_mismatch() -> None:
     engine.dispose()
 
 
+def test_agent_4_rechecks_content_integrity_before_reusing_cached_assessment() -> None:
+    import json
+
+    class Provider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            return {
+                "entities": ["Central Bank"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="cached-integrity-v1")  # type: ignore[arg-type]
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+
+    with Session(engine) as session:
+        ingest_feed(session, _news_config(), _rss(), ingested_at_utc=ingested_at)
+        session.commit()
+        first = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
+        session.commit()
+        assert len(first) == 1
+        assert first[0].reused_existing is False
+        assert provider.calls == 1
+
+        revision = session.scalar(select(NewsArticleRevision))
+        assert revision is not None and revision.content_reference is not None
+        corrupted = json.loads(revision.content_reference)
+        corrupted["summary"] = "tampered after assessment creation"
+        revision.content_reference = json.dumps(corrupted, sort_keys=True)
+        session.commit()
+
+        with pytest.raises(ValueError, match="content hash does not match"):
+            NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
+        assert provider.calls == 1
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+
+    engine.dispose()
+
+
+def test_agent_4_retries_transient_model_unavailability_instead_of_caching_abstention() -> None:
+    from app.adapters.llm.openai_compatible import LocalModelError
+
+    class RecoveringProvider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            if self.calls == 1:
+                raise LocalModelError("local model temporarily unavailable")
+            return {
+                "entities": ["Central Bank"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    provider = RecoveringProvider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="retry-model-v1")  # type: ignore[arg-type]
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+
+    with Session(engine) as setup:
+        ingest_feed(setup, _news_config(), _rss(), ingested_at_utc=ingested_at)
+        setup.commit()
+
+    with Session(engine) as first_session:
+        first = NewsIntelligenceService(first_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
+        first_session.commit()
+        assert len(first) == 1
+        assert first[0].assessment.analysis_status == "abstained"
+        assert first[0].assessment.abstention_reason == "local_model_unavailable"
+        assert first[0].reused_existing is False
+
+    with Session(engine) as recovered_session:
+        recovered = NewsIntelligenceService(recovered_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
+        recovered_session.commit()
+        assert len(recovered) == 1
+        assert recovered[0].assessment.analysis_status == "analyzed"
+        assert recovered[0].reused_existing is False
+        assert provider.calls == 2
+
+    with Session(engine) as cached_session:
+        cached = NewsIntelligenceService(cached_session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
+        cached_session.commit()
+        assert len(cached) == 1
+        assert cached[0].assessment.analysis_status == "analyzed"
+        assert cached[0].reused_existing is True
+        assert provider.calls == 2
+        assert len(cached_session.scalars(select(NewsAssessment)).all()) == 2
+
+    engine.dispose()
+
+
 def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
