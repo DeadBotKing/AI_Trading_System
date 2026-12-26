@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -41,7 +41,6 @@ from app.data.models import (
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
-
 
 NOW = datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
 
