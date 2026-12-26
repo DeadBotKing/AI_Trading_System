@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.dashboard.auth import (
+    DashboardAuthConfigurationError,
     DashboardAuthSettings,
     DashboardAuthenticator,
     hash_password,
@@ -127,3 +128,36 @@ def test_password_hash_rejects_weak_passwords_and_unbounded_parameters() -> None
     with pytest.raises(ValueError, match="at least 12"):
         hash_password("short")
     assert not verify_password(PASSWORD, "scrypt$999999999$8$1$bad$bad")
+
+
+
+def test_dashboard_auth_settings_validate_required_secrets() -> None:
+    verifier = hash_password(PASSWORD, salt=b"dashboard-test-salt")
+    settings = DashboardAuthSettings.from_env(
+        {
+            "DASHBOARD_USERNAME": USERNAME,
+            "DASHBOARD_PASSWORD_HASH": verifier,
+            "DASHBOARD_SESSION_SECRET": "a" * 48,
+            "DASHBOARD_COOKIE_SECURE": "false",
+        }
+    )
+    assert settings.username == USERNAME
+    assert settings.cookie_secure is False
+
+    with pytest.raises(DashboardAuthConfigurationError, match="SESSION_SECRET"):
+        DashboardAuthSettings.from_env(
+            {
+                "DASHBOARD_USERNAME": USERNAME,
+                "DASHBOARD_PASSWORD_HASH": verifier,
+                "DASHBOARD_SESSION_SECRET": "short",
+            }
+        )
+
+    with pytest.raises(DashboardAuthConfigurationError, match="PASSWORD_HASH"):
+        DashboardAuthSettings.from_env(
+            {
+                "DASHBOARD_USERNAME": USERNAME,
+                "DASHBOARD_PASSWORD_HASH": "plaintext",
+                "DASHBOARD_SESSION_SECRET": "a" * 48,
+            }
+        )
