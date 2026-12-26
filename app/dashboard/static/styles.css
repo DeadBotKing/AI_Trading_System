@@ -64,8 +64,14 @@ button.quiet:hover { background: #22334d; }
   color: #f5d69c; font-size: 12px;
 }
 .notice span { color: #c5b28f; }
-.tabs { gap: 7px; border-bottom: 1px solid #23324a; margin-bottom: 26px; }
-.tab { color: #91a0b6; background: transparent; border-radius: 0; padding: 12px 15px; border-bottom: 2px solid transparent; }
+.tabs {
+  gap: 7px; border-bottom: 1px solid #23324a; margin-bottom: 26px;
+  overflow-x: auto; flex-wrap: nowrap;
+}
+.tab {
+  color: #91a0b6; background: transparent; border-radius: 0; padding: 12px 15px;
+  border-bottom: 2px solid transparent; white-space: nowrap; flex: 0 0 auto;
+}
 .tab.active { color: #e8edf5; border-bottom-color: #4f8cf7; }
 .section-heading { justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .section-heading .muted { font-size: 11px; margin: 0; }
