@@ -94,9 +94,7 @@ def build_dashboard_overview(
             "market_available_at_utc": (
                 latest_market.isoformat() if latest_market is not None else None
             ),
-            "news_ingested_at_utc": (
-                latest_news.isoformat() if latest_news is not None else None
-            ),
+            "news_ingested_at_utc": (latest_news.isoformat() if latest_news is not None else None),
             "forecast_issued_at_utc": (
                 latest_forecast.isoformat() if latest_forecast is not None else None
             ),

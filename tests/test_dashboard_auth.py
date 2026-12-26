@@ -133,8 +133,6 @@ def test_password_hash_rejects_weak_passwords_and_unbounded_parameters() -> None
         hash_password("short")
     assert not verify_password(PASSWORD, "scrypt$999999999$8$1$bad$bad")
 
-
-
 def test_dashboard_auth_settings_validate_required_secrets() -> None:
     verifier = hash_password(PASSWORD, salt=b"dashboard-test-salt")
     settings = DashboardAuthSettings.from_env(

@@ -54,9 +54,7 @@ def install_dashboard_security(app: FastAPI, authenticator: DashboardAuthenticat
             )
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             supplied_csrf = request.headers.get("x-csrf-token", "")
-            if not supplied_csrf or not hmac.compare_digest(
-                supplied_csrf, session.csrf_token
-            ):
+            if not supplied_csrf or not hmac.compare_digest(supplied_csrf, session.csrf_token):
                 return JSONResponse(
                     status_code=403,
                     content={"detail": "CSRF token is missing or invalid"},

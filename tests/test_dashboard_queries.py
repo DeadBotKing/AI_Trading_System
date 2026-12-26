@@ -154,8 +154,6 @@ def test_settings_snapshot_never_returns_credentials_or_api_keys() -> None:
     assert snapshot["timeframes"] == ["M5", "H1"]
     assert snapshot["broker_credentials"] == "not_exposed"
 
-
-
 def test_dashboard_query_layer_reads_linked_operational_records() -> None:
     engine, session = _session()
     try:

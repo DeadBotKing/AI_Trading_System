@@ -116,9 +116,7 @@ def news_revisions(session: Session, *, limit: int = 50) -> list[dict[str, Any]]
             "source_key": source_map[row.source_id].source_key
             if row.source_id in source_map
             else None,
-            "provider": source_map[row.source_id].provider
-            if row.source_id in source_map
-            else None,
+            "provider": source_map[row.source_id].provider if row.source_id in source_map else None,
             "published_at_utc": _iso(row.published_at_utc),
             "ingested_at_utc": _iso(row.ingested_at_utc),
             "language": row.language,

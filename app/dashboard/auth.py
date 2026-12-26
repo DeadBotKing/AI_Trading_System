@@ -146,9 +146,7 @@ class DashboardAuthSettings:
             )
         secure_raw = environ.get("DASHBOARD_COOKIE_SECURE", "false").strip().lower()
         if secure_raw not in {"true", "false"}:
-            raise DashboardAuthConfigurationError(
-                "DASHBOARD_COOKIE_SECURE must be true or false"
-            )
+            raise DashboardAuthConfigurationError("DASHBOARD_COOKIE_SECURE must be true or false")
         return cls(
             username=username,
             password_hash=password_hash,
@@ -278,9 +276,7 @@ class DashboardAuthenticator:
                     key: [item for item in values if item > cutoff]
                     for key, values in self._attempts.items()
                 }
-                self._attempts = {
-                    key: values for key, values in self._attempts.items() if values
-                }
+                self._attempts = {key: values for key, values in self._attempts.items() if values}
                 if len(self._attempts) >= 1024:
                     return False
             attempts.append(current)
