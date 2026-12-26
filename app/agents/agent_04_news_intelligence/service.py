@@ -15,7 +15,7 @@ from app.agents.agent_04_news_intelligence.analysis import (
     NewsIntelligenceAnalyzer,
     source_metadata_sha256,
 )
-from app.data.models import NewsAssessment, NewsSource
+from app.data.models import NewsArticleRevision, NewsAssessment, NewsSource
 from app.data.point_in_time import PointInTimeDataService
 
 
@@ -54,6 +54,20 @@ class NewsIntelligenceService:
         for revision in revisions:
             if revision.status != "active" or not revision.content_reference:
                 continue
+
+            # Serialize assessment creation per immutable article revision.
+            # Under PostgreSQL READ COMMITTED, a concurrent worker waits here,
+            # then observes the first worker's committed assessment in the
+            # cache lookup below instead of issuing a duplicate model request.
+            locked_revision = self._session.scalar(
+                select(NewsArticleRevision)
+                .where(NewsArticleRevision.id == revision.id)
+                .with_for_update()
+            )
+            if locked_revision is None:
+                continue
+            revision = locked_revision
+
             source = self._session.get(NewsSource, revision.source_id)
             raw_metadata = (
                 source.reliability_metadata
