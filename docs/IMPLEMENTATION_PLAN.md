@@ -1326,7 +1326,7 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Added regression coverage for pre-existing transaction rejection and fetch failure before any partial persistence.
 
 ### Agent 3 — RSS batch transaction boundary
-- `NewsCollectorRunner.collect_all` now fetches and parses every enabled feed into a bounded in-memory batch before opening the first persistence savepoint. Later feeds can no longer be fetched while an earlier feed's database transaction is open.
+- `NewsCollectorRunner.collect_all` now fetches and parses every enabled feed into an in-memory batch before opening the first persistence savepoint; each individual response remains capped by the configured max_bytes limit. Later feeds can no longer be fetched while an earlier feed's database transaction is open.
 - The runner rejects a Session with an already-active transaction before any network request.
 - Existing per-source transient retry, malformed-feed isolation and persistence-error propagation remain intact. Persistence still occurs in per-source savepoints after the complete network/parse phase; the caller owns the outer commit/rollback.
 - Added tests asserting exact order (`fetch all feeds` before `persist any feed`), no active transaction during each fetch, and fail-fast behavior when the caller supplies an active transaction.
@@ -1357,4 +1357,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - The selected local model's real analytical quality, latency, context limits and target-Windows runtime remain NOT VALIDATED; CI exercises the adapter through deterministic HTTP fixtures only.
 - Final operator approval of the live RSS source allowlist and applicable provider terms/rate limits remains required before enabling real collection.
 - The full Agent 1–4 acceptance matrix still needs final reconciliation against the complete specification. This record does not declare M4 complete.
+- No M5 or later milestone is authorized.
+
+## B.40 Agent 3 PostgreSQL concurrent-revision contention validation — 2026-12-26
+
+**Scope:** verifies the Agent 3 duplicate-revision recovery path against real PostgreSQL concurrency, not only a deterministic SQLite collision simulation.
+
+### Test added
+- Seeds an existing article revision, then starts two independent PostgreSQL Sessions in separate worker threads with different corrections for the same article key.
+- A synchronization barrier ensures both workers read the same latest revision before either attempts to append the next revision.
+- The unique `(article_key, revision_no)` collision is exercised against PostgreSQL. The losing worker reloads the committed winner and appends its distinct correction at the following revision number.
+- Assertions verify both workers report a newly inserted correction, the final revision sequence is `[1, 2, 3]`, and both distinct correction hashes are present. No correction is silently counted as unchanged.
+- The test uses bounded barrier/future timeouts and unique source/article keys so a failed contention path cannot hang the PostgreSQL CI job.
+
+### Validation
+- Implementation/test commit: [8ad6dd6](https://github.com/DeadBotKing/AI_Trading_System/commit/8ad6dd67d1844fe12ea248ccb1bc9677b3571064).
+- GitHub Actions run: [51986284292](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51986284292) — successful.
+- Windows Python 3.11, 3.12 and 3.13: **389 passed, 8 skipped, 1 warning** on each version.
+- PostgreSQL migration/integration job: **8 passed**, including both Agent 4 single-model-call serialization and Agent 3 distinct-revision contention tests.
+- Ruff lint, Ruff format, strict mypy and dashboard JavaScript syntax validation: successful on all Windows matrix jobs.
+
+### Remaining M4 scope
+- This closes the tested concurrent revision-collision path; it does not add a durable feed scheduler, lease system or automatic retry of a failed outer database transaction.
+- The target-environment commissioning and full Agent 1–4 acceptance reconciliation listed in B.39 remain open.
 - No M5 or later milestone is authorized.
