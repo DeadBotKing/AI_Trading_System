@@ -140,9 +140,7 @@ class ForecastRepository:
         digest = canonical_payload_sha256(identity)
 
         def find_existing() -> Forecast | None:
-            return session.scalar(
-                select(Forecast).where(Forecast.forecast_sha256 == digest)
-            )
+            return session.scalar(select(Forecast).where(Forecast.forecast_sha256 == digest))
 
         def verify_existing(row: Forecast) -> None:
             if (
