@@ -1224,3 +1224,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - The next code-level focus is failure/restart/concurrency behavior for news collection and assessment persistence, plus a final contract audit across Agents 1–4.
 - The operator-approved news-source allowlist/terms and target-machine MT5/local-model commissioning remain open.
 - No M5 or later milestone is authorized by this record.
+## B.35 M4 Agent 4 concurrent assessment serialization — 2026-12-26
+
+**Scope:** hardens Agent 4's persisted assessment path against concurrent workers processing the same immutable article revision.
+
+### Implementation
+- Before checking the assessment cache or invoking the local model, Agent 4 now locks the selected NewsArticleRevision row with SQLAlchemy SELECT FOR UPDATE.
+- On PostgreSQL's normal READ COMMITTED isolation, a second worker targeting the same revision waits for the first transaction; after the lock is released it performs the cache lookup and can reuse the committed assessment instead of racing to create a duplicate model request.
+- The locked row's content reference is revalidated before JSON decoding; missing/empty content remains fail-closed.
+- Added a service integration assertion that observes the FOR UPDATE clause on the executed ORM statement. SQLite CI verifies the code path/statement construction; it does not emulate PostgreSQL row-lock concurrency.
+
+### Validation
+- Implementation commits: [951132e](https://github.com/DeadBotKing/AI_Trading_System/commit/951132eab9fba5642c6cb6c136d5c53d31dc3069), [98e15e5](https://github.com/DeadBotKing/AI_Trading_System/commit/98e15e5a835ad7ade40dac08e83446300bd21376), [f4da0e0](https://github.com/DeadBotKing/AI_Trading_System/commit/f4da0e0154b1d66f0c4aee08149bad2174727890), [144ba1a](https://github.com/DeadBotKing/AI_Trading_System/commit/144ba1a57bda12e549ac0ed9a1e8144ed01200f9), and final [66755f4](https://github.com/DeadBotKing/AI_Trading_System/commit/66755f4054c00e25a63536fb29fa7bc6a8916424).
+- Intermediate CI runs exposed a misplaced test assertion and a mypy narrowing issue after row locking; both were corrected before final validation.
+- Final GitHub Actions run [51962243384](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51962243384) completed successfully.
+- Windows Python 3.11: **379 passed, 6 skipped, 1 warning**.
+- Windows Python 3.12: **379 passed, 6 skipped, 1 warning**.
+- Windows Python 3.13: **379 passed, 6 skipped, 1 warning**.
+- PostgreSQL migrations/integration: **6 passed**.
+- Ruff lint, Ruff format and strict mypy passed in all Windows matrix jobs.
+
+### Remaining concurrency validation
+- The row-lock clause is covered in the SQLite integration path, but an actual two-connection PostgreSQL contention test that proves one model call and one persisted assessment remains to be added to the PostgreSQL integration suite.
+- This locking change is not a substitute for an assessment uniqueness/idempotency policy if deployments use stronger snapshot isolation or multiple database backends.
+- No target-machine model quality or latency claim is made; no M5+ work is authorized.
