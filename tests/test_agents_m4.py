@@ -771,3 +771,43 @@ def test_agent_2_persists_idempotent_point_in_time_features_and_excludes_late_re
         assert len(session.scalars(select(FeatureSet)).all()) == 2
 
     engine.dispose()
+
+def test_agent_3_to_agent_4_persists_and_reuses_explicit_no_llm_abstention() -> None:
+    from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+    analyzer = build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "false"})
+
+    with Session(engine) as session:
+        ingestion = ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        assert ingestion.inserted == 1
+
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=ingested_at)
+        session.commit()
+        second = service.analyze_available(as_of_utc=ingested_at)
+        session.commit()
+
+        assert len(first) == 1
+        assert first[0].assessment.analysis_status == "abstained"
+        assert first[0].assessment.abstention_reason == "llm_disabled"
+        assert first[0].assessment.direction == "unknown"
+        assert first[0].assessment.sentiment == "uncertain"
+        assert first[0].assessment.uncertainty == 1
+        assert first[0].assessment.evidence_spans == ()
+        assert first[0].assessment.model_version == "no-llm-abstain-v1"
+        assert first[0].reused_existing is False
+        assert len(second) == 1
+        assert second[0].reused_existing is True
+        assert second[0].assessment == first[0].assessment
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+
+    engine.dispose()
