@@ -1430,8 +1430,8 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 
 ### Test behavior
 - Phase 1 synchronizes two independent Sessions after each has queried the same absent `DatasetSnapshot.snapshot_key`. Both therefore attempt the same immutable snapshot identity; the PostgreSQL unique constraint selects one writer and the other must reload and verify the committed winner.
-- Phase 2 keeps the committed snapshot, removes only the first phase's `FeatureSet`, and synchronizes both Sessions after each has queried the absent feature identity. Both then race to persist the same feature identity; the losing worker must recover the committed row and return the same identifier.
-- Both phases use per-Session one-shot synchronization flags, bounded barriers/future waits, separate transactions, and a unique per-run instrument. The feature phase begins only after the snapshot is committed, avoiding a test-induced lock-order deadlock.
+- Phase 2 preserves every append-only row and prepares a second immutable Snapshot at a later as-of boundary. Both Sessions query the absent FeatureSet identity for that already-committed Snapshot before either inserts; both then race to persist the same feature identity, and the losing worker must recover the committed row and return the same identifier.
+- Both phases use per-Session one-shot synchronization flags, bounded barriers/future waits, separate transactions, and a unique per-run instrument. The feature phase begins only after its second snapshot is committed, avoiding a test-induced lock-order deadlock. No append-only snapshot or feature row is deleted or mutated.
 - Final assertions require identical results from both workers, a valid immutable snapshot hash, exactly one resulting feature row, and the feature row's `source_snapshot_id` to match the snapshot.
 
 ### Validation status
