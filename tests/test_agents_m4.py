@@ -1025,3 +1025,83 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
         assert calls == 2
 
     engine.dispose()
+
+def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
+    class Provider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            return {
+                "entities": ["Central Bank"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.99",
+                "freshness": "0.9",
+                "uncertainty": "0.3",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="rollback-test-v1")  # type: ignore[arg-type]
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+
+    with Session(engine) as setup_session:
+        ingestion = ingest_feed(
+            setup_session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        setup_session.commit()
+        assert ingestion.inserted == 1
+
+    # Simulate a worker that successfully calls the provider but crashes before
+    # its database transaction commits the assessment.
+    with Session(engine) as interrupted_session:
+        interrupted = NewsIntelligenceService(
+            interrupted_session, analyzer
+        ).analyze_available(as_of_utc=ingested_at)
+        assert len(interrupted) == 1
+        assert interrupted[0].reused_existing is False
+        assert provider.calls == 1
+        interrupted_session.rollback()
+
+    # A fresh worker/session must not mistake the rolled-back result for a cache hit.
+    with Session(engine) as restarted_session:
+        recovered = NewsIntelligenceService(
+            restarted_session, analyzer
+        ).analyze_available(as_of_utc=ingested_at)
+        assert len(recovered) == 1
+        assert recovered[0].reused_existing is False
+        assert recovered[0].assessment.analysis_status == "analyzed"
+        assert recovered[0].assessment.evidence_spans == (
+            "Policy rate remains unchanged.",
+        )
+        assert provider.calls == 2
+        restarted_session.commit()
+
+    # Once committed, a later restart must reuse the durable assessment.
+    with Session(engine) as verification_session:
+        cached = NewsIntelligenceService(
+            verification_session, analyzer
+        ).analyze_available(as_of_utc=ingested_at)
+        assert len(cached) == 1
+        assert cached[0].reused_existing is True
+        assert provider.calls == 2
+        assert len(verification_session.scalars(select(NewsAssessment)).all()) == 1
+
+    engine.dispose()
