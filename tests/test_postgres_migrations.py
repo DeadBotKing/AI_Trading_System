@@ -523,12 +523,8 @@ def test_postgres_concurrent_distinct_news_revisions_are_both_preserved(
         payload("Initial article body."),
         ingested_at_utc=now - timedelta(seconds=1),
     )
-    correction_a = parse_feed(
-        config, payload("Correction from worker A."), ingested_at_utc=now
-    )
-    correction_b = parse_feed(
-        config, payload("Correction from worker B."), ingested_at_utc=now
-    )
+    correction_a = parse_feed(config, payload("Correction from worker A."), ingested_at_utc=now)
+    correction_b = parse_feed(config, payload("Correction from worker B."), ingested_at_utc=now)
     assert correction_a[0].article_key == correction_b[0].article_key
     assert correction_a[0].content_hash != correction_b[0].content_hash
 
@@ -547,9 +543,7 @@ def test_postgres_concurrent_distinct_news_revisions_are_both_preserved(
             both_workers_ready.wait(timeout=20)
         return original_append(repository, article)
 
-    monkeypatch.setattr(
-        NewsRepository, "append_revision", synchronize_competing_revision
-    )
+    monkeypatch.setattr(NewsRepository, "append_revision", synchronize_competing_revision)
 
     def persist_in_own_transaction(article) -> object:
         with Session(engine) as session:
