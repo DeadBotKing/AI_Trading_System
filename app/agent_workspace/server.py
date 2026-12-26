@@ -147,9 +147,7 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
     @app.get("/dashboard/execution")
     def dashboard_execution(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
         return {
-            "items": read_dashboard_query(
-                lambda session: execution_events(session, limit=limit)
-            ),
+            "items": read_dashboard_query(lambda session: execution_events(session, limit=limit)),
             "order_submission_available": False,
         }
 
@@ -160,17 +158,13 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
     @app.get("/dashboard/research")
     def dashboard_research(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
         return {
-            "items": read_dashboard_query(
-                lambda session: research_artifacts(session, limit=limit)
-            )
+            "items": read_dashboard_query(lambda session: research_artifacts(session, limit=limit))
         }
 
     @app.get("/dashboard/supervisor")
     def dashboard_supervisor(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
         return {
-            "items": read_dashboard_query(
-                lambda session: supervisor_reviews(session, limit=limit)
-            )
+            "items": read_dashboard_query(lambda session: supervisor_reviews(session, limit=limit))
         }
 
     @app.get("/dashboard/audit")
