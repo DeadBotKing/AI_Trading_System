@@ -17,9 +17,7 @@ def build_news_intelligence_analyzer(
     source = os.environ if environ is None else environ
     enabled_raw = source.get("LOCAL_LLM_ENABLED", "true").strip().lower()
     if enabled_raw not in {"true", "1", "yes", "false", "0", "no"}:
-        raise LocalLLMConfigurationError(
-            "LOCAL_LLM_ENABLED must be a boolean (true/false)"
-        )
+        raise LocalLLMConfigurationError("LOCAL_LLM_ENABLED must be a boolean (true/false)")
     if enabled_raw in {"false", "0", "no"}:
         return NewsIntelligenceAnalyzer(None, model_version="no-llm-abstain-v1")
 
