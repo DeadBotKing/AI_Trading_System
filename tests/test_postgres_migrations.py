@@ -584,7 +584,6 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
     from threading import Barrier
 
     from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
-    from app.data.snapshots import SnapshotService
 
     engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
     symbol = f"QCI{uuid4().hex[:10]}"
@@ -614,27 +613,35 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         )
         seed_session.commit()
 
-    both_workers_ready = Barrier(2)
-    original_get_or_create = SnapshotService.get_or_create
+    both_snapshot_lookups_ready = Barrier(2)
+    both_feature_lookups_ready = Barrier(2)
+    original_scalar = Session.scalar
 
-    def synchronize_snapshot_creation(
-        service: SnapshotService,
-        *,
-        snapshot_key: str,
-        as_of_utc: datetime,
-        query_spec: dict[str, object],
-        members: list[dict[str, object]] | None = None,
-    ):
-        both_workers_ready.wait(timeout=20)
-        return original_get_or_create(
-            service,
-            snapshot_key=snapshot_key,
-            as_of_utc=as_of_utc,
-            query_spec=query_spec,
-            members=members,
-        )
+    def synchronize_initial_lookup(
+        session: Session,
+        statement: object,
+        *args: object,
+        **kwargs: object,
+    ) -> object:
+        result = original_scalar(session, statement, *args, **kwargs)
+        sql = str(statement)
+        if (
+            "FROM dataset_snapshots" in sql
+            and "dataset_snapshots.snapshot_key" in sql
+            and not session.info.get("agent_02_snapshot_lookup_synchronized")
+        ):
+            session.info["agent_02_snapshot_lookup_synchronized"] = True
+            both_snapshot_lookups_ready.wait(timeout=20)
+        elif (
+            "FROM feature_sets" in sql
+            and "feature_sets.source_snapshot_id" in sql
+            and not session.info.get("agent_02_feature_lookup_synchronized")
+        ):
+            session.info["agent_02_feature_lookup_synchronized"] = True
+            both_feature_lookups_ready.wait(timeout=20)
+        return result
 
-    monkeypatch.setattr(SnapshotService, "get_or_create", synchronize_snapshot_creation)
+    monkeypatch.setattr(Session, "scalar", synchronize_initial_lookup)
 
     def persist_in_own_transaction() -> tuple[int, int, int]:
         with Session(engine) as session:
