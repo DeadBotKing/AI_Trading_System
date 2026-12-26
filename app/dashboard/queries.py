@@ -260,13 +260,14 @@ def backtest_runs(session: Session, *, limit: int = 50) -> list[dict[str, Any]]:
     if not rows:
         return []
     run_ids = [row.id for row in rows]
-    prediction_counts = dict(
-        session.execute(
+    prediction_counts: dict[int, int] = {
+        evaluation_run_id: prediction_count
+        for evaluation_run_id, prediction_count in session.execute(
             select(FrozenPrediction.evaluation_run_id, func.count(FrozenPrediction.id))
             .where(FrozenPrediction.evaluation_run_id.in_(run_ids))
             .group_by(FrozenPrediction.evaluation_run_id)
-        ).all()
-    )
+        ).tuples()
+    }
     return [
         {
             "id": row.id,
