@@ -676,3 +676,98 @@ def test_agent_1_rejects_invalid_collection_configuration(
             timeframes=timeframes,
             max_bars=max_bars,
         )
+
+
+def test_agent_2_persists_idempotent_point_in_time_features_and_excludes_late_revision() -> None:
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+    from app.data.models import DatasetSnapshot, FeatureSet, MarketRecord
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    as_of = start + timedelta(minutes=60 * 5)
+
+    with Session(engine) as session:
+        records = []
+        for index in range(60):
+            opened = start + timedelta(minutes=5 * index)
+            base = Decimal(100 + index)
+            records.append(
+                MarketRecord(
+                    record_key=f"fixture:EURUSD:M5:{opened.isoformat()}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe="M5",
+                    event_time_utc=opened,
+                    available_at_utc=opened + timedelta(minutes=5),
+                    open=base,
+                    high=base + Decimal(2),
+                    low=base - Decimal(1),
+                    close=base + Decimal(1),
+                    source="fixture",
+                    quality_flags=[],
+                    source_metadata={"bar_status": "closed"},
+                )
+            )
+
+        last_open = start + timedelta(minutes=5 * 59)
+        records.append(
+            MarketRecord(
+                record_key=f"fixture:EURUSD:M5:{last_open.isoformat()}",
+                revision_no=2,
+                record_kind="bar",
+                instrument="EURUSD",
+                timeframe="M5",
+                event_time_utc=last_open,
+                available_at_utc=as_of + timedelta(minutes=1),
+                open=Decimal(159),
+                high=Decimal(161),
+                low=Decimal(158),
+                close=Decimal("160.5"),
+                source="fixture",
+                quality_flags=[],
+                source_metadata={
+                    "bar_status": "closed",
+                    "revision_reason": "late_broker_correction",
+                },
+            )
+        )
+        session.add_all(records)
+        session.commit()
+
+        service = QuantAnalysisService(session)
+        first = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        repeated = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        session.commit()
+
+        assert first.features.sample_size == 60
+        assert first.features.values["last_close"] == Decimal("160")
+        assert repeated.snapshot_id == first.snapshot_id
+        assert repeated.feature_set_id == first.feature_set_id
+        assert len(session.scalars(select(DatasetSnapshot)).all()) == 1
+        assert len(session.scalars(select(FeatureSet)).all()) == 1
+
+        after_revision = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of + timedelta(minutes=2),
+        )
+        session.commit()
+
+        assert after_revision.features.sample_size == 60
+        assert after_revision.features.values["last_close"] == Decimal("160.5")
+        assert after_revision.snapshot_id != first.snapshot_id
+        assert after_revision.feature_set_id != first.feature_set_id
+        assert len(session.scalars(select(DatasetSnapshot)).all()) == 2
+        assert len(session.scalars(select(FeatureSet)).all()) == 2
+
+    engine.dispose()
