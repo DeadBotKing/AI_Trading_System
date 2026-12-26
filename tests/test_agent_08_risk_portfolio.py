@@ -584,7 +584,6 @@ def test_agent_8_rejects_invalid_instrument_risk_values_without_crashing() -> No
     assert "invalid_portfolio_snapshot" in result.reason_codes
 
 
-
 def test_agent_8_rejects_new_entries_while_pending_orders_exist() -> None:
     result = _evaluator().evaluate(
         _proposal(),
