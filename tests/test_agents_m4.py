@@ -1026,6 +1026,7 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
 
     engine.dispose()
 
+
 def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     class Provider:
         calls = 0
