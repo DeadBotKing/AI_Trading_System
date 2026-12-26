@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -192,49 +192,86 @@ def persist_articles(
     inserted = unchanged = revisions = 0
     repository = NewsRepository(session)
     for article in articles:
-        latest = session.scalar(
-            select(NewsArticleRevision)
-            .where(NewsArticleRevision.article_key == article.article_key)
-            .order_by(NewsArticleRevision.revision_no.desc())
-            .limit(1)
-        )
-        if latest is not None and latest.content_hash == article.content_hash:
-            unchanged += 1
-            continue
-        revision_no = 1 if latest is None else latest.revision_no + 1
-        content = json.dumps(
-            {
-                "title": article.title,
-                "summary": article.summary,
-                "provider": article.provider,
-                "source_kind": config.source_kind,
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        row = NewsArticleRevision(
-            article_key=article.article_key,
-            revision_no=revision_no,
-            source_id=source.id,
-            published_at_utc=article.published_at_utc,
-            ingested_at_utc=article.ingested_at_utc,
-            corrected_at_utc=article.ingested_at_utc if revision_no > 1 else None,
-            language=article.language,
-            url=article.url,
-            content_hash=article.content_hash,
-            status="active",
-            content_reference=content,
-        )
-        try:
-            repository.append_revision(row)
-        except DuplicateRecord:
-            # A concurrent worker already appended this exact revision.
-            unchanged += 1
-            continue
-        inserted += 1
-        revisions += int(revision_no > 1)
-
+        for attempt in range(5):
+            latest = session.scalar(
+                select(NewsArticleRevision)
+                .where(NewsArticleRevision.article_key == article.article_key)
+                .order_by(NewsArticleRevision.revision_no.desc())
+                .limit(1)
+            )
+            if latest is not None and latest.content_hash == article.content_hash:
+                unchanged += 1
+                break
+            if latest is not None:
+                latest_ingested_at = latest.ingested_at_utc
+                if latest_ingested_at.tzinfo is None:
+                    latest_ingested_at = latest_ingested_at.replace(tzinfo=UTC)
+                else:
+                    latest_ingested_at = latest_ingested_at.astimezone(UTC)
+                if article.ingested_at_utc < latest_ingested_at:
+                    raise RuntimeError(
+                        "out-of-order news revision arrived after a newer revision was persisted"
+                    )
+            revision_no = 1 if latest is None else latest.revision_no + 1
+            content = json.dumps(
+                {
+                    "title": article.title,
+                    "summary": article.summary,
+                    "provider": article.provider,
+                    "source_kind": config.source_kind,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            row = NewsArticleRevision(
+                article_key=article.article_key,
+                revision_no=revision_no,
+                source_id=source.id,
+                published_at_utc=article.published_at_utc,
+                ingested_at_utc=article.ingested_at_utc,
+                corrected_at_utc=article.ingested_at_utc if revision_no > 1 else None,
+                language=article.language,
+                url=article.url,
+                content_hash=article.content_hash,
+                status="active",
+                content_reference=content,
+            )
+            try:
+                repository.append_revision(row)
+            except DuplicateRecord:
+                # A concurrent worker may have appended either this exact
+                # content or a different correction at the same revision number.
+                # Re-read the winner; never misreport a distinct correction as unchanged.
+                concurrent = session.scalar(
+                    select(NewsArticleRevision)
+                    .where(NewsArticleRevision.article_key == article.article_key)
+                    .order_by(NewsArticleRevision.revision_no.desc())
+                    .limit(1)
+                )
+                if concurrent is not None and concurrent.content_hash == article.content_hash:
+                    unchanged += 1
+                    break
+                if concurrent is not None:
+                    concurrent_ingested_at = concurrent.ingested_at_utc
+                    if concurrent_ingested_at.tzinfo is None:
+                        concurrent_ingested_at = concurrent_ingested_at.replace(tzinfo=UTC)
+                    else:
+                        concurrent_ingested_at = concurrent_ingested_at.astimezone(UTC)
+                    if article.ingested_at_utc < concurrent_ingested_at:
+                        raise RuntimeError(
+                            "out-of-order concurrent news revision cannot be appended safely"
+                        )
+                if attempt == 4:
+                    raise RuntimeError(
+                        "concurrent news revision conflicts exceeded the bounded retry limit"
+                    )
+                continue
+            inserted += 1
+            revisions += int(revision_no > 1)
+            break
+        else:
+            raise RuntimeError("news revision persistence exhausted its retry budget")
     return NewsIngestionReport(
         source_key=config.source_key,
         parsed=len(articles),
