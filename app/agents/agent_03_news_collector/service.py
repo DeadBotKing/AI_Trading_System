@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.rss import (
     CollectedNewsArticle,
-    NewsFeedError,
     NewsSourceConfig,
     parse_feed,
 )
