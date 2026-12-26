@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import ipaddress
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from os import environ
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import make_url
 
@@ -21,6 +19,8 @@ from app.agent_workspace.supervisor import (
 )
 from app.agent_workspace.web_research import WebResearchError
 from app.core.settings import LocalLLMSettings
+from app.dashboard.auth import DashboardAuthenticator, DashboardAuthSettings
+from app.dashboard.security import install_dashboard_security
 from app.data.db import build_engine, build_session_factory
 
 
@@ -55,20 +55,9 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
     )
     app = create_agui_app(service)
 
-    @app.middleware("http")
-    async def require_loopback_client(request: Request, call_next: Any) -> Any:
-        client_host = request.client.host if request.client is not None else ""
-        if client_host != "testclient":
-            try:
-                is_loopback = ipaddress.ip_address(client_host).is_loopback
-            except ValueError:
-                is_loopback = False
-            if not is_loopback:
-                return JSONResponse(
-                    status_code=403,
-                    content={"detail": "Operator workspace is restricted to loopback clients"},
-                )
-        return await call_next(request)
+    auth_settings = DashboardAuthSettings.from_env(source)
+    authenticator = DashboardAuthenticator(auth_settings)
+    install_dashboard_security(app, authenticator)
 
     @app.post("/supervisor/research/brief")
     async def supervisor_research_brief(request: SupervisorResearchRequest) -> dict[str, Any]:
@@ -111,4 +100,5 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
 
     app.state.database_engine = engine
     app.state.supervisor_service = service
+    app.state.dashboard_authenticator = authenticator
     return app
