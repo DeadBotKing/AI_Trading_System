@@ -791,9 +791,19 @@ def test_agent_3_to_agent_4_persists_and_reuses_explicit_no_llm_abstention() -> 
         session.commit()
         assert ingestion.inserted == 1
 
+        lock_observed = False
+
+        def observe_statement(state: ORMExecuteState) -> None:
+            nonlocal lock_observed
+            if getattr(state.statement, "_for_update_arg", None) is not None:
+                lock_observed = True
+
+        event.listen(session, "do_orm_execute", observe_statement)
         service = NewsIntelligenceService(session, analyzer)
         first = service.analyze_available(as_of_utc=ingested_at)
         session.commit()
+        assert lock_observed is True
+        event.remove(session, "do_orm_execute", observe_statement)
         second = service.analyze_available(as_of_utc=ingested_at)
         session.commit()
 
@@ -919,6 +929,9 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
 ) -> None:
     import json
     from typing import Any
+
+    from sqlalchemy import event
+    from sqlalchemy.orm import ORMExecuteState
 
     from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 
