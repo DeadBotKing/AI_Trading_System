@@ -1269,3 +1269,30 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
         assert stored_content["summary"] == corrected_articles[0].summary
 
     engine.dispose()
+
+
+def test_agent_1_rejects_preexisting_transaction_before_broker_io() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+
+    class NeverCalledClient:
+        def symbol_metadata(self, symbol: str) -> object:
+            raise AssertionError("broker I/O must not start inside an active transaction")
+
+        def available_history(
+            self, symbol: str, timeframe: Timeframe, *, max_bars: int
+        ) -> object:
+            raise AssertionError("broker I/O must not start inside an active transaction")
+
+    with Session(engine) as session:
+        session.scalar(select(NewsAssessment).limit(1))
+        assert session.in_transaction()
+        with pytest.raises(RuntimeError, match="no active transaction"):
+            MarketDataCollector(NeverCalledClient()).collect(
+                session,
+                symbols=("EURUSD",),
+                timeframes=(Timeframe.M5,),
+                max_bars=100,
+            )
+
+    engine.dispose()
