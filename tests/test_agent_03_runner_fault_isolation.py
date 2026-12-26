@@ -44,13 +44,15 @@ def test_invalid_transport_payload_is_reported_and_next_feed_continues() -> None
     )
     calls: list[str] = []
 
-    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
-        calls.append(url)
-        if "invalid.example.test" in url:
-            return "not bytes"  # type: ignore[return-value]
-        return _rss()
-
     with Session(engine) as session:
+
+        def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+            calls.append(url)
+            assert not session.in_nested_transaction(), "network fetch must not hold a savepoint"
+            if "invalid.example.test" in url:
+                return "not bytes"  # type: ignore[return-value]
+            return _rss()
+
         report = NewsCollectorRunner(session, registry).collect_all(
             ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
             fetcher=fetcher,
