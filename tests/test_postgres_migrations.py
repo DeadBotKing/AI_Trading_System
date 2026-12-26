@@ -1,13 +1,26 @@
 """PostgreSQL-only migration and append-only trigger smoke tests."""
 
+import json
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from app.adapters.mt5.client import Mt5Bar
-from app.data.models import DatasetSnapshot, FeatureSet, Forecast, MarketRecord
+from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
+from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
+from app.data.models import (
+    DatasetSnapshot,
+    FeatureSet,
+    Forecast,
+    MarketRecord,
+    NewsArticleRevision,
+    NewsAssessment,
+    NewsSource,
+)
 from app.data.point_in_time import PointInTimeDataService
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
@@ -331,3 +344,144 @@ def test_forecasts_are_append_only_and_bound_to_feature_snapshots() -> None:
         assert stored.source_snapshot_id == snapshot.id
         assert stored.source_feature_set_id == feature_set.id
     engine.dispose()
+
+def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
+    article_key = f"concurrency-ci:{uuid4().hex}"
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        source = NewsSource(
+            source_key=f"concurrency-source:{uuid4().hex}",
+            provider="Concurrency CI",
+            terms_reference="https://example.test/terms",
+            reliability_metadata={
+                "source_kind": "news",
+                "access_mode": "rss",
+                "trust_basis": "unrated",
+                "reliability_calibration": "uncalibrated",
+            },
+        )
+        session.add(source)
+        session.flush()
+        revision = NewsArticleRevision(
+            article_key=article_key,
+            revision_no=1,
+            source_id=source.id,
+            published_at_utc=now - timedelta(seconds=5),
+            ingested_at_utc=now,
+            content_hash="a" * 64,
+            status="active",
+            content_reference=json.dumps(
+                {
+                    "title": "Concurrency test headline",
+                    "summary": "Policy rate remains unchanged.",
+                }
+            ),
+        )
+        session.add(revision)
+        session.commit()
+        revision_id = revision.id
+
+    first_model_call = Event()
+    release_first_model_call = Event()
+    second_lock_statement = Event()
+    call_lock = Lock()
+    statement_lock = Lock()
+    provider_calls = 0
+    lock_statement_count = 0
+
+    class BlockingProvider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            nonlocal provider_calls
+            with call_lock:
+                provider_calls += 1
+                call_number = provider_calls
+            if call_number == 1:
+                first_model_call.set()
+                if not release_first_model_call.wait(timeout=20):
+                    raise TimeoutError("test did not release the first model call")
+            return {
+                "entities": ["Central Bank"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(
+        BlockingProvider(),  # type: ignore[arg-type]
+        model_version="postgres-concurrency-test-v1",
+    )
+
+    def observe_lock_statement(
+        connection: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        nonlocal lock_statement_count
+        if "FOR UPDATE" in statement.upper():
+            with statement_lock:
+                lock_statement_count += 1
+                if lock_statement_count >= 2:
+                    second_lock_statement.set()
+
+    from sqlalchemy import event
+
+    event.listen(engine, "before_cursor_execute", observe_lock_statement)
+
+    def analyze_in_own_transaction() -> bool:
+        with Session(engine) as session:
+            result = NewsIntelligenceService(session, analyzer).analyze_available(
+                as_of_utc=now + timedelta(seconds=1),
+                article_keys=[article_key],
+            )
+            session.commit()
+            assert len(result) == 1
+            return result[0].reused_existing
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(analyze_in_own_transaction)
+            assert first_model_call.wait(timeout=15)
+            second = executor.submit(analyze_in_own_transaction)
+            assert second_lock_statement.wait(timeout=15)
+            release_first_model_call.set()
+            first_reused = first.result(timeout=15)
+            second_reused = second.result(timeout=15)
+
+        assert first_reused is False
+        assert second_reused is True
+        assert provider_calls == 1
+        with Session(engine) as session:
+            count = session.scalar(
+                select(NewsAssessment)
+                .where(NewsAssessment.article_revision_id == revision_id)
+            )
+            assert count is not None
+            assert count.id is not None
+            assessments = session.scalars(
+                select(NewsAssessment).where(
+                    NewsAssessment.article_revision_id == revision_id
+                )
+            ).all()
+            assert len(assessments) == 1
+    finally:
+        release_first_model_call.set()
+        event.remove(engine, "before_cursor_execute", observe_lock_statement)
+        engine.dispose()
