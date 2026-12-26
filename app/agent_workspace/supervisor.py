@@ -373,6 +373,12 @@ class MasterSupervisorService:
                         "target_time_utc": forecast.target_time_utc.isoformat(),
                         "instrument": forecast.instrument,
                         "horizon": forecast.horizon,
+                        "timeframe": forecast.timeframe,
+                        "forecast_kind": forecast.forecast_kind,
+                        "horizon_bars": forecast.horizon_bars,
+                        "forecast_sha256": forecast.forecast_sha256,
+                        "source_snapshot_id": forecast.source_snapshot_id,
+                        "source_feature_set_id": forecast.source_feature_set_id,
                         "model_version": forecast.model_version,
                         "details": _safe_payload(forecast.forecast_values),
                     }

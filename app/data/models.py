@@ -169,6 +169,30 @@ class FeatureSet(Base):
 
 class Forecast(Base):
     __tablename__ = "forecasts"
+    __table_args__ = (
+        UniqueConstraint("forecast_sha256", name="uq_forecast_sha256"),
+        CheckConstraint(
+            "horizon_bars IS NULL OR horizon_bars > 0",
+            name="ck_forecast_horizon_bars_positive",
+        ),
+        CheckConstraint(
+            "forecast_kind IS NULL OR forecast_kind IN ('technical','scenario','statistical')",
+            name="ck_forecast_kind",
+        ),
+        CheckConstraint(
+            "timeframe IS NULL OR timeframe IN ('M1','M5','M15','M30','H1','H4','D1','W1')",
+            name="ck_forecast_timeframe",
+        ),
+        CheckConstraint(
+            "(source_snapshot_id IS NULL AND source_feature_set_id IS NULL "
+            "AND timeframe IS NULL AND forecast_kind IS NULL AND horizon_bars IS NULL "
+            "AND forecast_sha256 IS NULL) OR "
+            "(source_snapshot_id IS NOT NULL AND source_feature_set_id IS NOT NULL "
+            "AND timeframe IS NOT NULL AND forecast_kind IS NOT NULL "
+            "AND horizon_bars IS NOT NULL AND forecast_sha256 IS NOT NULL)",
+            name="ck_forecast_provenance_complete",
+        ),
+    )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     instrument: Mapped[str] = mapped_column(String(32), nullable=False)
     horizon: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -178,6 +202,16 @@ class Forecast(Base):
     forecast_values: Mapped[dict[str, Any]] = mapped_column(
         "forecast_values", JsonDocument, nullable=False
     )
+    source_snapshot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_snapshots.id"), nullable=True
+    )
+    source_feature_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("feature_sets.id"), nullable=True
+    )
+    timeframe: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    forecast_kind: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    horizon_bars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forecast_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class TradeProposalRecord(Base):
