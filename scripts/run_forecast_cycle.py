@@ -17,8 +17,9 @@ from app.agents.agent_06_decision.pipeline import Agent05Agent06Pipeline
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.data.models import MarketRecord
 from app.domain.contracts import MarketQuote
+from app.services.mt5_data_bridge import persist_quote
 from app.domain.enums import Timeframe
-from scripts.mt5_common import load_local_env
+from scripts.mt5_common import build_read_only_client, load_local_env
 
 _REQUIRED_TIMEFRAMES = (Timeframe.M5, Timeframe.M15, Timeframe.H1)
 
@@ -97,15 +98,24 @@ def main() -> int:
 
     scenario_forecaster = build_local_scenario_forecaster()
     decision_explainer = build_local_decision_explainer()
-    engine = build_engine(database_url)
-    sessions = build_session_factory(engine)
-    now_utc = datetime.now(UTC)
+    read_client = build_read_only_client()
+    engine = None
     try:
+        read_client.connect()
+        engine = build_engine(database_url)
+        sessions = build_session_factory(engine)
         with session_scope(sessions) as session:
+            broker_quote = read_client.quote(instrument)
+            received_at_utc = datetime.now(UTC)
+            persist_quote(
+                session,
+                broker_quote,
+                received_at_utc=received_at_utc,
+            )
             quote, as_of_utc = latest_quote(
                 session,
                 instrument=instrument,
-                now_utc=now_utc,
+                now_utc=received_at_utc,
             )
             analysis_service = QuantAnalysisService(session)
             analyses = {
@@ -117,6 +127,7 @@ def main() -> int:
                 )
                 for timeframe in _REQUIRED_TIMEFRAMES
             }
+            run_started_at = datetime.now(UTC)
             result = Agent05Agent06Pipeline(
                 session,
                 scenario_forecaster=scenario_forecaster,
@@ -124,12 +135,14 @@ def main() -> int:
             ).run(
                 analyses,
                 correlation_id=args.correlation_id,
-                now_utc=now_utc,
+                now_utc=run_started_at,
                 quote=quote,
                 horizon_minutes=args.horizon_minutes,
             )
     finally:
-        engine.dispose()
+        read_client.close()
+        if engine is not None:
+            engine.dispose()
 
     print(f"Instrument: {result.instrument}")
     print(f"Data as-of (UTC): {result.as_of_utc.isoformat()}")

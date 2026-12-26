@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -26,6 +26,8 @@ from app.data.models import (
     DatasetSnapshot,
     DurableJob,
     EvaluationRun,
+    FeatureSet,
+    Forecast,
     FrozenPrediction,
     MarketRecord,
     NewsArticleRevision,
@@ -235,6 +237,38 @@ def test_dashboard_query_layer_reads_linked_operational_records() -> None:
         )
         session.add(snapshot)
         session.flush()
+        feature_set = FeatureSet(
+            instrument="EURUSD",
+            timeframe="M5",
+            as_of_utc=NOW,
+            feature_version="quant-v5",
+            source_snapshot_id=snapshot.id,
+            feature_values={"as_of_utc": NOW.isoformat(), "sample_size": 100, "values": {}},
+        )
+        session.add(feature_set)
+        session.flush()
+        session.add(
+            Forecast(
+                instrument="EURUSD",
+                horizon="M5:12b",
+                issued_at_utc=NOW,
+                target_time_utc=NOW + timedelta(hours=1),
+                model_version="agent-05-test",
+                forecast_values={
+                    "schema_version": "forecast-record-v1",
+                    "feature_version": "quant-v5",
+                    "source_snapshot_id": snapshot.id,
+                    "source_feature_set_id": feature_set.id,
+                    "values": {"direction": "UP"},
+                },
+                source_snapshot_id=snapshot.id,
+                source_feature_set_id=feature_set.id,
+                timeframe="M5",
+                forecast_kind="technical",
+                horizon_bars=12,
+                forecast_sha256="g" * 64,
+            )
+        )
         evaluation = EvaluationRun(
             run_key="dashboard-backtest",
             dataset_snapshot_id=snapshot.id,
@@ -303,6 +337,14 @@ def test_dashboard_query_layer_reads_linked_operational_records() -> None:
             )
         )
         session.commit()
+
+        forecast_rows = forecasts(session)
+        assert forecast_rows[0]["timeframe"] == "M5"
+        assert forecast_rows[0]["forecast_kind"] == "technical"
+        assert forecast_rows[0]["horizon_bars"] == 12
+        assert forecast_rows[0]["source_snapshot_id"] == snapshot.id
+        assert forecast_rows[0]["source_feature_set_id"] == feature_set.id
+        assert forecast_rows[0]["forecast_sha256"] == "g" * 64
 
         news = news_revisions(session)
         assert news[0]["source_key"] == "test-feed"

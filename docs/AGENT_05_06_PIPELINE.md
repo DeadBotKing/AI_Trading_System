@@ -24,7 +24,7 @@ Configure `.env` with `TRADING_MODE=demo`, `LIVE_TRADING_ENABLED=false`, an `ENA
 python -m scripts.run_forecast_cycle --instrument EURUSD_i --horizon-minutes 60
 ```
 
-The runner chooses the latest stored MT5 tick and uses its **availability timestamp** as the point-in-time boundary. It does not pretend a tick was known at its broker event timestamp before the tick reached the database. Quality-flagged, unavailable or invalid quotes are not used. A missing or stale quote results in NO_TRADE. It never falls back to a candle close as an executable quote.
+The runner connects to the configured demo terminal through the read-only MT5 adapter, reads one current tick, persists it with `persist_quote`, and uses its **availability timestamp** as the point-in-time boundary. The terminal must be running and its demo login/server must match the local configuration. It does not pretend a tick was known at its broker event timestamp before the tick reached the database. Quality-flagged, unavailable or invalid quotes are not used. A missing or stale quote results in NO_TRADE. It never falls back to a candle close as an executable quote.
 
 ## Decision and persistence
 
