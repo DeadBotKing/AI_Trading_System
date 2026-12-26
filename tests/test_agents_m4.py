@@ -921,22 +921,9 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
 
     from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 
-    class FakeResponse:
-        def __init__(self, payload: bytes) -> None:
-            self.payload = payload
-
-        def __enter__(self) -> FakeResponse:
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return self.payload
-
     calls = 0
 
-    def fake_urlopen(request: Any, timeout: float) -> FakeResponse:
+    def fake_urlopen(request: Any, timeout: float) -> Any:
         nonlocal calls
         calls += 1
         assert request.full_url == "http://127.0.0.1:8888/v1/chat/completions"
@@ -957,8 +944,12 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
             "uncertainty": "0.25",
             "evidence_spans": ["Policy rate remains unchanged."],
         }
+        from unittest.mock import MagicMock
+
         envelope = {"choices": [{"message": {"content": json.dumps(model_result)}}]}
-        return FakeResponse(json.dumps(envelope).encode("utf-8"))
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(envelope).encode("utf-8")
+        return response
 
     monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
     analyzer = build_news_intelligence_analyzer(
