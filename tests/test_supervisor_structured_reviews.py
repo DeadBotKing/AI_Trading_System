@@ -14,7 +14,7 @@ from app.agent_workspace.reviews import (
 )
 from app.agent_workspace.supervisor import MasterSupervisorService
 from app.agents.agent_09_research_learning.generator import ResearchEvidence
-from app.data.models import Base, SupervisorRecord
+from app.data.models import Base, SupervisorRecord, TradeProposalRecord
 
 
 NOW = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
@@ -75,10 +75,27 @@ def _service(payload: dict[str, Any] | None = None) -> SupervisorStructuredRevie
     )
 
 
+def _persist_proposal(session: Session, proposal_hash: str = DECISION_HASH) -> None:
+    session.add(
+        TradeProposalRecord(
+            correlation_id="cycle-structured-review",
+            proposal_sha256=proposal_hash,
+            instrument="EURUSD",
+            decision="BUY",
+            payload={"action": "BUY", "proposal_sha256": proposal_hash},
+            created_at_utc=NOW,
+        )
+    )
+    session.flush()
+
+
 def _database() -> tuple[Any, Session]:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
-    return engine, Session(engine)
+    session = Session(engine)
+    _persist_proposal(session)
+    session.commit()
+    return engine, session
 
 
 def test_supervisor_pre_post_and_self_reviews_are_linked_and_append_only() -> None:
@@ -219,6 +236,8 @@ def test_supervisor_rejects_parent_review_from_another_decision() -> None:
         session.commit()
         pre = session.get(SupervisorRecord, pre_id)
         assert pre is not None
+        _persist_proposal(session, "c" * 64)
+        session.commit()
 
         with pytest.raises(ValueError, match="different decision snapshot"):
             _service().review(
