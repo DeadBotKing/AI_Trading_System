@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.dashboard.overview import build_dashboard_overview
@@ -13,7 +14,7 @@ from app.data.models import Base
 NOW = datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
 
 
-def _session() -> tuple[object, Session]:
+def _session() -> tuple[Engine, Session]:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     return engine, Session(engine)
