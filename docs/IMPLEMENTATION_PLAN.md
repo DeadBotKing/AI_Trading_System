@@ -1142,3 +1142,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Still required: audit the full M4 contract matrix and add end-to-end coverage for the complete Agent 1 ingestion → Agent 2 analysis path, Agent 3 revision ingestion → Agent 4 persisted assessment path, plus failure/restart and concurrency behavior where required.
 - Operator approval of the final live news-source allowlist/terms and target-Windows MT5/local-model commissioning remain external gates.
 - No live trading or order-submission capability was added; M5 remains unauthorized.
+
+## B.32 M4 Agent 3 → Agent 4 persisted abstention integration — 2026-12-26
+
+**Scope:** added a service-level integration test for the no-local-model operating mode, remaining within M4.
+
+### Test added
+- Ingests a timestamped RSS article through Agent 3's persistence path.
+- Runs Agent 4 with the explicit `LOCAL_LLM_ENABLED=false` configuration and no endpoint/model settings.
+- Verifies that Agent 4 persists a structured abstention (`llm_disabled`, unknown direction, uncertain sentiment, maximum uncertainty, empty evidence spans).
+- Repeats the same as-of analysis and verifies the persisted assessment is reused without creating a duplicate row.
+- This validates the Agent 3 persisted revision → Agent 4 point-in-time selection → explicit degraded analysis → assessment persistence/cache hand-off.
+
+### Validation
+- Implementation commit: [8037ad9](https://github.com/DeadBotKing/AI_Trading_System/commit/8037ad9074b29f4377175b8d0f89889cf727ab88).
+- The first CI attempt identified a Ruff formatting-only issue in the new test; the missing top-level blank line was corrected in [9703a99](https://github.com/DeadBotKing/AI_Trading_System/commit/9703a99f94298d6908958b7cde6fb44d45599ab9).
+- Final GitHub Actions run [51954852993](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51954852993) completed successfully.
+- Windows Python 3.11, 3.12 and 3.13: all quality jobs passed; PostgreSQL migration/integration job passed.
+- Final CI test totals and static-analysis results are recorded in the run logs; no target-Windows broker or local-model commissioning is implied by these mock/SQLite tests.
+
+### Remaining M4 scope
+- The new test closes the explicit no-LLM persistence/cache path, not the full M4 milestone.
+- Remaining work is the complete Agent 1 → Agent 2 service integration, Agent 3 → Agent 4 normal model-output integration under persisted revisions, and targeted failure/concurrency/restart acceptance coverage.
+- The final operator-approved source allowlist/terms and target-machine MT5/local-model commissioning remain open.
+- No M5 or later milestone is authorized by this record.
