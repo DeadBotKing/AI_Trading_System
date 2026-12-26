@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.dashboard.auth import DashboardAuthenticator, _SESSION_COOKIE_NAME
+from app.dashboard.auth import _SESSION_COOKIE_NAME, DashboardAuthenticator
 
 
 class DashboardLoginRequest(BaseModel):
