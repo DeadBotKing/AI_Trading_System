@@ -116,7 +116,7 @@ class NewsIntelligenceService:
             if not isinstance(title, str) or not isinstance(summary, str):
                 raise ValueError("stored news content requires title and summary")
             stored_content_hash = hashlib.sha256(
-                f"{title}\n{summary}".encode("utf-8")
+                f"{title}\n{summary}".encode()
             ).hexdigest()
             if stored_content_hash != revision.content_hash:
                 raise ValueError("stored news content hash does not match article revision")
