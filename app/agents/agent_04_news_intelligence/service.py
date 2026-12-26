@@ -64,7 +64,7 @@ class NewsIntelligenceService:
                 .where(NewsArticleRevision.id == revision.id)
                 .with_for_update()
             )
-            if locked_revision is None:
+            if locked_revision is None or not locked_revision.content_reference:
                 continue
             revision = locked_revision
 
