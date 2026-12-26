@@ -220,9 +220,8 @@ class RiskEvaluator:
         if not instrument_risk_entries_valid:
             reasons.append("invalid_portfolio_snapshot")
         if (
-            (account.open_positions > 0 or account.open_risk > 0)
-            and not account.open_risk_by_instrument
-        ):
+            account.open_positions > 0 or account.open_risk > 0
+        ) and not account.open_risk_by_instrument:
             reasons.append("instrument_risk_snapshot_missing")
         if instrument_risk_entries_valid and account.open_risk_by_instrument:
             if (
