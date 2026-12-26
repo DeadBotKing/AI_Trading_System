@@ -1315,3 +1315,46 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Agent 3's retry, malformed-feed isolation, persistence-failure propagation, idempotency and committed-batch restart paths now have explicit regression coverage. A crash before the caller commits still relies on transaction rollback; no durable scheduler/lease mechanism is claimed.
 - The complete Agent 1–4 acceptance matrix and target-environment gates remain open.
 - No M5 or later milestone is authorized.
+
+## B.39 M4 transaction-boundary, news-integrity and recovery hardening — 2026-12-26
+
+**Scope:** closes several concrete failure modes found during the final Agent 1–4 audit. This remains M4; it does not authorize M5 or any later milestone.
+
+### Agent 1 — MT5 batch transaction boundary
+- `MarketDataCollector.collect` now rejects a SQLAlchemy Session that already has an active transaction before making any broker request. This prevents caller-owned prior database work from remaining open during MT5 network latency.
+- The collector still fetches every requested symbol/timeframe pair before the first database write. A later fetch failure therefore leaves the batch unpersisted.
+- Added regression coverage for pre-existing transaction rejection and fetch failure before any partial persistence.
+
+### Agent 3 — RSS batch transaction boundary
+- `NewsCollectorRunner.collect_all` now fetches and parses every enabled feed into a bounded in-memory batch before opening the first persistence savepoint. Later feeds can no longer be fetched while an earlier feed's database transaction is open.
+- The runner rejects a Session with an already-active transaction before any network request.
+- Existing per-source transient retry, malformed-feed isolation and persistence-error propagation remain intact. Persistence still occurs in per-source savepoints after the complete network/parse phase; the caller owns the outer commit/rollback.
+- Added tests asserting exact order (`fetch all feeds` before `persist any feed`), no active transaction during each fetch, and fail-fast behavior when the caller supplies an active transaction.
+
+### Agent 3 — Concurrent distinct article revisions
+- A uniqueness collision on `(article_key, revision_no)` is no longer automatically counted as `unchanged`.
+- After a duplicate conflict, persistence reloads the winning latest revision. Identical content is counted as unchanged; distinct content is retried at the next revision number with a bounded retry budget.
+- Out-of-order concurrent revisions fail closed instead of creating a revision sequence whose ingestion timestamps would violate point-in-time ordering.
+- Added a deterministic competing-writer regression test proving that a distinct correction is preserved as the next append-only revision rather than silently discarded.
+
+### Agent 4 — Persisted article content integrity and rollback recovery
+- Before invoking the model, Agent 4 recomputes SHA-256 over the stored title and normalized summary and compares it with the immutable article revision's `content_hash`. A mismatch raises a persistence-integrity error and is never sent to the model.
+- Added a tampered-content regression test verifying no assessment is persisted on mismatch.
+- Added a rollback/restart lifecycle test: a provider result flushed but rolled back is not treated as a cache hit by a fresh Session; the new worker re-runs and commits it; a subsequent restart reuses the committed assessment.
+- Updated the PostgreSQL Agent 4 concurrency fixture to use a content hash that matches its persisted article text, preserving the integrity contract in the real two-worker test.
+
+### Validation
+- Final implementation commit: [d3fb1fb](https://github.com/DeadBotKing/AI_Trading_System/commit/d3fb1fbe80d88071d5d5b27cd7403b5ae4203918).
+- GitHub Actions run: [51985664787](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/51985664787) — successful.
+- Windows Python 3.11: **389 passed, 7 skipped, 1 warning**.
+- Windows Python 3.12: **389 passed, 7 skipped, 1 warning**.
+- Windows Python 3.13: **389 passed, 7 skipped, 1 warning**.
+- PostgreSQL migration/integration job: **7 passed**, including the two-worker Agent 4 row-lock contention test.
+- Ruff lint, Ruff format, strict mypy and dashboard JavaScript syntax validation: successful on all Windows matrix jobs.
+
+### Remaining M4 scope
+- The target Windows MT5 terminal/broker read-only commissioning remains operator-run and NOT VALIDATED by GitHub CI.
+- The selected local model's real analytical quality, latency, context limits and target-Windows runtime remain NOT VALIDATED; CI exercises the adapter through deterministic HTTP fixtures only.
+- Final operator approval of the live RSS source allowlist and applicable provider terms/rate limits remains required before enabling real collection.
+- The full Agent 1–4 acceptance matrix still needs final reconciliation against the complete specification. This record does not declare M4 complete.
+- No M5 or later milestone is authorized.
