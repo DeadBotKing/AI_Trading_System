@@ -526,27 +526,42 @@ def test_agent_3_runner_does_not_retry_invalid_feed_payloads() -> None:
     engine.dispose()
 
 
-def test_agent_1_collects_each_unique_symbol_timeframe_pair(monkeypatch) -> None:
+def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch) -> None:
     from typing import cast
 
     import app.agents.agent_01_market_data.collector as collector_module
     from app.services.mt5_data_bridge import HistoryIngestionReport
 
-    calls: list[tuple[str, Timeframe, int]] = []
+    events: list[tuple[str, str, Timeframe]] = []
     sentinel = cast(HistoryIngestionReport, object())
+    metadata = object()
+    batch = object()
 
-    def fake_ingest(
-        session: Session,
+    def fake_fetch(
         client: object,
         symbol: str,
         timeframe: Timeframe,
         *,
         max_bars: int,
+    ) -> tuple[object, object]:
+        assert max_bars == 1234
+        events.append(("fetch", symbol, timeframe))
+        return metadata, batch
+
+    def fake_persist(
+        session: Session,
+        symbol: str,
+        timeframe: Timeframe,
+        fetched_metadata: object,
+        fetched_batch: object,
     ) -> HistoryIngestionReport:
-        calls.append((symbol, timeframe, max_bars))
+        assert fetched_metadata is metadata
+        assert fetched_batch is batch
+        events.append(("persist", symbol, timeframe))
         return sentinel
 
-    monkeypatch.setattr(collector_module, "ingest_available_history", fake_ingest)
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    monkeypatch.setattr(collector_module, "persist_history_batch", fake_persist)
     collector = MarketDataCollector(client=object())  # type: ignore[arg-type]
     reports = collector.collect(
         object(),  # type: ignore[arg-type]
@@ -555,11 +570,15 @@ def test_agent_1_collects_each_unique_symbol_timeframe_pair(monkeypatch) -> None
         max_bars=1234,
     )
 
-    assert calls == [
-        ("EURUSD", Timeframe.M5, 1234),
-        ("EURUSD", Timeframe.H1, 1234),
-        ("XAUUSD", Timeframe.M5, 1234),
-        ("XAUUSD", Timeframe.H1, 1234),
+    expected_pairs = [
+        ("EURUSD", Timeframe.M5),
+        ("EURUSD", Timeframe.H1),
+        ("XAUUSD", Timeframe.M5),
+        ("XAUUSD", Timeframe.H1),
+    ]
+    assert events == [
+        *(("fetch", symbol, timeframe) for symbol, timeframe in expected_pairs),
+        *(("persist", symbol, timeframe) for symbol, timeframe in expected_pairs),
     ]
     assert reports == (sentinel, sentinel, sentinel, sentinel)
 
