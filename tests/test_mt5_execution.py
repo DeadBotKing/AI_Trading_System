@@ -271,7 +271,10 @@ def test_mt5_execution_flags_missing_protective_levels_after_fill() -> None:
     assert result.status == "FILLED"
     assert result.protection_verified is False
     assert module.order_send_calls == 1
-    client.close()def test_mt5_execution_rejects_disabled_account_trading_permission() -> None:
+    client.close()
+
+
+def test_mt5_execution_rejects_disabled_account_trading_permission() -> None:
     module = FakeExecutionMt5(trade_allowed=False)
     client = Mt5ExecutionClient(_config(), mt5_module=module, broker_timezone="UTC")
 
