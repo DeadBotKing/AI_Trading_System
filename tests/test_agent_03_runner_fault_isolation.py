@@ -200,3 +200,42 @@ def test_runner_restart_reuses_previously_committed_feed_articles() -> None:
         rows = restarted_session.scalars(select(NewsArticleRevision)).all()
         assert len(rows) == 1
     engine.dispose()
+
+def test_exhausted_transient_feed_isolated_from_later_healthy_source() -> None:
+    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry(
+        (
+            _config("unavailable_feed", "unavailable.example.test"),
+            _config("healthy_after_retry_exhaustion", "healthy.example.test"),
+        )
+    )
+    attempts: dict[str, int] = {}
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        key = "unavailable" if "unavailable.example.test" in url else "healthy"
+        attempts[key] = attempts.get(key, 0) + 1
+        if key == "unavailable":
+            raise TransientNewsFeedError("upstream remains unavailable")
+        return _rss()
+
+    with Session(engine) as session:
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=fetcher,
+            retry_attempts=2,
+            retry_backoff_seconds=0,
+            sleep_fn=lambda _: None,
+        )
+        session.commit()
+
+        assert attempts == {"unavailable": 3, "healthy": 1}
+        assert (report.attempted, report.succeeded, report.failed) == (2, 1, 1)
+        assert report.errors[0].source_key == "unavailable_feed"
+        assert report.errors[0].error_type == "TransientNewsFeedError"
+        rows = session.scalars(select(NewsArticleRevision)).all()
+        assert len(rows) == 1
+        assert rows[0].article_key.startswith("healthy_after_retry_exhaustion:")
+    engine.dispose()
