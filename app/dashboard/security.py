@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 from typing import Any
 
@@ -49,7 +50,7 @@ def install_dashboard_security(app: FastAPI, authenticator: DashboardAuthenticat
             )
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             supplied_csrf = request.headers.get("x-csrf-token", "")
-            if not supplied_csrf or not __import__("hmac").compare_digest(
+            if not supplied_csrf or not hmac.compare_digest(
                 supplied_csrf, session.csrf_token
             ):
                 return JSONResponse(
