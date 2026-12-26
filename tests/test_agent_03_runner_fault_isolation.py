@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -71,5 +72,62 @@ def test_invalid_transport_payload_is_reported_and_next_feed_continues() -> None
         rows = session.scalars(select(NewsArticleRevision)).all()
         assert len(rows) == 1
         assert rows[0].article_key.startswith("healthy_feed:")
+
+    engine.dispose()
+
+
+
+def test_malformed_feed_is_isolated_and_later_sources_still_persist() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry(
+        (
+            _config("malformed_feed", "malformed.example.test"),
+            _config("healthy_after_malformed", "healthy.example.test"),
+        )
+    )
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        if "malformed.example.test" in url:
+            return b"<rss><channel><item>"
+        return _rss()
+
+    with Session(engine) as session:
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=fetcher,
+        )
+        session.commit()
+
+        assert (report.attempted, report.succeeded, report.failed) == (2, 1, 1)
+        assert report.errors[0].source_key == "malformed_feed"
+        assert report.errors[0].error_type == "NewsFeedError"
+        rows = session.scalars(select(NewsArticleRevision)).all()
+        assert len(rows) == 1
+        assert rows[0].article_key.startswith("healthy_after_malformed:")
+
+    engine.dispose()
+
+
+def test_runner_propagates_persistence_failure_instead_of_reporting_feed_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.agents.agent_03_news_collector.runner as runner_module
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry((_config("database_failure", "db.example.test"),))
+
+    def fail_persistence(*args: object, **kwargs: object) -> object:
+        raise RuntimeError("database write failed")
+
+    monkeypatch.setattr(runner_module, "persist_articles", fail_persistence)
+
+    with Session(engine) as session:
+        with pytest.raises(RuntimeError, match="database write failed"):
+            NewsCollectorRunner(session, registry).collect_all(
+                ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+                fetcher=lambda url, timeout, limit, hosts: _rss(),
+            )
 
     engine.dispose()
