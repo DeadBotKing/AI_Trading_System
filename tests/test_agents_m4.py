@@ -920,10 +920,9 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
     import json
     from typing import Any
 
+    from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
     from sqlalchemy import event
     from sqlalchemy.orm import ORMExecuteState
-
-    from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 
     calls = 0
 
