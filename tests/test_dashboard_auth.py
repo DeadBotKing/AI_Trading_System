@@ -126,8 +126,9 @@ def test_session_signature_expiry_and_revocation_are_verified() -> None:
     tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
     assert authenticator.verify_session(tampered, now=1_001) is None
 
-    assert authenticator.revoke_session(token)
-    assert authenticator.verify_session(token, now=1_001) is None
+    revocation_token, _ = authenticator.issue_session()
+    assert authenticator.revoke_session(revocation_token)
+    assert authenticator.verify_session(revocation_token) is None
 
 
 def test_password_hash_rejects_weak_passwords_and_unbounded_parameters() -> None:
