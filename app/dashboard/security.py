@@ -40,6 +40,10 @@ def install_dashboard_security(app: FastAPI, authenticator: DashboardAuthenticat
 
         if request.url.path == "/auth/login" and request.method == "POST":
             return await call_next(request)
+        if request.method in {"GET", "HEAD"} and (
+            request.url.path == "/" or request.url.path.startswith("/static/")
+        ):
+            return await call_next(request)
 
         session = authenticator.verify_session(request.cookies.get(_SESSION_COOKIE_NAME))
         if session is None:
