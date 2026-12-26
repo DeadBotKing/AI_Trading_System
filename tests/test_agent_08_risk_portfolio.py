@@ -69,6 +69,7 @@ def _account(
     open_risk: Decimal = Decimal("20"),
     open_positions: int = 1,
     open_risk_by_instrument: tuple[tuple[str, Decimal], ...] | None = None,
+    pending_orders: int = 0,
 ) -> RiskAccountState:
     return RiskAccountState(
         account=AccountSnapshot(
@@ -85,6 +86,7 @@ def _account(
         open_risk=open_risk,
         open_positions=open_positions,
         account_currency="USD",
+        pending_orders=pending_orders,
         open_risk_by_instrument=(
             open_risk_by_instrument
             if open_risk_by_instrument is not None
@@ -580,3 +582,17 @@ def test_agent_8_rejects_invalid_instrument_risk_values_without_crashing() -> No
 
     assert result.approved is False
     assert "invalid_portfolio_snapshot" in result.reason_codes
+
+
+
+def test_agent_8_rejects_new_entries_while_pending_orders_exist() -> None:
+    result = _evaluator().evaluate(
+        _proposal(),
+        account=_account(pending_orders=1),
+        contract=_contract(),
+        quote=_quote(),
+        now_utc=NOW,
+    )
+
+    assert result.approved is False
+    assert "pending_orders_present" in result.reason_codes

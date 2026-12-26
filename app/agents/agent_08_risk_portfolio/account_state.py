@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.mt5.client import Mt5AccountMetrics, Mt5PositionSnapshot
+from app.adapters.mt5.client import Mt5AccountMetrics, Mt5OrderSnapshot, Mt5PositionSnapshot
 from app.agents.agent_08_risk_portfolio.risk import BrokerContractSpec, RiskAccountState
 from app.core.safety import AccountSnapshot
 from app.data.models import AuditEvent, DailyRiskState
@@ -41,6 +41,7 @@ class RiskAccountStateBuilder:
         contract_specs: dict[str, BrokerContractSpec],
         *,
         now_utc: datetime,
+        orders: tuple[Mt5OrderSnapshot, ...] = (),
         initial_daily_opening_equity: Decimal | None = None,
         initial_daily_opening_equity_source: str | None = None,
     ) -> RiskAccountState:
@@ -245,4 +246,5 @@ class RiskAccountStateBuilder:
             account_currency=metrics.currency,
             unprotected_positions=unprotected_positions,
             open_risk_by_instrument=tuple(sorted(open_risk_by_instrument.items())),
+            pending_orders=len(orders),
         )

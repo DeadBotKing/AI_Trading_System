@@ -101,6 +101,7 @@ class RiskPortfolioService:
                     instrument: str(risk) for instrument, risk in account.open_risk_by_instrument
                 },
                 "open_positions": account.open_positions,
+                "pending_orders": account.pending_orders,
                 "account_currency": account.account_currency,
                 "unprotected_positions": account.unprotected_positions,
             },

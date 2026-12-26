@@ -98,6 +98,7 @@ class RiskAccountState:
     account_currency: str
     unprotected_positions: int = 0
     open_risk_by_instrument: tuple[tuple[str, Decimal], ...] = ()
+    pending_orders: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,7 +297,18 @@ class RiskEvaluator:
                 reasons.append("maximum_drawdown_reached")
         if account.daily_loss / account.equity >= self._policy.max_daily_loss_fraction:
             reasons.append("daily_loss_limit_reached")
-        if account.open_positions >= self._policy.max_open_positions:
+        if (
+            not isinstance(account.pending_orders, int)
+            or isinstance(account.pending_orders, bool)
+            or account.pending_orders < 0
+        ):
+            reasons.append("invalid_pending_order_count")
+            pending_order_count = 0
+        else:
+            pending_order_count = account.pending_orders
+            if pending_order_count > 0:
+                reasons.append("pending_orders_present")
+        if account.open_positions + pending_order_count >= self._policy.max_open_positions:
             reasons.append("maximum_open_positions_reached")
 
         spread_ticks = (quote.ask - quote.bid) / contract.tick_size

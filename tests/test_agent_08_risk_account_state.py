@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from app.adapters.mt5.client import Mt5AccountMetrics, Mt5PositionSnapshot
+from app.adapters.mt5.client import Mt5AccountMetrics, Mt5OrderSnapshot, Mt5PositionSnapshot
 from app.agents.agent_08_risk_portfolio.account_state import (
     RiskAccountStateBuilder,
     RiskSnapshotError,
@@ -307,4 +307,78 @@ def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
                 initial_daily_opening_equity=Decimal("0"),
                 initial_daily_opening_equity_source="operator_verified",
             )
+    engine.dispose()
+
+
+
+def test_agent_8_counts_pending_orders_and_blocks_new_entries() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    pending_order = Mt5OrderSnapshot(
+        ticket=2001,
+        symbol="EURUSD",
+        order_type=2,
+        volume_initial=Decimal("0.1"),
+        volume_current=Decimal("0.1"),
+        price_open=Decimal("1.0990"),
+        stop_loss=Decimal("1.0980"),
+        take_profit=Decimal("1.1020"),
+        setup_at_utc=NOW - timedelta(minutes=1),
+        magic=7,
+        comment="pending-entry",
+    )
+    with Session(engine) as session:
+        state = RiskAccountStateBuilder().build(
+            session,
+            ACCOUNT,
+            _metrics(),
+            (),
+            {},
+            now_utc=NOW,
+            orders=(pending_order,),
+            initial_daily_opening_equity=Decimal("10000"),
+            initial_daily_opening_equity_source="operator_verified",
+        )
+        session.commit()
+
+        assert state.open_positions == 0
+        assert state.pending_orders == 1
+        config = DemoOnlyConfig(
+            trading_mode=TradeMode.DEMO,
+            live_trading_enabled=False,
+            kill_switch_active=False,
+            expected_demo_login=123456,
+            expected_demo_server="Broker-Demo",
+        )
+        proposal = TradeDecision(
+            message_id="pending-order-proposal",
+            correlation_id="pending-order-cycle",
+            created_at_utc=NOW,
+            data_as_of_utc=NOW,
+            instrument="EURUSD",
+            model_version="test-model",
+            strategy_version="atr-levels-v1",
+            action=DecisionAction.BUY,
+            thesis="Fixture directional proposal.",
+            entry_price=Decimal("1.1002"),
+            stop_loss=Decimal("1.0987"),
+            take_profit=Decimal("1.1032"),
+            expires_at_utc=NOW + timedelta(seconds=60),
+        )
+        quote = MarketQuote(
+            instrument="EURUSD",
+            bid=Decimal("1.1000"),
+            ask=Decimal("1.1002"),
+            observed_at_utc=NOW,
+            source="MT5-demo",
+        )
+        result = RiskEvaluator(policy=RiskPolicy(), demo_config=config).evaluate(
+            proposal,
+            account=state,
+            contract=_spec(),
+            quote=quote,
+            now_utc=NOW,
+        )
+        assert result.approved is False
+        assert "pending_orders_present" in result.reason_codes
     engine.dispose()
