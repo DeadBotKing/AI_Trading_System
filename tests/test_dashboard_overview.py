@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-
 from app.dashboard.overview import build_dashboard_overview
 from app.data.models import Base
 from sqlalchemy import create_engine
