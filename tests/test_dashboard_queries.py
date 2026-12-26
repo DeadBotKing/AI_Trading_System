@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -22,7 +22,25 @@ from app.dashboard.queries import (
     settings_snapshot,
     supervisor_reviews,
 )
-from app.data.models import Base, MarketRecord
+from app.data.models import (
+    AuditEvent,
+    Base,
+    CycleCheckpointRecord,
+    DailyRiskState,
+    DatasetSnapshot,
+    DurableJob,
+    EvaluationRun,
+    FrozenPrediction,
+    MarketRecord,
+    NewsArticleRevision,
+    NewsAssessment,
+    NewsSource,
+    ResearchArtifact,
+    RiskDecisionRecord,
+    SupervisorRecord,
+    TradeProposalRecord,
+    TradingEvent,
+)
 
 
 NOW = datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
@@ -135,3 +153,177 @@ def test_settings_snapshot_never_returns_credentials_or_api_keys() -> None:
     assert snapshot["enabled_instruments"] == ["EURUSD", "XAUUSD"]
     assert snapshot["timeframes"] == ["M5", "H1"]
     assert snapshot["broker_credentials"] == "not_exposed"
+
+
+
+def test_dashboard_query_layer_reads_linked_operational_records() -> None:
+    engine, session = _session()
+    try:
+        source = NewsSource(source_key="test-feed", provider="unit-test")
+        session.add(source)
+        session.flush()
+        revision = NewsArticleRevision(
+            article_key="https://example.test/article",
+            revision_no=1,
+            source_id=source.id,
+            published_at_utc=NOW,
+            ingested_at_utc=NOW,
+            language="en",
+            url="https://example.test/article",
+            content_hash="a" * 64,
+            status="active",
+        )
+        session.add(revision)
+        session.flush()
+        session.add(
+            NewsAssessment(
+                article_revision_id=revision.id,
+                model_version="agent-04-test",
+                assessment={"sentiment": "positive"},
+                created_at_utc=NOW,
+            )
+        )
+
+        proposal_hash = "b" * 64
+        session.add(
+            TradeProposalRecord(
+                correlation_id="dashboard-cycle",
+                proposal_sha256=proposal_hash,
+                instrument="EURUSD",
+                decision="BUY",
+                payload={"action": "BUY"},
+                created_at_utc=NOW,
+            )
+        )
+        session.add(
+            RiskDecisionRecord(
+                proposal_sha256=proposal_hash,
+                approved=True,
+                reason_codes=[],
+                payload={"approved": True},
+                created_at_utc=NOW,
+            )
+        )
+        session.add(
+            DailyRiskState(
+                account_login="123456",
+                account_server="Demo-Server",
+                trading_date=date(2026, 12, 26),
+                opening_balance=Decimal("10000"),
+                opening_equity=Decimal("10000"),
+                peak_equity=Decimal("10000"),
+                last_equity=Decimal("10000"),
+                updated_at_utc=NOW,
+            )
+        )
+        session.add(
+            TradingEvent(
+                event_kind="submitted",
+                idempotency_key="dashboard-order-1",
+                correlation_id="dashboard-cycle",
+                broker_ticket="ticket-1",
+                occurred_at_utc=NOW,
+                payload={"demo": True},
+            )
+        )
+
+        snapshot = DatasetSnapshot(
+            snapshot_key="dashboard-snapshot",
+            snapshot_sha256="c" * 64,
+            as_of_utc=NOW,
+            created_at_utc=NOW,
+            query_spec={"instrument": "EURUSD", "timeframe": "M5"},
+            member_manifest=[],
+        )
+        session.add(snapshot)
+        session.flush()
+        evaluation = EvaluationRun(
+            run_key="dashboard-backtest",
+            dataset_snapshot_id=snapshot.id,
+            protocol_version="walk-forward-v1",
+            seed=7,
+            status="completed",
+            payload={"net_pnl": "12.5"},
+        )
+        session.add(evaluation)
+        session.flush()
+        session.add(
+            FrozenPrediction(
+                evaluation_run_id=evaluation.id,
+                prediction_hash="d" * 64,
+                frozen_at_utc=NOW,
+                payload={"action": "BUY"},
+            )
+        )
+        session.add(
+            ResearchArtifact(
+                artifact_kind="candidate",
+                version_key="candidate-v1",
+                artifact_sha256="e" * 64,
+                parent_version_key=None,
+                status="proposed",
+                payload={"strategy": "test"},
+                created_at_utc=NOW,
+            )
+        )
+        session.add(
+            SupervisorRecord(
+                record_kind="pre_trade_review",
+                decision_snapshot_hash=proposal_hash,
+                stage="pre_trade",
+                content_hash="f" * 64,
+                created_at_utc=NOW,
+                payload={"summary": "advisory review"},
+            )
+        )
+        session.add(
+            AuditEvent(
+                actor="agent_08_risk_portfolio",
+                event_type="RISK_DECISION_RECORDED",
+                correlation_id="dashboard-cycle",
+                occurred_at_utc=NOW,
+                payload={"approved": True},
+            )
+        )
+        session.add(
+            DurableJob(
+                job_type="news.collect",
+                idempotency_key="dashboard-job-1",
+                status="queued",
+                available_at_utc=NOW,
+                payload={},
+            )
+        )
+        session.add(
+            CycleCheckpointRecord(
+                correlation_id="dashboard-cycle",
+                state="COMPLETE",
+                version=9,
+                last_event="RECONCILED",
+                updated_at_utc=NOW,
+                reason=None,
+            )
+        )
+        session.commit()
+
+        news = news_revisions(session)
+        assert news[0]["source_key"] == "test-feed"
+        assert news[0]["assessment"]["assessment"]["sentiment"] == "positive"
+
+        decision_rows = decisions(session)
+        assert decision_rows[0]["risk"]["approved"] is True
+        assert risk_snapshot(session)["daily_states"][0]["account_login"] == "123456"
+        assert execution_events(session)[0]["broker_ticket"] == "ticket-1"
+        assert backtest_runs(session)[0]["frozen_prediction_count"] == 1
+        assert research_artifacts(session)[0]["version_key"] == "candidate-v1"
+        assert supervisor_reviews(session)[0]["stage"] == "pre_trade"
+        assert audit_events(session)[0]["event_type"] == "RISK_DECISION_RECORDED"
+
+        activity = agent_activity(session)
+        assert activity["durable_job_counts"] == [
+            {"job_type": "news.collect", "status": "queued", "count": 1}
+        ]
+        assert activity["cycle_checkpoints"][0]["state"] == "COMPLETE"
+    finally:
+        session.close()
+        engine.dispose()
