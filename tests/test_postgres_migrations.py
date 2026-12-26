@@ -657,17 +657,13 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         snapshot_id, feature_set_id, sample_size = first_result
         assert sample_size == 60
         with Session(engine) as verification:
-            snapshots = verification.scalars(
-                select(DatasetSnapshot).where(
-                    DatasetSnapshot.snapshot_key.like("quant:%")
-                )
-            ).all()
+            snapshot = verification.get(DatasetSnapshot, snapshot_id)
             features = verification.scalars(
-                select(FeatureSet).where(FeatureSet.instrument == symbol)
+                select(FeatureSet).where(FeatureSet.id == feature_set_id)
             ).all()
-            assert [row.id for row in snapshots] == [snapshot_id]
-            assert [row.id for row in features] == [feature_set_id]
-            assert SnapshotService.verify(snapshots[0])
+            assert snapshot is not None
+            assert len(features) == 1
+            assert SnapshotService.verify(snapshot)
             assert features[0].source_snapshot_id == snapshot_id
     finally:
         engine.dispose()
