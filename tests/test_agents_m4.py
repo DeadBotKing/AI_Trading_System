@@ -632,12 +632,15 @@ def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch) ->
     monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
     monkeypatch.setattr(collector_module, "persist_history_batch", fake_persist)
     collector = MarketDataCollector(client=object())  # type: ignore[arg-type]
-    reports = collector.collect(
-        object(),  # type: ignore[arg-type]
-        symbols=("EURUSD", "XAUUSD"),
-        timeframes=(Timeframe.M5, Timeframe.H1),
-        max_bars=1234,
-    )
+    engine = create_engine("sqlite://")
+    with Session(engine) as session:
+        reports = collector.collect(
+            session,
+            symbols=("EURUSD", "XAUUSD"),
+            timeframes=(Timeframe.M5, Timeframe.H1),
+            max_bars=1234,
+        )
+    engine.dispose()
 
     expected_pairs = [
         ("EURUSD", Timeframe.M5),
