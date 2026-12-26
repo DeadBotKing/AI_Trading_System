@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>AI Trading System · Operator Workspace</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <section id="login-panel" class="login-panel" aria-labelledby="login-title">
+        <div class="brand-mark">AT</div>
+        <p class="eyebrow">LOCAL OPERATOR ACCESS</p>
+        <h1 id="login-title">AI Trading System</h1>
+        <p class="muted">Sign in to open the local, read-only operator workspace.</p>
+        <form id="login-form" class="stack">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" required maxlength="128" />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" />
+          <button type="submit" class="primary">Sign in</button>
+          <p id="login-error" class="error" role="alert"></p>
+        </form>
+        <p class="footnote">This service is restricted to this computer. Never share your session.</p>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-mark small">AT</div>
+            <div>
+              <p class="eyebrow">OPERATOR WORKSPACE</p>
+              <strong>AI Trading System</strong>
+            </div>
+          </div>
+          <div class="top-actions">
+            <span id="mode-pill" class="status-pill">Checking configuration…</span>
+            <button id="refresh-button" class="quiet" type="button">Refresh</button>
+            <button id="logout-button" class="quiet" type="button">Sign out</button>
+          </div>
+        </header>
+
+        <div class="notice">
+          <strong>Execution is not available from this workspace.</strong>
+          <span>Broker identity, MT5 readiness and live execution are not inferred from database status.</span>
+        </div>
+
+        <nav class="tabs" aria-label="Workspace sections">
+          <button class="tab active" data-view="overview-view" type="button">Overview</button>
+          <button class="tab" data-view="research-view" type="button">Supervisor research</button>
+        </nav>
+
+        <section id="overview-view" class="view">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">SYSTEM SNAPSHOT</p>
+              <h2>Overview</h2>
+            </div>
+            <p id="captured-at" class="muted">Waiting for first refresh</p>
+          </div>
+          <div class="status-grid">
+            <article class="status-card"><span>Database</span><strong id="database-status">—</strong></article>
+            <article class="status-card"><span>MT5 terminal</span><strong id="mt5-status">—</strong></article>
+            <article class="status-card"><span>Local model</span><strong id="model-status">—</strong></article>
+            <article class="status-card"><span>Orchestrator</span><strong id="orchestrator-status">—</strong></article>
+          </div>
+          <div class="section-heading compact">
+            <div><p class="eyebrow">PERSISTED RECORDS</p><h2>Data coverage</h2></div>
+          </div>
+          <div class="metric-grid">
+            <article class="metric-card"><span>Market records</span><strong id="count-market">0</strong></article>
+            <article class="metric-card"><span>News revisions</span><strong id="count-news">0</strong></article>
+            <article class="metric-card"><span>Forecasts</span><strong id="count-forecasts">0</strong></article>
+            <article class="metric-card"><span>Trade proposals</span><strong id="count-proposals">0</strong></article>
+            <article class="metric-card"><span>Risk decisions</span><strong id="count-risk">0</strong></article>
+            <article class="metric-card"><span>Evaluation runs</span><strong id="count-evaluations">0</strong></article>
+          </div>
+          <div class="two-column">
+            <article class="panel">
+              <p class="eyebrow">LATEST DATA</p>
+              <h3>Ingestion timestamps</h3>
+              <dl class="detail-list">
+                <dt>Market data available</dt><dd id="latest-market">—</dd>
+                <dt>News ingested</dt><dd id="latest-news">—</dd>
+                <dt>Forecast issued</dt><dd id="latest-forecast">—</dd>
+              </dl>
+            </article>
+            <article class="panel">
+              <p class="eyebrow">SAFETY BOUNDARY</p>
+              <h3>Capabilities</h3>
+              <ul class="safe-list">
+                <li>Read persisted system evidence</li>
+                <li>Request advisory Supervisor research</li>
+                <li>No order submission endpoint</li>
+                <li>No risk approval endpoint</li>
+              </ul>
+            </article>
+          </div>
+          <p id="overview-error" class="error" role="alert"></p>
+        </section>
+
+        <section id="research-view" class="view" hidden>
+          <div class="section-heading">
+            <div><p class="eyebrow">ADVISORY ONLY</p><h2>Supervisor research</h2></div>
+          </div>
+          <article class="panel research-panel">
+            <p class="muted">Search public sources and create an evidence-cited research brief. Results are advisory and cannot modify active strategies or place orders.</p>
+            <form id="research-form" class="research-form">
+              <label for="research-query">Research question</label>
+              <textarea id="research-query" rows="3" maxlength="256" required placeholder="e.g. Robust calibration methods for multi-horizon FX forecasts"></textarea>
+              <button type="submit" class="primary">Create research brief</button>
+            </form>
+            <p id="research-error" class="error" role="alert"></p>
+            <pre id="research-result" class="result" aria-live="polite">No research brief requested yet.</pre>
+          </article>
+        </section>
+        <footer class="footer">Local-only workspace · All timestamps are UTC · No order controls</footer>
+      </section>
+    </main>
+  </body>
+</html>
