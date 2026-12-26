@@ -14,7 +14,17 @@ For each timeframe the pipeline creates:
 2. **Scenario forecast:** Agent 5's local-LLM bullish, bearish and neutral scenarios. These are subjective conditional scenarios, not calibrated probabilities.
 3. **Statistical forecast:** a log-return random-walk/drift benchmark with assumption-based 80% and 95% intervals.
 
-The default horizon is 60 minutes: M5 uses 12 bars, M15 uses 4 bars and H1 uses 1 bar. The elapsed target time must match across all three timeframes. Other horizons are accepted only when they are positive multiples of 60 minutes and remain within the per-timeframe bar limit.
+The default horizon is 60 minutes: M5 uses 12 bars, M15 uses 4 bars and H1 uses 1 bar. The elapsed target time must match across all three timeframes. Other horizons are accepted only when they are positive multiples of 60 minutes and remain within the per-timeframe bar limit. The decision timestamp is refreshed after local-model inference, so a quote that became stale while the models were running cannot pass the proposal freshness guard.
+
+## Run one cycle
+
+Configure `.env` with `TRADING_MODE=demo`, `LIVE_TRADING_ENABLED=false`, an `ENABLED_INSTRUMENTS` entry for the requested broker symbol, PostgreSQL `DATABASE_URL`, and the local Unsloth-compatible `LOCAL_LLM_BASE_URL` / `LOCAL_LLM_MODEL`.
+
+```powershell
+python -m scripts.run_forecast_cycle --instrument EURUSD_i --horizon-minutes 60
+```
+
+The runner chooses the latest stored MT5 tick and uses its **availability timestamp** as the point-in-time boundary. It does not pretend a tick was known at its broker event timestamp before the tick reached the database. Quality-flagged, unavailable or invalid quotes are not used. A missing or stale quote results in NO_TRADE. It never falls back to a candle close as an executable quote.
 
 ## Decision and persistence
 

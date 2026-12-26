@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -67,6 +67,7 @@ class Agent05Agent06Run:
 
     instrument: str
     as_of_utc: datetime
+    decision_time_utc: datetime
     target_time_utc: datetime
     technical_forecasts: tuple[ForecastResult, ...]
     scenario_forecasts: tuple[ScenarioForecast, ...]
@@ -96,6 +97,7 @@ class Agent05Agent06Pipeline:
         proposal_policy: ProposalPolicy | None = None,
         forecast_repository: ForecastRepository | None = None,
         proposal_repository: TradeProposalRepository | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._session = session
         self._scenario_forecaster = scenario_forecaster
@@ -103,6 +105,7 @@ class Agent05Agent06Pipeline:
         self._proposal_policy = proposal_policy if proposal_policy is not None else ProposalPolicy()
         self._forecast_repository = forecast_repository or ForecastRepository()
         self._proposal_repository = proposal_repository or TradeProposalRepository()
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     @staticmethod
     def _utc(value: datetime) -> datetime:
@@ -294,6 +297,11 @@ class Agent05Agent06Pipeline:
             except Exception:
                 warnings.append("local_decision_explanation_unavailable")
 
+        clock_now = self._clock()
+        if clock_now.tzinfo is None or clock_now.utcoffset() != UTC.utcoffset(clock_now):
+            raise ValueError("pipeline clock must return timezone-aware UTC")
+        decision_time_utc = max(as_of_utc, self._utc(now_utc), self._utc(clock_now))
+
         if decision.action in (DecisionAction.BUY, DecisionAction.SELL) and quote is None:
             decision = replace(
                 decision,
@@ -309,7 +317,7 @@ class Agent05Agent06Pipeline:
             proposal = build_trade_decision(
                 decision,
                 correlation_id=correlation_id,
-                now_utc=now_utc,
+                now_utc=decision_time_utc,
                 features=proposal_features,
                 quote=quote,
                 forecasts=technical,
@@ -409,6 +417,7 @@ class Agent05Agent06Pipeline:
         return Agent05Agent06Run(
             instrument=instrument,
             as_of_utc=as_of_utc,
+            decision_time_utc=decision_time_utc,
             target_time_utc=target_time_utc,
             technical_forecasts=technical,
             scenario_forecasts=scenarios,

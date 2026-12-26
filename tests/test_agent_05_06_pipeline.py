@@ -114,6 +114,7 @@ def test_agent_05_06_pipeline_persists_three_forecast_types_and_trade_proposal()
         result = Agent05Agent06Pipeline(
             session,
             scenario_forecaster=FakeScenarioForecaster(),
+            clock=lambda: NOW,
         ).run(
             analyses,
             correlation_id="cycle-pipeline-001",
@@ -128,6 +129,7 @@ def test_agent_05_06_pipeline_persists_three_forecast_types_and_trade_proposal()
         assert result.proposal.entry_price is not None
         assert result.proposal.stop_loss is not None
         assert result.proposal.take_profit is not None
+        assert result.decision_time_utc == NOW
         assert result.target_time_utc == AS_OF + timedelta(hours=1)
         assert len(result.technical_forecasts) == 3
         assert len(result.scenario_forecasts) == 3
@@ -177,6 +179,7 @@ def test_agent_05_06_pipeline_does_not_persist_partial_forecasts_on_model_failur
         pipeline = Agent05Agent06Pipeline(
             session,
             scenario_forecaster=FakeScenarioForecaster(fail_timeframe="M15"),
+            clock=lambda: NOW,
         )
         try:
             pipeline.run(
@@ -226,4 +229,28 @@ def test_agent_05_06_pipeline_rejects_unaligned_timeframes_and_horizons() -> Non
             assert "multiple of 60" in str(exc)
         else:
             raise AssertionError("unmatched elapsed horizons must be rejected")
+    engine.dispose()
+
+
+def test_agent_05_06_pipeline_rechecks_quote_freshness_after_local_inference() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        analyses = _seed_analyses(session)
+        result = Agent05Agent06Pipeline(
+            session,
+            scenario_forecaster=FakeScenarioForecaster(),
+            clock=lambda: NOW + timedelta(seconds=10),
+        ).run(
+            analyses,
+            correlation_id="cycle-stale-after-inference",
+            now_utc=NOW,
+            quote=_quote(),
+        )
+        session.commit()
+
+        assert result.decision.action is DecisionAction.NO_TRADE
+        assert result.decision.reason_codes == ("proposal_guard_rejected",)
+        assert result.proposal.action is DecisionAction.NO_TRADE
+        assert "proposal_guard_rejected" in result.warnings
     engine.dispose()
