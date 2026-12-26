@@ -38,6 +38,13 @@ function showLogin(message = "") {
 function showWorkspace() {
   byId("login-panel").hidden = true;
   byId("workspace").hidden = false;
+  currentView = "overview-view";
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.classList.toggle("active", tab.dataset.view === currentView);
+  }
+  for (const view of document.querySelectorAll(".view")) {
+    view.hidden = view.id !== currentView;
+  }
 }
 
 function formatTime(value) {
