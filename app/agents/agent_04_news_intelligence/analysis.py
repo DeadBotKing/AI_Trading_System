@@ -57,9 +57,9 @@ ImpactHorizon = Literal[
 ]
 
 
-class NewsIntelligence(ContractModel):
-    schema_version: Literal["1.1"] = "1.1"
-    article_key: str = Field(min_length=1, max_length=256)
+class NewsIntelligenceOutput(ContractModel):
+    """Semantic fields the local model is allowed to generate."""
+
     entities: tuple[str, ...] = Field(default=(), max_length=32)
     instruments: tuple[str, ...] = Field(default=(), max_length=32)
     event_category: EventCategory
@@ -68,20 +68,10 @@ class NewsIntelligence(ContractModel):
     relevance: Probability
     materiality: Probability
     impact_magnitude: Probability
-    confidence: Probability | None = None
     expected_horizon: ImpactHorizon
-    source_reliability: Probability
-    semantic_scores_calibrated: bool = False
-    source_trust_basis: str = Field(default="unrated", pattern=r"^(primary_official|unrated)$")
-    source_metadata_sha256: str = Field(default="0" * 64, pattern=r"^[0-9a-f]{64}$")
-    source_reliability_calibrated: bool = False
     freshness: Probability
     uncertainty: Probability
     evidence_spans: tuple[str, ...] = Field(default=(), max_length=16)
-    analysis_status: str = Field(default="analyzed", pattern=r"^(analyzed|abstained)$")
-    abstention_reason: str | None = Field(default=None, max_length=128)
-    model_version: str = Field(min_length=1, max_length=128)
-    assessed_at_utc: datetime
 
     @field_validator("entities", mode="before")
     @classmethod
@@ -134,7 +124,7 @@ class NewsIntelligence(ContractModel):
     def normalize_event_category(cls, value: object) -> object:
         if not isinstance(value, str):
             raise ValueError("event_category must be a string")
-        normalized = re.sub(r"[\s-]+", "_", value.strip().lower())
+        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
         aliases = {
             "monetary_policy": "central_bank",
             "interest_rate": "central_bank",
@@ -151,7 +141,7 @@ class NewsIntelligence(ContractModel):
     def normalize_expected_horizon(cls, value: object) -> object:
         if not isinstance(value, str):
             raise ValueError("expected_horizon must be a string")
-        normalized = re.sub(r"[\s-]+", "_", value.strip().lower())
+        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
         aliases = {
             "now": "immediate",
             "same_day": "intraday",
@@ -165,6 +155,23 @@ class NewsIntelligence(ContractModel):
         }
         return aliases.get(normalized, normalized)
 
+
+class NewsIntelligence(NewsIntelligenceOutput):
+    """Persisted assessment with provenance fields injected by the analyzer."""
+
+    schema_version: Literal["1.1"] = "1.1"
+    article_key: str = Field(min_length=1, max_length=256)
+    confidence: Probability | None = None
+    source_reliability: Probability = Decimal("0.5")
+    source_trust_basis: str = Field(default="unrated", pattern=r"^(primary_official|unrated)$")
+    source_metadata_sha256: str = Field(default="0" * 64, pattern=r"^[0-9a-f]{64}$")
+    source_reliability_calibrated: bool = False
+    semantic_scores_calibrated: bool = False
+    analysis_status: str = Field(default="analyzed", pattern=r"^(analyzed|abstained)$")
+    abstention_reason: str | None = Field(default=None, max_length=128)
+    model_version: str = Field(min_length=1, max_length=128)
+    assessed_at_utc: datetime
+
     @model_validator(mode="after")
     def validate_derived_and_uncalibrated_scores(self) -> NewsIntelligence:
         expected_confidence = Decimal("1") - self.uncertainty
@@ -172,7 +179,7 @@ class NewsIntelligence(ContractModel):
             object.__setattr__(self, "confidence", expected_confidence)
         elif self.confidence != expected_confidence:
             raise ValueError("confidence must equal 1 - uncertainty")
-        if self.schema_version == "1.1" and (
+        if (
             self.source_reliability != Decimal("0.5")
             or self.source_reliability_calibrated
             or self.semantic_scores_calibrated
@@ -272,7 +279,7 @@ class NewsIntelligenceAnalyzer:
             payload = self._provider.analyze(
                 title=title,
                 text=text,
-                schema=NewsIntelligence.model_json_schema(),
+                schema=NewsIntelligenceOutput.model_json_schema(),
                 context=context,
             )
             values = dict(payload)
