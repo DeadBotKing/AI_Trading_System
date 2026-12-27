@@ -180,8 +180,18 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
             timeframe=Timeframe.M5.value,
             availability_mode="observed",
         )
+        closed_visible_records = []
+        for record in visible_records:
+            open_time = record.event_time_utc
+            if open_time.tzinfo is None:
+                open_time = open_time.replace(tzinfo=UTC)
+            else:
+                open_time = open_time.astimezone(UTC)
+            if open_time + timedelta(minutes=5) <= as_of:
+                closed_visible_records.append(record)
+        assert len(closed_visible_records) == 2
         assert snapshot.member_manifest == [
-            market_record_snapshot_member(record) for record in visible_records
+            market_record_snapshot_member(record) for record in closed_visible_records
         ]
         assert all("#r" in member["record_id"] for member in snapshot.member_manifest)
         assert session.query(DatasetSnapshot).count() == 1
