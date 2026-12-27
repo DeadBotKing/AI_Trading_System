@@ -1729,3 +1729,22 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Implementation and focused tests are committed on main. Full Windows Python matrix, Ruff lint/format, strict mypy and PostgreSQL integration validation are pending; do not mark Agent 03 complete until CI and the remaining operator/source-approval gates are reconciled.
+
+
+---
+
+## B.58 Agent 03 shared-host rate-limit consistency — 2026-12-27
+
+**Scope:** enforce a consistent minimum request interval when multiple configured feeds share one upstream host.
+
+### Finding and correction
+- The previous runner applied the current feed's interval to the shared host. If a feed configured with a longer interval ran before another feed on the same host configured with a shorter interval, the later request could violate the stricter source policy.
+- The runner now calculates the maximum configured minimum interval across all enabled feeds for each normalized host and applies that interval to every request to that host within the runner instance.
+- Host normalization uses IDNA ASCII form, lowercase and trailing-dot removal so equivalent host spellings share one limiter.
+- The limiter remains process/runner-instance scoped. It is not a distributed cross-process rate limiter; deployments running multiple collector processes against the same provider still need a shared coordination mechanism before that topology is approved.
+
+### Regression coverage
+- Two feeds on one host with 5-second and 1-second policies are collected in sequence. A deterministic monotonic clock verifies that the second request waits the strictest 5-second interval.
+
+### Validation status
+- Implementation and regression test are committed on main. Full CI validation is pending. Agent 03 remains in progress pending the complete audit and operator approval of source terms/rate limits.
