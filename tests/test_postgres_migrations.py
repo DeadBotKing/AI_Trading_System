@@ -856,9 +856,7 @@ def test_postgres_news_assessments_are_append_only() -> None:
 
         with pytest.raises(DBAPIError):
             session.execute(
-                text(
-                    "UPDATE news_assessments SET model_version='mutated' WHERE id=:id"
-                ),
+                text("UPDATE news_assessments SET model_version='mutated' WHERE id=:id"),
                 {"id": assessment_id},
             )
             session.commit()
