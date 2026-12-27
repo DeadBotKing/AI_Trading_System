@@ -1178,9 +1178,7 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     engine.dispose()
 
 
-def test_agent_1_persistence_failure_rolls_back_all_pair_writes(
-    monkeypatch, caplog
-) -> None:
+def test_agent_1_persistence_failure_rolls_back_all_pair_writes(monkeypatch, caplog) -> None:
     import logging
     from dataclasses import replace
     from typing import cast

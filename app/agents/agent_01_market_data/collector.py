@@ -146,12 +146,8 @@ class MarketDataCollector:
                 "revised_bars": sum(report.revised_bars for report in reports),
                 "duplicate_bars": sum(report.duplicate_bars for report in reports),
                 "rejected_bars": sum(report.rejected_bars for report in reports),
-                "quality_flagged_bars": sum(
-                    report.quality_flagged_bars for report in reports
-                ),
-                "gap_candidate_count": sum(
-                    len(report.gap_candidates) for report in reports
-                ),
+                "quality_flagged_bars": sum(report.quality_flagged_bars for report in reports),
+                "gap_candidate_count": sum(len(report.gap_candidates) for report in reports),
                 "limit_reached_pairs": sum(report.limit_reached for report in reports),
                 **common_log_fields,
             },
