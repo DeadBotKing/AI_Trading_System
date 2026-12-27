@@ -2062,3 +2062,25 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 - Structured classification still needs a controlled event taxonomy, canonical instrument mapping, explicit relevance/materiality/confidence semantics and a bounded short/medium/long horizon vocabulary before Agent 04 can be considered fully complete.
 
 **Status:** persistence, evidence and concurrency controls are CI-verified. Agent 04 remains in progress on semantic-contract and runtime-quality gates.
+
+
+---
+
+## B.78 Agent 04 semantic contract v1.1 — 2026-12-27
+
+**Scope:** replace free-form impact classification with a bounded, machine-consumable semantic contract while keeping calibration claims explicit.
+
+### Schema changes
+- Bumped the persisted assessment schema to 1.1. Legacy schema 1.0 cache entries are bypassed and reanalyzed rather than parsed as current results.
+- Event category is a controlled taxonomy covering central-bank, inflation, employment, growth, fiscal, geopolitical, energy/commodities, corporate, regulatory, financial-stability, trade, supply-chain, macro, other and unclassified categories. Common aliases are normalized before validation.
+- Sentiment and direction are Literal enums. Impact horizon is restricted to immediate, intraday, short_term, medium_term, long_term or unknown; common hyphen/space aliases are normalized.
+- Relevance and materiality are required probabilities. Confidence is derived as 1 - uncertainty so the model cannot supply an inconsistent confidence value.
+- semantic_scores_calibrated is forced false. Source reliability remains neutral at 0.5 and uncalibrated.
+- Entity/instrument lists are bounded and deduplicated. Instrument tokens are validated without changing case-sensitive broker suffixes; canonical mapping against the configured Instrument universe remains a separate gate.
+- Evidence spans are capped at 16; the existing non-empty/exact-substring rule remains mandatory.
+
+### Regression coverage
+- Tests cover taxonomy alias normalization, horizon normalization and rejection, case-preserving instrument deduplication, confidence derivation, required relevance/materiality and invalid-model abstention.
+
+### Validation status
+- Schema, analyzer, cache-compatibility logic, fixtures and tests are committed on main. Full CI validation is pending.
