@@ -123,9 +123,7 @@ def parse_feed(
         # Persist and hash the exact same normalized summary. Agent 4 verifies
         # the immutable stored title/summary pair before analysis or cache reuse.
         normalized_summary = re.sub(r"\s+", " ", summary)
-        digest = hashlib.sha256(
-            (title + "\n" + normalized_summary).encode("utf-8")
-        ).hexdigest()
+        digest = hashlib.sha256((title + "\n" + normalized_summary).encode("utf-8")).hexdigest()
         key_digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         key = f"{config.source_key}:{key_digest}"
         articles.append(
