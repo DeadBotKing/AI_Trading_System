@@ -1830,3 +1830,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Ruff findings are corrected on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.64 Agent 03 runner test import-order follow-up — 2026-12-27
+
+**Scope:** resolve the remaining Ruff import-order finding after the initial test-fixture cleanup.
+
+### Finding and correction
+- The follow-up CI run confirmed the bytes-fixture correction and unit tests passed, but Ruff/isort required the Agent 03 module imports in a different lexical order.
+- Reordered the imports to the exact Ruff-preferred order. No runtime behavior changed.
+
+### Validation status
+- The final import-order correction is committed on main. A new complete CI run is pending.
