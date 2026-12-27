@@ -58,15 +58,15 @@ ImpactHorizon = Literal[
 
 
 class NewsIntelligence(ContractModel):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.1"] = "1.1"
     article_key: str = Field(min_length=1, max_length=256)
     entities: tuple[str, ...] = Field(default=(), max_length=32)
     instruments: tuple[str, ...] = Field(default=(), max_length=32)
     event_category: EventCategory
     sentiment: Literal["positive", "negative", "neutral", "mixed", "uncertain"]
     direction: Literal["bullish", "bearish", "mixed", "unknown"]
-    relevance: Probability | None = None
-    materiality: Probability | None = None
+    relevance: Probability
+    materiality: Probability
     impact_magnitude: Probability
     confidence: Probability | None = None
     expected_horizon: ImpactHorizon
@@ -166,15 +166,9 @@ class NewsIntelligence(ContractModel):
         return aliases.get(normalized, normalized)
 
     @model_validator(mode="after")
-    def derive_confidence_and_validate_scores(self) -> NewsIntelligence:
+    def derive_confidence(self) -> NewsIntelligence:
         if self.confidence is None:
             object.__setattr__(self, "confidence", Decimal("1") - self.uncertainty)
-        if (
-            self.schema_version == "1.1"
-            and self.analysis_status == "analyzed"
-            and (self.relevance is None or self.materiality is None)
-        ):
-            raise ValueError("schema 1.1 analyzed results require relevance and materiality")
         return self
 
     @field_validator("assessed_at_utc")
