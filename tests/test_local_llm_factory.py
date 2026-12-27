@@ -85,6 +85,7 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
     class FakeResponse:
         def __init__(self, payload: bytes) -> None:
             self.payload = payload
+            self.read_size: int | None = None
 
         def __enter__(self) -> FakeResponse:
             return self
@@ -93,7 +94,10 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
             return None
 
         def read(self, size: int = -1) -> bytes:
+            self.read_size = size
             return self.payload
+
+    responses: list[FakeResponse] = []
 
     def fake_urlopen(request: Any, timeout: float) -> FakeResponse:
         assert request.full_url == "http://127.0.0.1:8888/v1/chat/completions"
@@ -112,13 +116,16 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
             "evidence_spans": ["rates remain unchanged"],
         }
         envelope = {"choices": [{"message": {"content": json.dumps(result)}}]}
-        return FakeResponse(json.dumps(envelope).encode("utf-8"))
+        response = FakeResponse(json.dumps(envelope).encode("utf-8"))
+        responses.append(response)
+        return response
 
     monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
     analyzer = build_news_intelligence_analyzer(
         {
             "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
             "LOCAL_LLM_MODEL": "unsloth-local-model",
+            "LOCAL_LLM_MAX_RESPONSE_BYTES": "4096",
         }
     )
 
@@ -133,6 +140,7 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
     assert result.model_version == "unsloth-local-model"
     assert result.direction == "unknown"
     assert result.evidence_spans == ("rates remain unchanged",)
+    assert responses[0].read_size == 4097
 
 
 
