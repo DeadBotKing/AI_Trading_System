@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `3bb34b8`, CI run `52078304282`)  
+**Last reconciled against repository:** 2026-12-27 (commit `dbc4a0f`, CI run `52080895839`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -80,19 +80,29 @@ Do not change a task to complete merely because its heading or design is documen
 
 **Still open in 1.1:** target-terminal path discovery and actual broker reconnect/restart commissioning; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; and real-terminal failure/restart acceptance. The audit ledger and caller outcome lifecycle are implemented and CI-verified, but CI uses mocked MT5 and does not commission the user's real terminal. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed.
 ### 1.2 Agent 02 — Quantitative Analysis
-- [ ] Audit point-in-time input selection and closed-bar policy.
-- [ ] Audit immutable dataset snapshots and content-hash verification.
-- [ ] Audit feature calculations and their warm-up/missing-data behavior.
-- [ ] Audit trend, volatility and market-regime classification.
-- [ ] Audit support/resistance and price-structure features.
-- [ ] Audit indicator calculations, parameters and numerical edge cases.
-- [ ] Audit feature schema/versioning and reproducibility.
-- [ ] Audit idempotent persistence and uniqueness-race recovery.
-- [ ] Audit rollback/restart behavior and append-only guarantees.
-- [ ] Audit sample-size and data-quality gates.
+- [x] Audit point-in-time input selection and closed-bar policy.
+- [x] Audit immutable dataset snapshots and content-hash verification.
+- [~] Audit feature calculations and their warm-up/missing-data behavior.
+- [~] Audit trend, volatility and market-regime classification.
+- [~] Audit support/resistance and price-structure features.
+- [~] Audit indicator calculations, parameters and numerical edge cases.
+- [x] Audit feature schema/versioning and reproducibility.
+- [x] Audit idempotent persistence and uniqueness-race recovery.
+- [x] Audit rollback/restart behavior and append-only guarantees.
+- [~] Audit sample-size and data-quality gates.
 - [ ] Audit report generation and explainability of calculated outputs.
-- [ ] Run unit, point-in-time, PostgreSQL, rollback and concurrency tests.
+- [x] Run unit, point-in-time, PostgreSQL, rollback and concurrency tests.
 
+### Verified evidence — 2026-12-27
+- `QuantAnalysisService` uses point-in-time market records and enforces nominal candle close time before feature calculation. A forming bar is excluded before quality-flag rejection, so a not-yet-closed bar cannot poison an otherwise valid as-of analysis.
+- Observed availability mode selects only revisions available by `as_of_utc`; explicit `bar_close_replay` mode uses its configured replay delay. Replay delay is normalized to `0.0` in observed-mode snapshot identity because it does not affect observed-mode selection.
+- Agent 02 uses the shared `market_record_snapshot_member` manifest contract under query-spec `manifest_version=market-member-v1`. The query spec is versioned so the new manifest identity cannot collide with pre-versioned immutable snapshots.
+- Agent 06 revalidation passes the snapshot's manifest version back into Agent 02. Pre-versioned Agent 02 snapshots retain a compatibility path that reproduces their old colon-delimited manifest and original replay-delay query spec; unsupported manifest versions fail closed.
+- Snapshot integrity tests detect query/member mutation and reject changed members for an existing identity. PostgreSQL coverage verifies append-only feature/snapshot behavior and concurrent Agent 02 feature persistence remains idempotent.
+- Tests cover point-in-time closed-bar selection, late revisions, explicit replay, forming quality-flagged bars, canonical manifest identity, legacy snapshot replay, rollback recovery and PostgreSQL concurrency.
+- CI run [52080895839](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52080895839), commit `e96144a4ad6f12d2ce8a428336c824eec2ecf53d`: each Windows Python version completed **425 passed, 12 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration passed.
+
+**Still open in 1.2:** complete review of indicator warm-up/missing-data and numerical edge cases; regime/trend/volatility classification; support/resistance and price-structure behavior; sample-size/data-quality thresholds; and the quant-analysis report's explanation/provenance output.
 ### 1.3 Agent 03 — News Collector
 - [ ] Finalize approved news-source allowlist and each provider's terms/rate limits.
 - [ ] Implement/verify provider adapters behind a common interface.

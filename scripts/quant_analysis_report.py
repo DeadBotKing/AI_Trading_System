@@ -7,7 +7,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
+from app.agents.agent_02_quant_analysis.indicators import FEATURE_VERSION, QuantFeatureSet
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
@@ -69,7 +69,7 @@ def _build_report(
         "",
         f"- زمان تولید (UTC): {generated_at.isoformat()}",
         "- منبع: داده‌های ذخیره‌شده در PostgreSQL از پل خواندنی MetaTrader 5",
-        "- نسخه ویژگی‌ها: quant-v4 (Wilder ADX/ATR, market structure and aligned Ichimoku)",
+        f"- نسخه ویژگی‌ها: {FEATURE_VERSION} (Wilder ADX/ATR, market structure and aligned Ichimoku)",
         "- ماهیت گزارش: تحلیلی؛ بدون صدور سیگنال یا ارسال سفارش",
         "",
         "> این گزارش توصیه مالی یا تضمین جهت آینده قیمت نیست. تفسیرها صرفاً توصیف شاخص‌های محاسبه‌شده‌اند.",

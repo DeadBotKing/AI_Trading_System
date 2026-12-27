@@ -1655,6 +1655,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Run correlation is currently in structured logs and returned reports, not a durable database run ledger. Since the caller owns the outer transaction, a future durable audit design must distinguish fetch success, persistence staged, committed and rolled-back outcomes without opening a DB transaction during broker I/O.
 
 
+## B.55 Agent 02 point-in-time, snapshot-manifest and legacy replay hardening — 2026-12-27
+
+**Scope:** make the Agent 02 snapshot contract canonical and versioned, preserve Agent 06 revalidation for pre-versioned snapshots, and close point-in-time edge cases around forming bars.
+
+### Implementation
+- Replaced Agent 02's duplicate market-record manifest builder with the shared `market_record_snapshot_member` contract used by other snapshot consumers.
+- Added query-spec `manifest_version=market-member-v1` so new immutable snapshot identities cannot collide with pre-versioned snapshots that used a different record-ID encoding.
+- Preserved the legacy Agent 02 manifest/query-spec path when Agent 06 revalidates a snapshot without a manifest version. This reproduces the previous colon-delimited member IDs and the original replay-delay value. Unsupported explicit manifest versions fail closed.
+- Canonicalized the inactive replay delay to `0.0` in observed mode because it does not affect observed-mode data selection; replay delay remains active in `bar_close_replay` mode. Agent 06 revalidation passes the stored manifest version to Agent 02.
+- Moved nominal candle-close filtering before quality-flag rejection so a forming candle cannot invalidate an otherwise valid point-in-time feature set.
+
+### Automated evidence
+- Unit tests cover as-of selection, late revisions, forming-bar exclusion, quality-flagged closed-bar rejection, observed-mode replay-delay identity, shared manifest identity and legacy Agent 02 snapshot revalidation.
+- Snapshot tests verify content-hash tampering detection and fail-closed behavior when members change for an existing snapshot identity.
+- PostgreSQL tests cover append-only feature/snapshot persistence and concurrent Agent 02 feature persistence idempotency.
+- CI run [52080895839](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52080895839), commit `e96144a4ad6f12d2ce8a428336c824eec2ecf53d`: **425 passed, 12 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+
+### Remaining audit work
+- Full numerical/warm-up review of indicators, volatility/regime and market-structure calculations remains open, as do sample-size/data-quality threshold review and report explainability.
+
+
 ---
 
 ## Living project completion checklist

@@ -129,7 +129,7 @@ MT5 Python history is limited by the history currently exposed by the terminal a
 
 ## 11. Agent 2 quantitative feature persistence (M4 work in progress)
 
-The current Agent 2 implementation uses feature version `quant-v4`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered, unique and fully closed at the requested `as_of_utc`; a forming candle is rejected.
+The current Agent 2 implementation uses feature version `quant-v5`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered, unique and fully closed at the requested `as_of_utc`; a forming candle is rejected.
 
 `QuantAnalysisService.analyze_and_persist` stores a `FeatureSet` linked to a `DatasetSnapshot`. The snapshot manifest contains stable record identities and canonical content hashes; the snapshot hash covers the query specification and manifest. Repeated identical requests reuse the existing snapshot and feature row. Reusing an identity with changed source data or changed feature output fails closed. Migration `0004_quant_feature_immutability` adds a unique feature identity and PostgreSQL append-only trigger.
 
@@ -240,3 +240,14 @@ A dedicated regression test forces the second pair to fail after the first pair 
 Run IDs, timings and metrics currently exist in structured logs and returned report objects. There is not yet a durable database collection-run ledger that records the final caller commit/rollback outcome. Any future ledger must preserve the no-network-inside-transaction rule and must not label a staged run as committed.
 
 CI evidence: [run 52078304282](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52078304282), commit `3bb34b813fea4b97f920714c8414912cbf80244b`; 417 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; dedicated PostgreSQL migration/integration passed.
+
+
+## 20. Agent 02 snapshot manifest and point-in-time identity
+
+New Agent 02 snapshots include query-spec `manifest_version=market-member-v1` and use the shared `market_record_snapshot_member` manifest representation. The manifest version is part of snapshot identity; do not silently change member encoding under an existing snapshot key. Snapshot content hashes cover the as-of boundary, query specification and ordered member manifest. Verification recomputes the stored snapshot hash and fails closed if the query or members have changed.
+
+For compatibility, Agent 06 revalidation passes the stored manifest version back into Agent 02. A pre-versioned snapshot (no `manifest_version`) is reproduced using the legacy colon-delimited member ID and its original query-spec replay-delay value. New snapshots use the versioned shared member contract. Unsupported explicit manifest versions are rejected.
+
+In observed availability mode, revisions are selected by their availability time at or before `as_of_utc`; replay delay is inactive and canonicalized to `0.0` in the snapshot query spec. In `bar_close_replay` mode, the configured replay delay is active and included in identity. Quantitative feature generation also checks nominal bar-close time before evaluating quality flags, so a forming bar is excluded rather than allowed to invalidate the as-of analysis.
+
+Current feature calculation version: `quant-v5`. This is separate from the snapshot member-manifest version. The current report script imports `FEATURE_VERSION` rather than hardcoding a version string.
