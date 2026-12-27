@@ -144,6 +144,8 @@ Agent 3 loads `config/news_sources.toml` using the Python standard-library TOML 
 
 Forex Factory is recorded as `manual_reference_only`, disabled and without an automated feed URL. The collector rejects attempts to fetch it. This avoids scraping or redistributing calendar content without a verified permitted access route. The initial registry is a reviewed starter set, not a claim of exhaustive global coverage. Source reliability scores are explicitly uncalibrated.
 
+`load_news_source_health` projects each source's latest lifecycle state from append-only audit history. Its `limit` is applied per source using a partitioned row-number query, so a high-volume feed cannot consume a global history window and hide quieter sources. Status distinguishes `in_progress`, `degraded`, `healthy` and `rolled_back`; the projection is read-only and does not mutate feed state.
+
 
 ## 13. Agent 4 source provenance and reliability calibration guard
 
