@@ -973,7 +973,9 @@ def test_postgres_dataset_snapshots_are_append_only() -> None:
     engine.dispose()
 
 
-def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
+@pytest.mark.parametrize("close_session", (False, True))
+def test_postgres_news_feed_audit_survives_caller_rollback(close_session: bool) -> None:
+    from app.agents.agent_03_news_collector.health import load_news_source_health
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.rss import NewsSourceConfig
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
@@ -1005,7 +1007,10 @@ def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
             ingested_at_utc=datetime(2026, 1, 1, 10, 5, tzinfo=UTC),
             retry_attempts=0,
         )
-        caller.rollback()
+        if close_session:
+            caller.close()
+        else:
+            caller.rollback()
 
     with factory() as verification:
         events = verification.scalars(
@@ -1022,4 +1027,9 @@ def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
             verification.scalar(select(NewsSource).where(NewsSource.source_key == source_key))
             is None
         )
+        source_health = {
+            item.source_key: item
+            for item in load_news_source_health(verification, limit=5)
+        }
+        assert source_health[source_key].status == "rolled_back"
     engine.dispose()
