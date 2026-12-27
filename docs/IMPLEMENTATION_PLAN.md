@@ -2117,3 +2117,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Schema boundary and regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.81 Agent 04 schema regression formatter follow-up — 2026-12-27
+
+**Scope:** resolve the single Ruff format finding after the semantic schema v1.1 tests were added.
+
+### Finding and correction
+- The first CI run executed the expanded suite successfully: 475 passed, 16 skipped on Windows; PostgreSQL migration/integration completed 16 passed; Ruff lint passed.
+- Ruff format requested one compact assertion line in the model-output/persisted-schema regression. The assertion has been reformatted without changing the test.
+
+### Validation status
+- Formatting correction is committed on main. A complete CI run against the current head is pending.
