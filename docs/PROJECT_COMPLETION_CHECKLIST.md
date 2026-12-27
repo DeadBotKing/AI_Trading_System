@@ -126,7 +126,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Finalize the model-provider interface and local inference contract. The provider-neutral loopback adapter, strict response-size bound and configuration validation are implemented and CI-verified; target-runtime health, quality and latency validation remain open.
 - [~] Enforce database-level append-only protection for news_assessments. Migration 0009 and PostgreSQL UPDATE/DELETE regressions are added; the new migration is also included in both Ruff lint and format scopes. The Alembic revision identifier is constrained to 30 characters (within the 32-character version table limit), and CI scopes follow the final migration filename. The migration also creates the composite cache-lookup index on article_revision_id, model_version, created_at_utc and id; model metadata and PostgreSQL schema assertions are aligned. The first run identified two formatter-only line-wrap differences in the migration and PostgreSQL test; both are corrected. CI validation is pending.
 - [ ] Audit persisted article content integrity before any cache reuse.
-- [ ] Audit evidence extraction and traceability to source revisions.
+- [~] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence now produces an explicit abstention, with regression coverage. Full CI validation is pending.
 - [ ] Audit sentiment, event type, affected instruments and impact direction.
 - [ ] Audit relevance, materiality, confidence and uncertainty fields.
 - [ ] Audit short-/medium-/long-horizon impact representation.
