@@ -123,6 +123,16 @@ def parse_feed(
         return ()
     if config.access_mode != "rss":
         raise NewsFeedError("source is not approved for automated RSS ingestion")
+    if not isinstance(payload, bytes):
+        raise NewsFeedError("feed payload must be bytes")
+    if not 1 <= max_payload_bytes <= 10_000_000:
+        raise NewsFeedError("feed payload size limit is invalid")
+    if len(payload) > max_payload_bytes:
+        raise NewsFeedError("feed payload exceeds configured size limit")
+    if not 1 <= max_articles <= 50_000:
+        raise NewsFeedError("feed article limit is invalid")
+    if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", payload, flags=re.IGNORECASE):
+        raise NewsFeedError("DTD and entity declarations are not supported")
     if not config.source_key.strip() or not config.provider.strip():
         raise NewsFeedError("source identity and provider are required")
     canonical_feed_url = _normalize_https_url(config.feed_url)
