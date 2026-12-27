@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 import pytest
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
-from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
 from app.agents.agent_03_news_collector.rss import NewsSourceConfig
+from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
 from app.data.models import Base, NewsArticleRevision
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
