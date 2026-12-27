@@ -3622,3 +3622,13 @@ def test_agent_03_atom_self_link_is_not_misclassified_as_article_url() -> None:
 
     assert len(articles) == 1
     assert articles[0].url is None
+
+
+def test_agent_03_rejects_utf16_xml_before_dtd_declaration_scan() -> None:
+    payload = (
+        '<!DOCTYPE rss [<!ENTITY x "expanded">]>'
+        "<rss><channel><item><title>&x;</title></item></channel></rss>"
+    ).encode("utf-16")
+
+    with pytest.raises(NewsFeedError, match="encoding"):
+        parse_feed(_news_config(), payload)
