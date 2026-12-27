@@ -2131,3 +2131,25 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Formatting correction is committed on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.82 Agent 04 semantic contract v1.1 CI acceptance — 2026-12-27
+
+**Scope:** reconcile the final schema v1.1, provider/persistence boundary and regression suite against the successful CI run.
+
+### Verified outcome
+- Provider-facing NewsIntelligenceOutput contains only model-generated semantic fields; NewsIntelligence adds article identity, model version, timestamp and source provenance.
+- Event categories and impact horizons are controlled vocabularies with alias normalization. Sentiment and direction are Literal values. Entity/instrument lists are bounded and deduplicated; broker suffix case is preserved.
+- Relevance and materiality are required. Confidence is derived from uncertainty. Provider-supplied confidence, source-reliability and calibration flags are overwritten; schema validation rejects inconsistent or falsely calibrated persisted scores.
+- Legacy schema 1.0 assessments are bypassed and reanalyzed. Cached schema 1.1 assessments require valid, exact evidence spans.
+- Canonical instrument resolution against the configured instrument universe remains a downstream integration gate; historical score calibration and target-Windows model-quality/latency tests remain open.
+
+### Final automated evidence
+- CI run [52128938700](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52128938700), head 62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3.
+- Windows Python 3.11, 3.12 and 3.13: **475 passed, 16 skipped** on each.
+- PostgreSQL migrations/integration: **16 passed**; one Alembic head; assessment UPDATE/DELETE rejected.
+- Ruff lint/format, strict mypy (65 source files) and dashboard JavaScript validation passed.
+
+**Status:** Agent 04 semantic schema and persistence controls are CI-verified. Agent 04 as a whole remains in progress pending instrument-universe integration, calibration evidence and target-Windows model runtime/quality validation.
