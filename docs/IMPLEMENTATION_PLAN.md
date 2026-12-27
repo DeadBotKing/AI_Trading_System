@@ -1902,3 +1902,19 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 - Provider-specific API adapters are not included because the current V1 registry uses official RSS/Atom feeds; adding non-RSS APIs requires a separately reviewed adapter and source-terms decision.
 
 **Status:** Agent 03 code-level audit is VERIFIED COMPLETE. The production source-approval gate remains BLOCKED pending operator approval. This does not close the full M4 milestone or authorize M5.
+
+
+---
+
+## B.68 Agent 04 PostgreSQL append-only assessment protection — 2026-12-27
+
+**Scope:** protect persisted Agent 4 assessments against in-place mutation or deletion at the database layer.
+
+### Finding and correction
+- The initial PostgreSQL migration created the news_assessments table but did not attach the shared immutable-row trigger to it. News article revisions were protected, while assessments could still be updated or deleted by direct SQL.
+- Added migration 0009_news_assessments_append_only, which attaches the existing reject_immutable_row_mutation() trigger to news_assessments for both UPDATE and DELETE.
+- Added a PostgreSQL integration regression that inserts a unique assessment, attempts both UPDATE and DELETE, and verifies that the original model version and assessment payload remain intact.
+- The migration is additive; no historical rows are rewritten, and the shared trigger function is reused.
+
+### Validation status
+- Migration and PostgreSQL regression are committed on main. The complete CI run, including migration upgrade and the new live PostgreSQL test, is pending.
