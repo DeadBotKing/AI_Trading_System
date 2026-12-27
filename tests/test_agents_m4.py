@@ -3753,3 +3753,123 @@ def test_agent_4_does_not_reuse_cached_assessment_without_valid_evidence() -> No
         assert len(assessments) == 2
 
     engine.dispose()
+
+
+def test_agent_4_normalizes_taxonomy_symbols_and_derives_confidence() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "entities": ["Federal Reserve", " federal reserve "],
+                "instruments": [" EURUSD_i ", "EURUSD_I", "XAUUSD_i"],
+                "event_category": "monetary-policy",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "relevance": "0.9",
+                "materiality": "0.65",
+                "impact_magnitude": "0.7",
+                "expected_horizon": "short-term",
+                "source_reliability": "0.9",
+                "freshness": "0.9",
+                "uncertainty": "0.25",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="taxonomy-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:taxonomy",
+        title="Policy decision",
+        text="Policy rate remains unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "analyzed"
+    assert result.schema_version == "1.1"
+    assert result.event_category == "central_bank"
+    assert result.expected_horizon == "short_term"
+    assert result.entities == ("Federal Reserve",)
+    assert result.instruments == ("EURUSD_i", "XAUUSD_i")
+    assert result.relevance == Decimal("0.9")
+    assert result.materiality == Decimal("0.65")
+    assert result.confidence == Decimal("0.75")
+    assert result.semantic_scores_calibrated is False
+
+
+def test_agent_4_abstains_when_semantic_scores_are_missing() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.5",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="missing-scores-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:missing-scores",
+        title="Policy decision",
+        text="Policy rate remains unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "invalid_model_output"
+    assert result.relevance == Decimal("0")
+    assert result.materiality == Decimal("0")
+    assert result.confidence == Decimal("0")
+
+
+def test_agent_4_rejects_unrecognized_impact_horizon() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "relevance": "0.8",
+                "materiality": "0.6",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "weekly-ish",
+                "source_reliability": "0.5",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="invalid-horizon-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:invalid-horizon",
+        title="Policy decision",
+        text="Policy rate remains unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "invalid_model_output"
+    assert result.expected_horizon == "unknown"
