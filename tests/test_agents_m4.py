@@ -2301,7 +2301,7 @@ def test_agent_1_staged_audit_failure_still_records_caller_outcome(monkeypatch) 
             assert [row.event_type for row in events] == [
                 "market_data.collection.started",
                 "market_data.collection.failed",
-                f"market_data.collection.{ 'committed' if outcome == 'commit' else 'rolled_back' }",
+                f"market_data.collection.{'committed' if outcome == 'commit' else 'rolled_back'}",
             ]
             assert events[1].payload["phase"] == "audit_staged"
 
