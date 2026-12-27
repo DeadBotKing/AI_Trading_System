@@ -304,6 +304,15 @@ class MarketDataCollector:
             "limit_reached_pairs": sum(report.limit_reached for report in reports),
         }
         if self._audit_session_factory is not None:
+            # Register the caller's final transaction outcome before writing the
+            # staged event, so an audit-storage failure cannot leave the run
+            # without a committed/rolled-back outcome if the caller decides to
+            # continue with its transaction.
+            _watch_caller_transaction(
+                session,
+                self._audit_session_factory,
+                run_id=run_id,
+            )
             try:
                 _append_audit_event(
                     self._audit_session_factory,
@@ -323,11 +332,6 @@ class MarketDataCollector:
                     },
                 )
                 raise
-            _watch_caller_transaction(
-                session,
-                self._audit_session_factory,
-                run_id=run_id,
-            )
         logger.info(
             "Market-data collection staged in caller transaction",
             extra={
