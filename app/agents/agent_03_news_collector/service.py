@@ -20,8 +20,8 @@ from app.agents.agent_03_news_collector.rss import (
     parse_feed,
 )
 from app.data.models import NewsArticleRevision, NewsSource
-from app.domain.contracts import NewsArticleContent
 from app.data.repositories import DuplicateRecord, NewsRepository
+from app.domain.contracts import NewsArticleContent
 
 
 @dataclass(frozen=True, slots=True)

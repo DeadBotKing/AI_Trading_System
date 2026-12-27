@@ -116,7 +116,7 @@ class NewsIntelligenceService:
                 raise ValueError("stored news content identity does not match article revision")
             title = article_content.title
             summary = article_content.summary
-            stored_content_hash = hashlib.sha256(f"{title}\\n{summary}".encode()).hexdigest()
+            stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
 
             metadata_hash = source_metadata_sha256(source_context)
             existing = self._session.scalar(

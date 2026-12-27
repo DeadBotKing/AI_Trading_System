@@ -1789,6 +1789,7 @@ def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time()
 
     engine.dispose()
 
+
 def test_agent_03_persists_versioned_article_content_contract() -> None:
     import json
 
