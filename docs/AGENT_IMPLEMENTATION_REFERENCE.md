@@ -1,7 +1,7 @@
 # Agent Implementation Reference
 
 **Repository baseline:** DeadBotKing/AI_Trading_System  
-**Source inspection baseline:** dd2f529af24c9a85f2f012bf21c759b9cfdce190  
+**Source inspection baseline refreshed:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
 **Purpose:** source-derived map of the implemented agent service boundaries for a developer unfamiliar with the code.
 
 > This reference records public classes and entry points that were inspected in the source at the baseline commit. It is not a replacement for reading the implementation. Private helpers are intentionally omitted unless they define a critical boundary. Before changing a signature, re-fetch main, inspect all call sites and tests, and update this reference in the same change.
