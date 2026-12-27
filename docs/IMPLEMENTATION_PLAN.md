@@ -1596,6 +1596,26 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Actual broker metadata and observation cadence still require commissioning against the user's Alpari terminal. This does not close target MT5 validation or the full Agent 01 acceptance matrix.
 
 
+## B.52 MT5 read-only terminal lifecycle hardening — 2026-12-27
+
+**Scope:** make terminal initialization, repeated connection checks and shutdown failures deterministic without weakening Demo-only identity enforcement.
+
+### Implementation
+- Added explicit `_initialized` state, separate from the verified `_connected` state.
+- Repeated `connect()` calls while connected revalidate the account snapshot without reinitializing the terminal.
+- If an initialized terminal is no longer verified, a subsequent connect must close the prior session before reinitializing.
+- `close()` clears the verified-connected state before shutdown; if shutdown raises, initialization state is retained so cleanup can be retried.
+- If account verification fails during connect and shutdown also fails, the original safety exception remains primary and the cleanup error is chained as its cause.
+- Public account snapshot reads now perform one identity check and invalidate the connected state when the read/guard fails.
+
+### Automated evidence
+- Added tests for idempotent connect, failed-shutdown retry, and preservation of the Demo identity violation when cleanup fails.
+- CI run [52076489558](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076489558), commit `bf8506424637733ad29a9f6a15182c710da4ec28`: **410 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+
+### Remaining limitations
+- CI uses a mocked MT5 module. Actual terminal path discovery, Alpari terminal startup/restart, broker disconnect/reconnect, Windows service behavior and shutdown behavior on the target machine remain commissioning tasks.
+
+
 ---
 
 ## Living project completion checklist

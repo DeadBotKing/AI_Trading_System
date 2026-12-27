@@ -196,3 +196,14 @@ Use `get_instrument_contract_as_of(session, internal_symbol, as_of_utc=...)` to 
 Existing `instruments` rows are backfilled as one `migration_snapshot` at `CURRENT_TIMESTAMP` during Migration 0008. They are not backdated to `Instrument.effective_from_utc`, because the old implementation updated `contract_spec` in place and cannot prove when earlier changes occurred. These backfill rows have `contract_sha256 = NULL`; runtime hash comparison recomputes the canonical hash from their stored fields. Pre-migration contract changes are unrecoverable and must not be invented in historical backtests.
 
 CI evidence: [run 52076077031](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076077031), commit `4647d7fa21503861ba221eeb3e21e1cd983cf795`; 407 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; the dedicated PostgreSQL migration/append-only integration job passed.
+
+
+## 17. MT5 read-only terminal lifecycle
+
+`Mt5ReadOnlyClient` now tracks two distinct states: terminal initialization and verified Demo-account connectivity. A repeated `connect()` while connected rechecks the account identity without calling terminal initialization again. Every public read revalidates the account snapshot; a failed read/guard check invalidates the verified-connected state.
+
+Shutdown is retryable. `close()` clears the verified-connected state before calling the MT5 shutdown API. If shutdown raises, the client retains its initialized state so a later `close()` can retry cleanup. If account verification fails during connection and cleanup also fails, the original safety exception remains primary, with the shutdown failure chained as its cause.
+
+The client remains read-only and Demo identity enforcement is unchanged. This code-level lifecycle coverage does not replace commissioning on the actual Windows/Alpari terminal, including executable path discovery, terminal restart, broker disconnect/reconnect, and real shutdown behavior.
+
+CI evidence: [run 52076489558](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076489558), commit `bf8506424637733ad29a9f6a15182c710da4ec28`; 410 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; dedicated PostgreSQL migration/integration passed.
