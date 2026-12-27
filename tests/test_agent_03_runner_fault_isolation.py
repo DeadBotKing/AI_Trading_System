@@ -3,13 +3,13 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
 from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
 from app.agents.agent_03_news_collector.rss import NewsSourceConfig
 from app.data.models import Base, NewsArticleRevision
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 
 def _config(key: str, host: str) -> NewsSourceConfig:
@@ -24,14 +24,14 @@ def _config(key: str, host: str) -> NewsSourceConfig:
 
 def _rss() -> bytes:
     return (
-        '<?xml version="1.0"?><rss version="2.0"><channel><item>'
-        "<title>Central bank statement</title>"
-        "<guid>fixture-story-1</guid>"
-        "<description>Policy rate remains unchanged.</description>"
-        "<link>https://publisher.example.test/story/1</link>"
-        "<pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>"
-        "</item></channel></rss>"
-    ).encode()
+        b'<?xml version="1.0"?><rss version="2.0"><channel><item>'
+        b"<title>Central bank statement</title>"
+        b"<guid>fixture-story-1</guid>"
+        b"<description>Policy rate remains unchanged.</description>"
+        b"<link>https://publisher.example.test/story/1</link>"
+        b"<pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>"
+        b"</item></channel></rss>"
+    )
 
 
 def test_invalid_transport_payload_is_reported_and_next_feed_continues() -> None:
