@@ -157,6 +157,15 @@ class NewsArticleRevision(Base):
 
 class NewsAssessment(Base):
     __tablename__ = "news_assessments"
+    __table_args__ = (
+        Index(
+            "ix_news_assessment_revision_model_created",
+            "article_revision_id",
+            "model_version",
+            "created_at_utc",
+            "id",
+        ),
+    )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     article_revision_id: Mapped[int] = mapped_column(
         ForeignKey("news_article_revisions.id"), nullable=False
