@@ -127,9 +127,9 @@ MT5 Python history is limited by the history currently exposed by the terminal a
 `export_bars_csv` streams persisted bars in chronological order to an atomic CSV file; it does not load the full query result into memory. The export preserves event/availability timestamps, OHLC, real volume, tick volume, spread points, source and quality flags. Existing files are not overwritten unless the operator explicitly opts in. CSV export reads PostgreSQL only and does not require an active MT5 terminal.
 
 
-## 11. Agent 2 quantitative feature persistence (M4 work in progress)
+## 11. Agent 2 quantitative feature persistence (code-level acceptance verified)
 
-The current Agent 2 implementation uses feature version `quant-v5`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered, unique and fully closed at the requested `as_of_utc`; a forming candle is rejected.
+The current Agent 2 implementation uses feature version `quant-v5`. Its deterministic calculations include Wilder-smoothed RSI, ATR and ADX/+DI/-DI, moving averages/MACD, Bollinger bands, realized volatility, point-in-time Ichimoku cloud values, confirmed swing pivots, market-structure classification, and breakout/fakeout candidates. All supplied bars must be UTC-aware, strictly ordered and unique. Bars whose nominal close is later than `as_of_utc` are excluded before closed-bar quality validation; forming candles never enter the feature snapshot.
 
 `QuantAnalysisService.analyze_and_persist` stores a `FeatureSet` linked to a `DatasetSnapshot`. The snapshot manifest contains stable record identities and canonical content hashes; the snapshot hash covers the query specification and manifest. Repeated identical requests reuse the existing snapshot and feature row. Reusing an identity with changed source data or changed feature output fails closed. Migration `0004_quant_feature_immutability` adds a unique feature identity and PostgreSQL append-only trigger.
 
@@ -140,7 +140,7 @@ Data-quality status distinguishes missing-bar candidates, irregular cadence and 
 
 Agent 3 loads `config/news_sources.toml` using the Python standard-library TOML parser. Enabled feeds must use HTTPS, an exact host allowlist and a non-empty terms reference. The initial free-source registry includes Federal Reserve, ECB, BLS, EIA and Bank of Japan feeds. Source metadata records source kind, access mode, primary-source basis and the fact that numerical reliability remains uncalibrated.
 
-`NewsCollectorRunner` processes enabled feeds independently using savepoints. A feed/network/parse failure is reported against that source and does not prevent other feeds from being collected. The runner does not commit; the caller owns the transaction. `python -m scripts.news_collect` performs one collection pass and is suitable for Windows Task Scheduler.
+`NewsCollectorRunner` processes enabled feeds independently using per-source savepoints. It completes all network fetches and parsing before the first database write; fetch/parse failures are isolated to the affected source, while persistence and unexpected programming failures are audited and propagated. Only explicitly transient transport/HTTP failures are retried, with bounded exponential backoff and `Retry-After` support. A per-host minimum interval is enforced within the runner instance. The runner does not commit; the caller owns the transaction. `python -m scripts.news_collect` performs one collection pass and is suitable for Windows Task Scheduler.
 
 Forex Factory is recorded as `manual_reference_only`, disabled and without an automated feed URL. The collector rejects attempts to fetch it. This avoids scraping or redistributing calendar content without a verified permitted access route. The initial registry is a reviewed starter set, not a claim of exhaustive global coverage. Source reliability scores are explicitly uncalibrated.
 
@@ -178,17 +178,15 @@ The read-only MT5 adapter returns a bounded `HistoryBatch`; the persistence brid
 - event/open and availability timestamps are UTC-aware and the open time is not later than its availability time;
 - bar rows are strictly chronological and have no duplicate open timestamps.
 
-A failure raises before symbol metadata or market bars are written. The collector still fetches every requested symbol/timeframe pair before beginning persistence, and the caller owns the transaction.
+A failure raises before symbol metadata or market bars are written. The collector fetches every requested symbol/timeframe pair before beginning persistence and wraps the complete multi-pair persistence phase in one savepoint. The caller owns the outer transaction and its final outcome.
 
 ### History-depth limitation
 
 Current history retrieval is bounded by both the caller's `max_bars` and the terminal's `maxbars` setting. `HistoryBatch.limit_reached` reports when either bound is reached; it does not claim that all broker-available history was fetched. There is not yet a multi-request paging loop that overrides or pages beyond the terminal's configured history window. The actual Alpari terminal's Max bars setting and historical coverage must be measured during target-Windows commissioning.
 
-### Contract-spec provenance limitation
+Point-in-time broker contract specifications are not taken from the mutable `Instrument.contract_spec` snapshot. Use the append-only `instrument_contract_revisions` history and `get_instrument_contract_as_of` described in Section 16.
 
-`persist_symbol_metadata` currently updates the current `Instrument.contract_spec` snapshot in place. Although `Instrument` has `effective_from_utc`/`effective_to_utc` fields, the current persistence path does not create append-only contract-spec revisions or use those effective bounds. Do not use the mutable current specification as a historical point-in-time contract specification in backtests until a versioned specification-history model and migration are implemented.
-
-CI evidence: [run 52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569), commit `a648cb00963e65111fae0ac7d5fd6a6ef91f6977`; 405 tests passed and 9 PostgreSQL-only tests skipped on each Windows Python version; the dedicated PostgreSQL integration job passed.
+CI evidence for history-boundary validation: [run 52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`; 416 tests passed with 10 PostgreSQL-only skips on each Windows Python version; the dedicated PostgreSQL migration/integration job passed.
 
 
 ## 16. Point-in-time broker contract specification history
@@ -224,7 +222,7 @@ The history persistence boundary is tested independently of the MT5 adapter norm
 This complements adapter-level tests for duplicate timestamps, malformed/non-finite OHLC values, live-candle exclusion, stale/future quotes, terminal/request limits and broker-time provenance. CI run [52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`, passed 416 tests with 10 PostgreSQL-only skips on each Windows Python version; the dedicated PostgreSQL migration/integration job passed.
 
 
-## 19. Agent 01 collection telemetry and transaction semantics
+## 19. Agent 01 collection telemetry, durable audit and transaction semantics
 
 Each `MarketDataCollector.collect` invocation receives a generated `collection_run_id`. Structured logs emit:
 - `market_data_collection_started`: requested symbols/timeframes, max-bars limit, pair count and UTC start time;
@@ -233,15 +231,18 @@ Each `MarketDataCollector.collect` invocation receives a generated `collection_r
 
 Each returned `HistoryIngestionReport` carries the shared run ID, UTC start/finish times and duration. The success event is deliberately named **staged**: `MarketDataCollector` does not commit the caller's transaction and therefore cannot truthfully claim that the bars are durable yet.
 
-The collector fetches all requested symbol/timeframe batches before beginning persistence. It then wraps the entire multi-pair persistence phase in one SQLAlchemy nested transaction/savepoint. If a later pair fails after an earlier pair has written rows, the savepoint rolls back all rows from that collection attempt. The caller retains the outer transaction and may commit or roll it back; no broker/network request is made while the persistence savepoint is active.
+The collector writes lifecycle events to the existing append-only `audit_events` table through an independent SQLAlchemy session factory:
+- `market_data.collection.started` is committed before the first broker request; if it cannot be written, broker I/O does not begin.
+- Fetch and persistence failures append `market_data.collection.failed` with safe phase and exception-type metadata only.
+- Successful persistence appends `market_data.collection.staged`; this is not a commit.
+- The caller's final `committed` or `rolled_back` outcome is appended only after the outer transaction ends. An implicit rollback caused by `Session.close()` is also recognized as rollback.
+- Outcome-audit failures are logged separately and do not reverse or misreport an already completed caller transaction.
 
-A dedicated regression test forces the second pair to fail after the first pair has persisted instrument and contract metadata, then verifies that instrument, contract-revision and market-record tables are empty even after the caller commits the outer transaction.
+The collector fetches all requested symbol/timeframe batches before beginning persistence. It wraps the complete multi-pair persistence phase in one SQLAlchemy nested transaction/savepoint. If a later pair fails after an earlier pair has written rows, the savepoint rolls back all rows from that collection attempt. The caller retains the outer transaction; no broker/network request is made while the persistence savepoint is active.
 
-### Durable audit limitation
+Audit payloads must not contain exception messages, credentials, account identifiers or broker secrets. Migration `0009_market_data_audit_append_only` adds database-level UPDATE/DELETE protection to `audit_events`. A single listener set per SQLAlchemy Session tracks pending outcomes across reuse without accumulating callbacks.
 
-Run IDs, timings and metrics currently exist in structured logs and returned report objects. There is not yet a durable database collection-run ledger that records the final caller commit/rollback outcome. Any future ledger must preserve the no-network-inside-transaction rule and must not label a staged run as committed.
-
-CI evidence: [run 52078304282](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52078304282), commit `3bb34b813fea4b97f920714c8414912cbf80244b`; 417 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; dedicated PostgreSQL migration/integration passed.
+CI evidence for the durable audit lifecycle: [run 52080895839](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52080895839), commit `e96144a4ad6f12d2ce8a428336c824eec2ecf53d`; 425 tests passed and 12 PostgreSQL-only skips on each Windows Python version; PostgreSQL migration/integration completed 12 tests. Target-terminal behavior remains a separate commissioning requirement.
 
 
 ## 20. Agent 02 snapshot manifest and point-in-time identity
