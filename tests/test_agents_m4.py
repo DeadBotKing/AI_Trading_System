@@ -2262,7 +2262,6 @@ def test_agent_1_fetch_failure_is_persisted_as_safe_audit_event(monkeypatch) -> 
     audit_engine.dispose()
 
 
-
 def test_agent_1_persistence_failure_is_persisted_as_safe_audit_event(monkeypatch) -> None:
     import app.agents.agent_01_market_data.collector as collector_module
     from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch

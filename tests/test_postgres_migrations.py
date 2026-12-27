@@ -844,7 +844,6 @@ def test_postgres_audit_events_are_append_only() -> None:
     engine.dispose()
 
 
-
 def test_agent_01_audit_session_is_independent_of_postgres_caller_rollback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -926,9 +925,7 @@ def test_agent_01_audit_session_is_independent_of_postgres_caller_rollback(
 
     with Session(engine) as verification:
         events = verification.scalars(
-            select(AuditEvent)
-            .where(AuditEvent.correlation_id == run_id)
-            .order_by(AuditEvent.id)
+            select(AuditEvent).where(AuditEvent.correlation_id == run_id).order_by(AuditEvent.id)
         ).all()
         assert [row.event_type for row in events] == [
             "market_data.collection.started",
