@@ -930,9 +930,7 @@ def test_history_fetch_rejects_batch_envelope_identity_mismatch() -> None:
             )
 
     with pytest.raises(ValueError, match="batch instrument"):
-        fetch_available_history(
-            WrongBatchClient(), "EURUSD", Timeframe.M5, max_bars=10
-        )  # type: ignore[arg-type]
+        fetch_available_history(WrongBatchClient(), "EURUSD", Timeframe.M5, max_bars=10)  # type: ignore[arg-type]
 
 
 def test_history_persistence_rejects_bar_identity_mismatch_before_database_writes() -> None:

@@ -1139,6 +1139,7 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
 
 def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
     from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
+
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     calls: list[str] = []
