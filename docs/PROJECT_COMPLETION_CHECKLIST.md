@@ -503,3 +503,12 @@ This is the initial evidence snapshot, not a declaration that all tasks in a sec
 **Checklist count snapshot at this documentation pass:** 52 verified complete, 7 in progress, 1 blocked and 264 not yet audited. These are checkbox counts only; they are not a project completion percentage. Existing Agent 05–10 and Supervisor source/tests require individual evidence review before any status change.
 
 **Repository baseline:** manual initially inspected commit `dd2f529af24c9a85f2f012bf21c759b9cfdce190`; CI run `52129209438` succeeded across Windows Python 3.11/3.12/3.13 quality jobs and PostgreSQL migration/integration. Subsequent documentation commits must have their own CI result checked before handoff sign-off.
+
+
+## Additional source-derived handoff references — 2026-12-27
+
+- [x] Add `docs/AGENT_IMPLEMENTATION_REFERENCE.md` with inspected public agent service entry points and linked tests (commit to be recorded in repository history).
+- [x] Add `docs/API_AND_EVENT_CONTRACTS.md` with actual authenticated dashboard, Supervisor and AG-UI route inventory.
+- [x] Add `docs/DATABASE_SCHEMA_REFERENCE.md` with ORM table inventory, persistence invariants and migration workflow.
+- [ ] Verify every public signature and API response schema against source during implementation changes; these references are baseline snapshots, not generated contracts.
+- [ ] Complete the full test-to-requirement traceability matrix and target-machine acceptance evidence.

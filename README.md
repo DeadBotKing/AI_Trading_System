@@ -24,6 +24,9 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 ## Documents
 
 0. [Developer build manual and handoff guide](docs/DEVELOPER_BUILD_MANUAL.md) — mandatory entry point for a new developer.
+0. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived agent service entry points and test map.
+0. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md) — current dashboard, Supervisor and AG-UI route inventory.
+0. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md) — ORM tables, persistence boundaries and migration rules.
 1. [Master specification](docs/MASTER_SPECIFICATION.md)
 2. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
 3. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
