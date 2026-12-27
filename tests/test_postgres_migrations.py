@@ -10,13 +10,15 @@ from threading import Event, Lock
 from uuid import uuid4
 
 import pytest
-from app.adapters.mt5.client import Mt5Bar
+from app.adapters.mt5.client import BrokerSymbolMetadata, Mt5Bar
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
     DatasetSnapshot,
     FeatureSet,
     Forecast,
+    Instrument,
+    InstrumentContractRevision,
     MarketRecord,
     NewsArticleRevision,
     NewsAssessment,
@@ -25,7 +27,7 @@ from app.data.models import (
 from app.data.point_in_time import PointInTimeDataService
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
-from app.services.mt5_data_bridge import persist_bars, persist_quote
+from app.services.mt5_data_bridge import persist_bars, persist_quote, persist_symbol_metadata
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
@@ -40,6 +42,7 @@ def test_migration_created_expected_domain_tables() -> None:
     names = set(inspect(engine).get_table_names())
     expected = {
         "instruments",
+        "instrument_contract_revisions",
         "market_records",
         "news_sources",
         "news_article_revisions",
@@ -59,6 +62,16 @@ def test_migration_created_expected_domain_tables() -> None:
         "supervisor_records",
     }
     assert expected.issubset(names)
+    contract_columns = {
+        column["name"] for column in inspect(engine).get_columns("instrument_contract_revisions")
+    }
+    assert {
+        "instrument_id",
+        "revision_no",
+        "contract_sha256",
+        "observed_at_utc",
+        "recorded_at_utc",
+    }.issubset(contract_columns)
     columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
     assert {"tick_volume", "spread_points", "source_metadata"}.issubset(columns)
     forecast_columns = {column["name"] for column in inspect(engine).get_columns("forecasts")}
@@ -70,6 +83,56 @@ def test_migration_created_expected_domain_tables() -> None:
         "horizon_bars",
         "forecast_sha256",
     }.issubset(forecast_columns)
+    engine.dispose()
+
+
+def test_postgres_instrument_contract_revisions_are_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    symbol = f"CONTRACT{uuid4().hex[:8]}"
+    now = datetime.now(UTC)
+    metadata = BrokerSymbolMetadata(
+        symbol=symbol,
+        description="Contract revision CI fixture",
+        base_currency="EUR",
+        profit_currency="USD",
+        margin_currency="EUR",
+        contract_size=Decimal("100000"),
+        point=Decimal("0.00001"),
+        digits=5,
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        stops_level_points=10,
+        freeze_level_points=0,
+        trade_mode=4,
+    )
+
+    with Session(engine) as session:
+        instrument = persist_symbol_metadata(session, metadata, now_utc=now)
+        session.commit()
+        revision = session.scalar(
+            select(InstrumentContractRevision).where(
+                InstrumentContractRevision.instrument_id == instrument.id
+            )
+        )
+        assert revision is not None
+        original_hash = revision.contract_sha256
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text(
+                    "UPDATE instrument_contract_revisions SET source='mutated' WHERE id=:id"
+                ),
+                {"id": revision.id},
+            )
+            session.commit()
+        session.rollback()
+        stored = session.get(InstrumentContractRevision, revision.id)
+        assert stored is not None
+        assert stored.source == "MetaTrader5"
+        assert stored.contract_sha256 == original_hash
+
     engine.dispose()
 
 

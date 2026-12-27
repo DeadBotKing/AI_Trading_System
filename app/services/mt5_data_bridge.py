@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from app.adapters.mt5.client import (
     Mt5Bar,
     Mt5ReadOnlyClient,
 )
-from app.data.models import Instrument, MarketRecord
+from app.data.models import Instrument, InstrumentContractRevision, MarketRecord
 from app.data.repositories import DuplicateRecord, MarketRepository
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
@@ -110,14 +111,43 @@ def find_bar_gap_candidates(
     return tuple(gaps)
 
 
+def _contract_metadata_sha256(
+    *,
+    broker_symbol: str | None,
+    base_currency: str | None,
+    quote_currency: str | None,
+    contract_spec: dict[str, Any],
+) -> str:
+    payload = {
+        "broker_symbol": broker_symbol,
+        "base_currency": base_currency,
+        "quote_currency": quote_currency,
+        "contract_spec": contract_spec,
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def persist_symbol_metadata(
     session: Session,
     metadata: BrokerSymbolMetadata,
     *,
     now_utc: datetime | None = None,
 ) -> Instrument:
-    """Store the broker-discovered current contract specification, without guessing asset class."""
+    """Persist the current symbol snapshot and append a revision when broker metadata changes."""
     now = now_utc or datetime.now(UTC)
+    if now.tzinfo is None or now.utcoffset() != UTC.utcoffset(now):
+        raise ValueError("now_utc must be UTC-aware")
+    if not metadata.symbol or metadata.symbol.strip() != metadata.symbol:
+        raise ValueError("broker symbol must be non-empty and normalized")
+
+    contract_spec = metadata.to_record()
+    contract_hash = _contract_metadata_sha256(
+        broker_symbol=metadata.symbol,
+        base_currency=metadata.base_currency,
+        quote_currency=metadata.profit_currency,
+        contract_spec=contract_spec,
+    )
     row = session.scalar(select(Instrument).where(Instrument.internal_symbol == metadata.symbol))
     if row is None:
         row = Instrument(
@@ -126,17 +156,88 @@ def persist_symbol_metadata(
             asset_class="unknown",
             base_currency=metadata.base_currency,
             quote_currency=metadata.profit_currency,
-            contract_spec=metadata.to_record(),
+            contract_spec=contract_spec,
             effective_from_utc=now,
         )
         session.add(row)
+        session.flush()
+
+    latest = session.scalar(
+        select(InstrumentContractRevision)
+        .where(InstrumentContractRevision.instrument_id == row.id)
+        .order_by(InstrumentContractRevision.revision_no.desc())
+        .limit(1)
+    )
+    if latest is None:
+        revision_no = 1
     else:
-        row.broker_symbol = metadata.symbol
-        row.base_currency = metadata.base_currency
-        row.quote_currency = metadata.profit_currency
-        row.contract_spec = metadata.to_record()
+        latest_hash = latest.contract_sha256 or _contract_metadata_sha256(
+            broker_symbol=latest.broker_symbol,
+            base_currency=latest.base_currency,
+            quote_currency=latest.quote_currency,
+            contract_spec=latest.contract_spec,
+        )
+        if latest_hash == contract_hash:
+            row.broker_symbol = metadata.symbol
+            row.base_currency = metadata.base_currency
+            row.quote_currency = metadata.profit_currency
+            row.contract_spec = contract_spec
+            session.flush()
+            return row
+
+        latest_observed_at = latest.observed_at_utc
+        if latest_observed_at.tzinfo is None:
+            latest_observed_at = latest_observed_at.replace(tzinfo=UTC)
+        else:
+            latest_observed_at = latest_observed_at.astimezone(UTC)
+        if now <= latest_observed_at:
+            raise ValueError("changed broker contract metadata must have a later UTC observation time")
+        revision_no = latest.revision_no + 1
+
+    session.add(
+        InstrumentContractRevision(
+            instrument_id=row.id,
+            revision_no=revision_no,
+            broker_symbol=metadata.symbol,
+            base_currency=metadata.base_currency,
+            quote_currency=metadata.profit_currency,
+            contract_spec=contract_spec,
+            contract_sha256=contract_hash,
+            observed_at_utc=now,
+            recorded_at_utc=now,
+            source="MetaTrader5",
+        )
+    )
+    row.broker_symbol = metadata.symbol
+    row.base_currency = metadata.base_currency
+    row.quote_currency = metadata.profit_currency
+    row.contract_spec = contract_spec
     session.flush()
     return row
+
+
+def get_instrument_contract_as_of(
+    session: Session,
+    internal_symbol: str,
+    *,
+    as_of_utc: datetime,
+) -> InstrumentContractRevision | None:
+    """Return the newest broker contract snapshot known by the requested UTC boundary."""
+    if as_of_utc.tzinfo is None or as_of_utc.utcoffset() != UTC.utcoffset(as_of_utc):
+        raise ValueError("as_of_utc must be UTC-aware")
+    return session.scalar(
+        select(InstrumentContractRevision)
+        .join(Instrument, Instrument.id == InstrumentContractRevision.instrument_id)
+        .where(
+            Instrument.internal_symbol == internal_symbol,
+            InstrumentContractRevision.observed_at_utc <= as_of_utc,
+        )
+        .order_by(
+            InstrumentContractRevision.observed_at_utc.desc(),
+            InstrumentContractRevision.revision_no.desc(),
+        )
+        .limit(1)
+    )
 
 
 def persist_bars(

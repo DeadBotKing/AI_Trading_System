@@ -14,7 +14,7 @@ from app.adapters.mt5.client import (
 )
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.core.safety import DemoOnlyConfig, SafetyViolation
-from app.data.models import Base, Instrument, MarketRecord
+from app.data.models import Base, Instrument, InstrumentContractRevision, MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.broker_time import broker_epoch_to_utc
@@ -22,6 +22,7 @@ from app.services.mt5_data_bridge import (
     export_bars_csv,
     fetch_available_history,
     find_bar_gap_candidates,
+    get_instrument_contract_as_of,
     ingest_available_history,
     persist_bars,
     persist_history_batch,
@@ -350,6 +351,10 @@ def test_data_bridge_persists_broker_metadata_and_idempotent_bars() -> None:
         assert stored.source_metadata["broker_timezone"] == "Europe/Athens"
         assert isinstance(stored.source_metadata["source_time_epoch"], int)
         assert len(session.scalars(select(Instrument)).all()) == 1
+        revisions = session.scalars(select(InstrumentContractRevision)).all()
+        assert len(revisions) == 1
+        assert revisions[0].revision_no == 1
+        assert len(revisions[0].contract_sha256 or "") == 64
     client.close()
     engine.dispose()
 
@@ -971,4 +976,74 @@ def test_history_persistence_rejects_bar_identity_mismatch_before_database_write
         assert len(session.scalars(select(Instrument)).all()) == 0
         assert len(session.scalars(select(MarketRecord)).all()) == 0
 
+    engine.dispose()
+
+def test_contract_spec_revisions_are_idempotent_and_point_in_time() -> None:
+    from dataclasses import replace
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    original = client.symbol_metadata("EURUSD")
+    changed = replace(original, contract_size=Decimal("25000"))
+    first_seen = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    repeated_seen = first_seen + timedelta(hours=1)
+    changed_seen = first_seen + timedelta(hours=2)
+
+    with Session(engine) as session:
+        instrument = persist_symbol_metadata(session, original, now_utc=first_seen)
+        session.commit()
+        persist_symbol_metadata(session, original, now_utc=repeated_seen)
+        session.commit()
+        persist_symbol_metadata(session, changed, now_utc=changed_seen)
+        session.commit()
+
+        revisions = session.scalars(
+            select(InstrumentContractRevision)
+            .where(InstrumentContractRevision.instrument_id == instrument.id)
+            .order_by(InstrumentContractRevision.revision_no)
+        ).all()
+        assert [revision.revision_no for revision in revisions] == [1, 2]
+        assert revisions[0].contract_spec["contract_size"] == "100000.0"
+        assert revisions[1].contract_spec["contract_size"] == "25000"
+        assert revisions[0].contract_sha256 != revisions[1].contract_sha256
+
+        before_first = get_instrument_contract_as_of(
+            session, "EURUSD", as_of_utc=first_seen - timedelta(seconds=1)
+        )
+        at_original = get_instrument_contract_as_of(
+            session, "EURUSD", as_of_utc=repeated_seen
+        )
+        at_changed = get_instrument_contract_as_of(
+            session, "EURUSD", as_of_utc=changed_seen
+        )
+        assert before_first is None
+        assert at_original is not None and at_original.revision_no == 1
+        assert at_changed is not None and at_changed.revision_no == 2
+        assert at_original.contract_spec["contract_size"] == "100000.0"
+        assert at_changed.contract_spec["contract_size"] == "25000"
+
+    client.close()
+    engine.dispose()
+
+
+def test_contract_spec_persistence_requires_utc_observation_time() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="UTC-aware"):
+            persist_symbol_metadata(
+                session,
+                metadata,
+                now_utc=datetime(2026, 12, 20, 10, 0),
+            )
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(InstrumentContractRevision)).all()) == 0
+
+    client.close()
     engine.dispose()

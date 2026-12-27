@@ -45,6 +45,42 @@ class Instrument(Base):
     effective_to_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class InstrumentContractRevision(Base):
+    __tablename__ = "instrument_contract_revisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id", "revision_no", name="uq_instrument_contract_revision"
+        ),
+        UniqueConstraint(
+            "instrument_id", "observed_at_utc", name="uq_instrument_contract_observed_at"
+        ),
+        CheckConstraint("revision_no >= 1", name="ck_instrument_contract_revision_positive"),
+        CheckConstraint(
+            "contract_sha256 IS NULL OR length(contract_sha256) = 64",
+            name="ck_instrument_contract_hash_length",
+        ),
+        Index(
+            "ix_instrument_contract_pit",
+            "instrument_id",
+            "observed_at_utc",
+            "revision_no",
+        ),
+    )
+    id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=False
+    )
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    broker_symbol: Mapped[str | None] = mapped_column(String(64))
+    base_currency: Mapped[str | None] = mapped_column(String(12))
+    quote_currency: Mapped[str | None] = mapped_column(String(12))
+    contract_spec: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
+    contract_sha256: Mapped[str | None] = mapped_column(String(64))
+    observed_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    source: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
 class MarketRecord(Base):
     __tablename__ = "market_records"
     __table_args__ = (
