@@ -1,6 +1,6 @@
 """Enforce append-only semantics for the operational audit ledger.
 
-Revision ID: 0009_market_data_audit_append_only
+Revision ID: 0009_audit_append_only
 Revises: 0008_instrument_contract_history
 """
 

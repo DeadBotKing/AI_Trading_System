@@ -111,12 +111,6 @@ The ingestion adapter excludes the currently forming candle and marks persisted 
 
 Gap candidates are deliberately not auto-filled or automatically called errors because weekends, holidays, sessions and broker-specific trading schedules can create legitimate gaps. The M3 service does not infer a market calendar.
 
-### Agent 01 collection-run audit lifecycle
-
-The MT5 history collector writes lifecycle records to the existing append-only `audit_events` table using a separate SQLAlchemy session factory bound to the same database. The `market_data.collection.started` record is committed before the first broker request; failure to persist that start record prevents broker I/O. Fetch and persistence failures append `market_data.collection.failed` with a safe phase and exception type only. A successful persistence savepoint appends `market_data.collection.staged`; this event is explicitly not a commit.
-
-The caller retains ownership of the market-data transaction. SQLAlchemy session outcome hooks append `market_data.collection.committed` or `market_data.collection.rolled_back` through the independent audit session after the outer transaction outcome. A failure to append the outcome is logged separately and must not reverse or misreport an already completed caller commit. Audit payloads must not contain exception messages, credentials, account identifiers or broker secrets. Migration `0009_market_data_audit_append_only` adds database-level UPDATE/DELETE protection to `audit_events`.
-
 ### Maximum-history limitation
 
 MT5 Python history is limited by the history currently exposed by the terminal and its **Max. bars in chart** setting. Set that option to the largest supported value/Unlimited in MT5, restart the terminal if needed, and rerun the doctor/history sync. If the returned count reaches either the configured request cap or terminal limit, the report marks `limit_reached=true`. No external price source is merged into MT5 data.

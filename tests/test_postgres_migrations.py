@@ -812,7 +812,6 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         engine.dispose()
 
 
-
 def test_postgres_audit_events_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     with Session(engine) as session:

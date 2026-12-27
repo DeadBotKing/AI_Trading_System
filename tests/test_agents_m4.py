@@ -2081,7 +2081,6 @@ def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
     engine.dispose()
 
 
-
 def test_agent_1_collection_audit_survives_caller_commit_and_rollback(monkeypatch) -> None:
     import app.agents.agent_01_market_data.collector as collector_module
     from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
@@ -2220,9 +2219,7 @@ def test_agent_1_collection_does_not_fetch_when_start_audit_fails(monkeypatch) -
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         with pytest.raises(RuntimeError, match="audit database unavailable"):
-            collector.collect(
-                session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
-            )
+            collector.collect(session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10)
     assert fetch_called is False
     engine.dispose()
 
@@ -2250,9 +2247,7 @@ def test_agent_1_fetch_failure_is_persisted_as_safe_audit_event(monkeypatch) -> 
             )
 
     with Session(audit_engine) as audit_session:
-        events = audit_session.scalars(
-            select(AuditEvent).order_by(AuditEvent.id)
-        ).all()
+        events = audit_session.scalars(select(AuditEvent).order_by(AuditEvent.id)).all()
         assert [row.event_type for row in events] == [
             "market_data.collection.started",
             "market_data.collection.failed",

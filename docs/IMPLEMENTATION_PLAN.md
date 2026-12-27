@@ -356,7 +356,6 @@ Adopt the table in §A.5 as the baseline stack. Justifications for the consequen
 - **Point-in-time service as the sole historical read path**: capability-scoped (fold + `as_of`), no raw DB credentials for agents under evaluation.
 - **Fail-closed defaults**: `KILL_SWITCH_DEFAULT=true`, execution disabled after unexpected shutdown pending health check, missing/stale critical input ⇒ `NO_TRADE`/`ABORTED_NO_TRADE`.
 - **Audit-first**: append-only `audit_events` with correlation IDs threading every cycle; structured JSON logs with secret redaction.
-- **Agent 01 collection lifecycle**: persist start, staged, failed and caller transaction outcome events through an independent audit session; never equate staged data with committed data.
 
 ## B.3 Complete project directory structure
 
