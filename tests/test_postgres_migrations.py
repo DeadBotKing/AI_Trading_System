@@ -489,6 +489,8 @@ def test_postgres_concurrent_agent_4_assessment_uses_single_model_call() -> None
                 "sentiment": "neutral",
                 "direction": "unknown",
                 "impact_magnitude": "0.2",
+                "relevance": "0.8",
+                "materiality": "0.6",
                 "expected_horizon": "intraday",
                 "source_reliability": "0.9",
                 "freshness": "0.9",
