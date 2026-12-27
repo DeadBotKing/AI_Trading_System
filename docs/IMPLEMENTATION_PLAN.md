@@ -1858,3 +1858,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The correction is committed on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.66 Agent 03 runner test formatter spacing cleanup — 2026-12-27
+
+**Scope:** resolve the two top-level test-function spacing differences reported by Ruff format.
+
+### Finding and correction
+- After Ruff lint passed, Ruff format identified one excessive blank-line sequence and one missing top-level function separator in the dedicated runner test module.
+- Normalized both boundaries to the repository formatter's expected two blank lines between top-level functions.
+- No runtime behavior changed.
+
+### Validation status
+- The formatter correction is committed on main. A complete CI run against the current head is pending.
