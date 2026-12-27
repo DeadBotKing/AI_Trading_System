@@ -2084,3 +2084,20 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Schema, analyzer, cache-compatibility logic, fixtures and tests are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.79 Agent 04 confidence and calibration-claim guardrails — 2026-12-27
+
+**Scope:** prevent the local model from self-asserting calibrated confidence or source/semantic reliability.
+
+### Finding and correction
+- Confidence is now derived from uncertainty as 1 - uncertainty. The analyzer discards any provider-supplied confidence before validation.
+- Schema 1.1 rejects a stored confidence that does not equal 1 - uncertainty.
+- The analyzer overwrites provider-supplied source_reliability with 0.5 and forces both source_reliability_calibrated and semantic_scores_calibrated to false.
+- Schema 1.1 validation rejects any persisted result that claims either score family is calibrated or changes the neutral source-reliability value.
+- Regression coverage deliberately supplies an overconfident score and false calibration claims; the stored result must contain the derived confidence and uncalibrated flags.
+
+### Validation status
+- Analyzer and regression are committed on main. Full CI validation is pending.
