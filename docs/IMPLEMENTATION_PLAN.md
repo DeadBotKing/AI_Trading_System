@@ -2036,3 +2036,29 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The formatting-only correction is committed on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.77 Agent 04 persisted lifecycle and evidence-cache acceptance — 2026-12-27
+
+**Scope:** reconcile the final Agent 04 migration, evidence validation, cache eligibility and PostgreSQL concurrency behavior against CI.
+
+### Verified outcome
+- Migration 0010 is linear after the existing 0009_audit_append_only migration. It installs the append-only trigger on news_assessments and the composite latest-assessment lookup index; ORM metadata and schema assertions match.
+- PostgreSQL tests prove UPDATE and DELETE are rejected, and the concurrent assessment test proves two simultaneous requests produce one model call and one persisted assessment.
+- Fresh model responses with empty, blank or fabricated evidence spans abstain. Cached analyzed assessments are reused only when their evidence is non-empty and exactly present in the stored article summary.
+- Persisted article content hashes are verified before cache reuse. Model version and immutable source metadata hash remain part of the cache identity.
+- Invalid/unavailable model responses remain retryable; explicit llm_disabled abstention remains cacheable.
+
+### Final automated evidence
+- CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955), code head 01bb043491b1bf667c3fc3eaf094ccc66a3ef2ed.
+- Windows Python 3.11, 3.12 and 3.13: **469 passed, 16 skipped** on each version.
+- PostgreSQL migrations/integration: **16 passed**; Alembic upgrade succeeded with the single chain 0008 → 0009_audit_append_only → 0010_news_assessment_immutable.
+- Ruff lint/format, strict mypy (65 source files) and dashboard JavaScript validation passed.
+
+### Remaining Agent 04 gates
+- Target-Windows local model runtime/health and model-quality/latency benchmarks remain open.
+- Structured classification still needs a controlled event taxonomy, canonical instrument mapping, explicit relevance/materiality/confidence semantics and a bounded short/medium/long horizon vocabulary before Agent 04 can be considered fully complete.
+
+**Status:** persistence, evidence and concurrency controls are CI-verified. Agent 04 remains in progress on semantic-contract and runtime-quality gates.
