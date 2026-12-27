@@ -121,9 +121,7 @@ def test_provider_reports_unavailable_local_endpoint_without_fallback(
         provider.analyze(title="Headline", text="Article body.", schema={})
 
 
-@pytest.mark.parametrize(
-    "max_response_bytes", [0, -1, 10_000_001, True, 1.5]
-)
+@pytest.mark.parametrize("max_response_bytes", [0, -1, 10_000_001, True, 1.5])
 def test_provider_rejects_invalid_response_size_limit(max_response_bytes: object) -> None:
     with pytest.raises(ValueError, match="max_response_bytes"):
         OpenAICompatibleNewsProvider(
