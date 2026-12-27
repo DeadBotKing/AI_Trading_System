@@ -17,7 +17,6 @@ from app.data.models import (
     DatasetSnapshot,
     FeatureSet,
     Forecast,
-    Instrument,
     InstrumentContractRevision,
     MarketRecord,
     NewsArticleRevision,
