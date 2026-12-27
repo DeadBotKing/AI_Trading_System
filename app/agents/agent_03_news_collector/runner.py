@@ -196,6 +196,16 @@ class NewsCollectorRunner:
         self._registry = registry
         self._audit_session_factory = audit_session_factory
         self._last_request_by_host: dict[str, float] = {}
+        self._min_interval_by_host: dict[str, float] = {}
+        for source in registry.enabled_sources:
+            host = urlsplit(source.feed_url).hostname
+            if host is None:
+                continue
+            host_key = host.encode("idna").decode("ascii").lower().rstrip(".")
+            self._min_interval_by_host[host_key] = max(
+                self._min_interval_by_host.get(host_key, 0.0),
+                source.min_interval_seconds,
+            )
 
     def collect_all(
         self,
@@ -464,11 +474,13 @@ class NewsCollectorRunner:
         sleep_fn: Callable[[float], None],
         monotonic_fn: Callable[[], float],
     ) -> None:
-        interval = source.min_interval_seconds
         host = urlsplit(source.feed_url).hostname
-        if interval <= 0 or host is None:
+        if host is None:
             return
-        host_key = host.lower().rstrip(".")
+        host_key = host.encode("idna").decode("ascii").lower().rstrip(".")
+        interval = self._min_interval_by_host.get(host_key, source.min_interval_seconds)
+        if interval <= 0:
+            return
         now = monotonic_fn()
         previous = self._last_request_by_host.get(host_key)
         if previous is not None:
