@@ -97,27 +97,27 @@ def _watch_caller_transaction(
 ) -> None:
     """Record commit/rollback after the caller-owned article transaction ends."""
     pending = session.info.setdefault(_AUDIT_PENDING_KEY, [])
-    pending.append(payload)
+    pending.append((run_id, payload))
     if session.info.get(_AUDIT_LISTENER_KEY):
         return
 
-    finished = False
-
     def finalize(event_type: str) -> None:
-        nonlocal finished
         # A savepoint is not the transaction boundary for staged article rows.
-        if finished or session.in_nested_transaction():
+        if session.in_nested_transaction():
             return
-        finished = True
-        for pending_payload in pending:
+        queued = session.info.get(_AUDIT_PENDING_KEY, [])
+        if not queued:
+            return
+        # Drain before writing so a later transaction on this same Session can
+        # reuse the one pair of listeners without replaying prior outcomes.
+        session.info[_AUDIT_PENDING_KEY] = []
+        for pending_run_id, pending_payload in queued:
             _try_append_audit_event(
                 factory,
                 event_type=event_type,
-                run_id=run_id,
+                run_id=pending_run_id,
                 payload=pending_payload,
             )
-        session.info.pop(_AUDIT_PENDING_KEY, None)
-        session.info.pop(_AUDIT_LISTENER_KEY, None)
 
     def on_commit(target: Session) -> None:
         finalize("news.feed.committed")
@@ -127,6 +127,9 @@ def _watch_caller_transaction(
 
     event.listen(session, "after_commit", on_commit)
     event.listen(session, "after_rollback", on_rollback)
+    # Keep one listener pair for the Session lifetime. Removing listeners from
+    # inside their own SQLAlchemy dispatch mutates the dispatch collection;
+    # accumulating one pair per collection run would leak callbacks instead.
     session.info[_AUDIT_LISTENER_KEY] = True
 
 
@@ -368,12 +371,26 @@ class NewsCollectorRunner:
                     run_id=run_id,
                     payload=outcome_payload,
                 )
-                _append_audit_event(
-                    self._audit_session_factory,
-                    event_type="news.feed.staged",
-                    run_id=run_id,
-                    payload=outcome_payload,
-                )
+                try:
+                    _append_audit_event(
+                        self._audit_session_factory,
+                        event_type="news.feed.staged",
+                        run_id=run_id,
+                        payload=outcome_payload,
+                    )
+                except Exception as exc:
+                    _try_append_audit_event(
+                        self._audit_session_factory,
+                        event_type="news.feed.failed",
+                        run_id=run_id,
+                        payload={
+                            **pending.audit_payload,
+                            "phase": "audit_staged",
+                            "attempt_count": pending.attempt_count,
+                            "error_type": type(exc).__name__,
+                        },
+                    )
+                    raise
 
         return NewsCollectionBatchReport(
             attempted=len(sources),
