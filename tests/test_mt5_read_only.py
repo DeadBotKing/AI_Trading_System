@@ -1155,6 +1155,7 @@ def test_contract_spec_persistence_requires_utc_observation_time() -> None:
     client.close()
     engine.dispose()
 
+
 def test_history_persistence_rejects_out_of_order_bars_before_database_writes() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
