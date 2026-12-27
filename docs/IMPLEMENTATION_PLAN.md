@@ -1683,3 +1683,27 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETION_CHECKLIST.md`](PROJECT_COMPLETION_CHECKLIST.md). It covers all 17 project workstreams and their granular acceptance tasks. Use that checklist to track implementation status and evidence; this plan remains the technical milestone and engineering record.
 
 **Tracking rule:** update the checklist only after verifying implementation, tests and any required operator/target-machine evidence. An unchecked task means NOT AUDITED, not automatically NOT IMPLEMENTED. Development continues on `main` only; no live trading is authorized.
+
+
+## B.56 Agent 01/03 audit transaction-end hardening and feed identity validation — 2026-12-27
+
+**Scope:** close transaction-lifecycle gaps discovered while reconciling the durable collection audit against actual SQLAlchemy Session behavior. This remains within M4.
+
+### Implementation
+- Agent 01 and Agent 03 now use one persistent set of transaction listeners per SQLAlchemy Session, with a pending-outcome queue drained after the caller's outer commit or rollback. Reusing a Session no longer registers a new listener set for every collection run.
+- Both collectors observe `after_transaction_end` as a fallback. SQLAlchemy `Session.close()` implicitly rolls back an open outer transaction without emitting `after_rollback`; an undrained pending outcome is therefore recorded as `rolled_back`.
+- Agent 03 retains the audit session factory with each queued outcome, so a Session reused by different runner instances does not accidentally route an outcome through a prior factory.
+- Failure to append `news.feed.staged` now attempts a safe `news.feed.failed` record with phase `audit_staged`; the caller's eventual transaction outcome is still recorded independently.
+- Unexpected fetcher and parser exceptions are audited using only phase and exception type, then re-raised. They are not silently converted into ordinary source-level feed errors.
+- Article identity must come from a stable feed ID/GUID or an absolute HTTPS article link. Title-only fallback is rejected to avoid merging unrelated same-title articles. Duplicate identities within one feed are rejected instead of producing ambiguous same-run revisions.
+
+### Regression coverage added
+- Reuse of one Agent 03 Session across multiple committed collection runs without accumulating listeners.
+- Agent 03 staged-audit failure followed by caller commit, and implicit rollback when the Session is closed with staged rows.
+- Agent 01 implicit rollback audit when the caller closes a Session with staged collection rows.
+- Missing stable article identity, duplicate identity in one feed, and unexpected fetch/parse exceptions with safe audit payloads.
+
+### Validation status
+- CI validation is pending for the current `main` head. Do not treat this section as CI-verified until the Windows Python matrix, Ruff lint/format, strict mypy and PostgreSQL integration all pass.
+
+
