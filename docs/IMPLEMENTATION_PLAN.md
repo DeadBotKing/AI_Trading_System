@@ -1976,3 +1976,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Model, migration and schema regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.73 Agent 04 mandatory evidence-span validation — 2026-12-27
+
+**Scope:** prevent an analysis from being marked analyzed when the model returns no source-grounded evidence.
+
+### Finding and correction
+- The analyzer rejected fabricated evidence spans, but an empty evidence_spans tuple passed validation and could still be persisted as an analyzed result.
+- The analyzer now abstains with evidence_validation_failed when evidence_spans is empty or when any span is blank or absent from the exact article text.
+- Added a regression using otherwise schema-valid model output with an empty evidence list; it must abstain and return no directional claim.
+
+### Validation status
+- Analyzer and regression are committed on main. Full CI validation is pending.
