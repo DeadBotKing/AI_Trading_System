@@ -2101,3 +2101,19 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Analyzer and regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.80 Agent 04 model-output/persisted-schema separation — 2026-12-27
+
+**Scope:** prevent the local model from being asked to generate identity and provenance fields that the application already knows.
+
+### Finding and correction
+- The previous provider contract passed the full persisted NewsIntelligence JSON schema to the model. That schema included article_key, model_version, assessed_at_utc, source reliability and provenance hashes, even though the analyzer overwrote/injected those fields after the model response.
+- Added NewsIntelligenceOutput as the provider-facing schema containing only semantic analysis fields. NewsIntelligence extends it with application-owned identity, timestamp, model version, source provenance, derived confidence and calibration flags.
+- The analyzer now passes NewsIntelligenceOutput.model_json_schema() to the provider, then injects and validates persisted provenance separately.
+- Added a schema regression proving required semantic fields are exposed to the provider while application-owned provenance fields are absent.
+
+### Validation status
+- Schema boundary and regression are committed on main. Full CI validation is pending.
