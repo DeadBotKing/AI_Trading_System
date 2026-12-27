@@ -44,7 +44,11 @@ def main(argv: list[str] | None = None) -> int:
     session_factory = build_session_factory(engine)
     try:
         with session_scope(session_factory) as session:
-            batch = NewsCollectorRunner(session, registry).collect_all(
+            batch = NewsCollectorRunner(
+                session,
+                registry,
+                audit_session_factory=session_factory,
+            ).collect_all(
                 retry_attempts=args.retry_attempts,
                 retry_backoff_seconds=args.retry_backoff_seconds,
             )
@@ -60,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{error.source_key}: {error.error_type}: {error.message}",
             file=sys.stderr,
         )
+    print(f"Collection run ID: {batch.run_id}")
     print(
         f"Feed collection completed: attempted={batch.attempted}, "
         f"succeeded={batch.succeeded}, failed={batch.failed}"

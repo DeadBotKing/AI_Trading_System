@@ -1,13 +1,16 @@
-"""Fault-isolated batch runner with bounded retries for configured Agent 3 feeds."""
+"""Fault-isolated batch runner with bounded retries and durable Agent 3 audit."""
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
+from uuid import uuid4
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
@@ -23,6 +26,112 @@ from app.agents.agent_03_news_collector.service import (
     fetch_feed_payload,
     persist_articles,
 )
+from app.data.models import AuditEvent
+
+logger = logging.getLogger(__name__)
+
+_AUDIT_ACTOR = "agent_03_news_collector"
+_AUDIT_PENDING_KEY = "agent_03_news_audit_pending_outcomes"
+_AUDIT_LISTENER_KEY = "agent_03_news_audit_listener_attached"
+
+
+def _append_audit_event(
+    factory: Callable[[], Session],
+    *,
+    event_type: str,
+    run_id: str,
+    payload: dict[str, object],
+) -> None:
+    """Commit one lifecycle event in a session independent of article persistence."""
+    audit_session: Session | None = None
+    try:
+        audit_session = factory()
+        audit_session.add(
+            AuditEvent(
+                actor=_AUDIT_ACTOR,
+                event_type=event_type,
+                correlation_id=run_id,
+                occurred_at_utc=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        audit_session.commit()
+    except Exception:
+        if audit_session is not None:
+            audit_session.rollback()
+        raise
+    finally:
+        if audit_session is not None:
+            audit_session.close()
+
+
+def _try_append_audit_event(
+    factory: Callable[[], Session] | None,
+    *,
+    event_type: str,
+    run_id: str,
+    payload: dict[str, object],
+) -> None:
+    if factory is None:
+        return
+    try:
+        _append_audit_event(factory, event_type=event_type, run_id=run_id, payload=payload)
+    except Exception as exc:
+        logger.warning(
+            "News-feed audit event could not be persisted",
+            extra={
+                "event": "news_feed_audit_write_failed",
+                "collection_run_id": run_id,
+                "audit_event_type": event_type,
+                "error_type": type(exc).__name__,
+            },
+        )
+
+
+def _watch_caller_transaction(
+    session: Session,
+    factory: Callable[[], Session],
+    *,
+    run_id: str,
+    payload: dict[str, object],
+) -> None:
+    """Record commit/rollback after the caller-owned article transaction ends."""
+    pending = session.info.setdefault(_AUDIT_PENDING_KEY, [])
+    pending.append(payload)
+    if session.info.get(_AUDIT_LISTENER_KEY):
+        return
+
+    finished = False
+
+    def finalize(event_type: str) -> None:
+        nonlocal finished
+        # A savepoint is not the transaction boundary for staged article rows.
+        if (
+            finished
+            or session.in_nested_transaction()
+            or session.in_transaction()
+        ):
+            return
+        finished = True
+        for pending_payload in pending:
+            _try_append_audit_event(
+                factory,
+                event_type=event_type,
+                run_id=run_id,
+                payload=pending_payload,
+            )
+        session.info.pop(_AUDIT_PENDING_KEY, None)
+        session.info.pop(_AUDIT_LISTENER_KEY, None)
+
+    def on_commit(target: Session) -> None:
+        finalize("news.feed.committed")
+
+    def on_rollback(target: Session) -> None:
+        finalize("news.feed.rolled_back")
+
+    event.listen(session, "after_commit", on_commit)
+    event.listen(session, "after_rollback", on_rollback)
+    session.info[_AUDIT_LISTENER_KEY] = True
 
 
 def _safe_failure_message(error: Exception) -> str:
@@ -49,14 +158,36 @@ class NewsCollectionBatchReport:
     failed: int
     reports: tuple[NewsIngestionReport, ...]
     errors: tuple[NewsSourceFailure, ...]
+    run_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingFeed:
+    source: NewsSourceConfig
+    articles: tuple[CollectedNewsArticle, ...]
+    audit_payload: dict[str, object]
+    attempt_count: int
+    started_monotonic: float
 
 
 class NewsCollectorRunner:
-    """Collect enabled feeds independently; the caller owns the outer transaction."""
+    """Collect enabled feeds independently; the caller owns the outer transaction.
 
-    def __init__(self, session: Session, registry: NewsSourceRegistry) -> None:
+    If an audit session factory is supplied, feed lifecycle events are committed
+    independently. Start-audit failure is fail-closed before network I/O; final
+    commit/rollback events are appended only after the caller transaction ends.
+    """
+
+    def __init__(
+        self,
+        session: Session,
+        registry: NewsSourceRegistry,
+        *,
+        audit_session_factory: Callable[[], Session] | None = None,
+    ) -> None:
         self._session = session
         self._registry = registry
+        self._audit_session_factory = audit_session_factory
         self._last_request_by_host: dict[str, float] = {}
 
     def collect_all(
@@ -71,29 +202,47 @@ class NewsCollectorRunner:
         sleep_fn: Callable[[float], None] = time.sleep,
         monotonic_fn: Callable[[], float] = time.monotonic,
     ) -> NewsCollectionBatchReport:
-        """Fetch and validate each feed before opening its persistence savepoint.
-
-        Only transport failures explicitly classified as transient are retried.
-        Expected source/format errors are isolated to that source. Database and
-        programming errors are deliberately allowed to propagate to the caller.
-        Network waits never hold a database transaction or savepoint open.
-        """
+        """Fetch/parse all feeds before persistence; retries are transport-only."""
         if not 0 <= retry_attempts <= 5:
             raise ValueError("retry_attempts must be between 0 and 5")
         if not 0 <= retry_backoff_seconds <= 30:
             raise ValueError("retry_backoff_seconds must be between 0 and 30")
-
         if self._session.in_transaction():
             raise RuntimeError("NewsCollectorRunner requires a session with no active transaction")
 
+        run_id = uuid4().hex
         reports: list[NewsIngestionReport] = []
         errors: list[NewsSourceFailure] = []
-        pending_articles: list[tuple[NewsSourceConfig, tuple[CollectedNewsArticle, ...]]] = []
-        sources: tuple[NewsSourceConfig, ...] = self._registry.enabled_sources
+        pending_feeds: list[_PendingFeed] = []
+        sources = self._registry.enabled_sources
+
         for source in sources:
+            source_run_id = uuid4().hex
+            started_at_utc = datetime.now(UTC)
+            started_monotonic = monotonic_fn()
+            feed_host = urlsplit(source.feed_url).hostname
+            audit_payload: dict[str, object] = {
+                "run_id": run_id,
+                "source_run_id": source_run_id,
+                "source_key": source.source_key,
+                "provider": source.provider,
+                "feed_host": feed_host or "",
+                "started_at_utc": started_at_utc.isoformat(),
+            }
+            # This independent commit must succeed before the first request.
+            if self._audit_session_factory is not None:
+                _append_audit_event(
+                    self._audit_session_factory,
+                    event_type="news.feed.started",
+                    run_id=run_id,
+                    payload=audit_payload,
+                )
+
             payload: bytes | None = None
+            attempt_count = 0
             for attempt in range(retry_attempts + 1):
                 self._wait_for_host_interval(source, sleep_fn, monotonic_fn)
+                attempt_count = attempt + 1
                 try:
                     payload = fetch_feed_payload(
                         source,
@@ -108,6 +257,15 @@ class NewsCollectorRunner:
                         delay = max(backoff, exc.retry_after_seconds or 0.0)
                         sleep_fn(min(delay, 60.0))
                         continue
+                    self._record_failure(
+                        run_id,
+                        audit_payload,
+                        phase="fetch",
+                        attempt_count=attempt_count,
+                        started_monotonic=started_monotonic,
+                        monotonic_fn=monotonic_fn,
+                        error=exc,
+                    )
                     errors.append(
                         NewsSourceFailure(
                             source_key=source.source_key,
@@ -116,6 +274,15 @@ class NewsCollectorRunner:
                         )
                     )
                 except (ValueError, OSError, TimeoutError) as exc:
+                    self._record_failure(
+                        run_id,
+                        audit_payload,
+                        phase="fetch",
+                        attempt_count=attempt_count,
+                        started_monotonic=started_monotonic,
+                        monotonic_fn=monotonic_fn,
+                        error=exc,
+                    )
                     errors.append(
                         NewsSourceFailure(
                             source_key=source.source_key,
@@ -136,6 +303,15 @@ class NewsCollectorRunner:
                     max_payload_bytes=max_bytes,
                 )
             except NewsFeedError as exc:
+                self._record_failure(
+                    run_id,
+                    audit_payload,
+                    phase="parse",
+                    attempt_count=attempt_count,
+                    started_monotonic=started_monotonic,
+                    monotonic_fn=monotonic_fn,
+                    error=exc,
+                )
                 errors.append(
                     NewsSourceFailure(
                         source_key=source.source_key,
@@ -145,17 +321,63 @@ class NewsCollectorRunner:
                 )
                 continue
 
-            pending_articles.append((source, articles))
+            pending_feeds.append(
+                _PendingFeed(
+                    source=source,
+                    articles=articles,
+                    audit_payload=audit_payload,
+                    attempt_count=attempt_count,
+                    started_monotonic=started_monotonic,
+                )
+            )
 
-        # Complete every network request and parse operation before the first
-        # database write. This keeps later feeds outside the caller-owned DB
-        # transaction as well as outside individual savepoints.
-        for source, articles in pending_articles:
-            # Do not catch persistence exceptions here. A failed DB transaction
-            # must fail the batch, not be misreported as an unavailable feed.
-            with self._session.begin_nested():
-                report = persist_articles(self._session, source, articles)
+        # Every network operation and parse has completed before the first write.
+        for pending in pending_feeds:
+            try:
+                with self._session.begin_nested():
+                    report = persist_articles(
+                        self._session,
+                        pending.source,
+                        pending.articles,
+                    )
+            except Exception as exc:
+                self._record_failure(
+                    run_id,
+                    pending.audit_payload,
+                    phase="persistence",
+                    attempt_count=pending.attempt_count,
+                    started_monotonic=pending.started_monotonic,
+                    monotonic_fn=monotonic_fn,
+                    error=exc,
+                )
+                raise
+
             reports.append(report)
+            outcome_payload = {
+                **pending.audit_payload,
+                "attempt_count": pending.attempt_count,
+                "parsed": report.parsed,
+                "inserted": report.inserted,
+                "unchanged": report.unchanged,
+                "revisions": report.revisions,
+                "duration_ms": max(
+                    0,
+                    int((monotonic_fn() - pending.started_monotonic) * 1000),
+                ),
+            }
+            if self._audit_session_factory is not None:
+                _watch_caller_transaction(
+                    self._session,
+                    self._audit_session_factory,
+                    run_id=run_id,
+                    payload=outcome_payload,
+                )
+                _append_audit_event(
+                    self._audit_session_factory,
+                    event_type="news.feed.staged",
+                    run_id=run_id,
+                    payload=outcome_payload,
+                )
 
         return NewsCollectionBatchReport(
             attempted=len(sources),
@@ -163,6 +385,34 @@ class NewsCollectorRunner:
             failed=len(errors),
             reports=tuple(reports),
             errors=tuple(errors),
+            run_id=run_id,
+        )
+
+    def _record_failure(
+        self,
+        run_id: str,
+        audit_payload: dict[str, object],
+        *,
+        phase: str,
+        attempt_count: int,
+        started_monotonic: float,
+        monotonic_fn: Callable[[], float],
+        error: Exception,
+    ) -> None:
+        _try_append_audit_event(
+            self._audit_session_factory,
+            event_type="news.feed.failed",
+            run_id=run_id,
+            payload={
+                **audit_payload,
+                "phase": phase,
+                "attempt_count": attempt_count,
+                "duration_ms": max(
+                    0,
+                    int((monotonic_fn() - started_monotonic) * 1000),
+                ),
+                "error_type": type(error).__name__,
+            },
         )
 
     def _wait_for_host_interval(

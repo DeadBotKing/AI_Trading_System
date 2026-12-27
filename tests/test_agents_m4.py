@@ -822,6 +822,188 @@ def test_agent_3_runner_enforces_per_host_minimum_request_interval() -> None:
     engine.dispose()
 
 
+def test_agent_03_runner_audits_caller_commit_and_exposes_source_health() -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from app.agents.agent_03_news_collector.health import load_news_source_health
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    with Session(caller_engine) as session:
+        batch = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        ).collect_all(
+            fetcher=lambda url, timeout, limit, hosts: _rss(),
+            retry_attempts=0,
+        )
+        assert batch.run_id
+        with audit_factory() as audit_session:
+            before_commit = audit_session.scalars(
+                select(AuditEvent)
+                .where(AuditEvent.correlation_id == batch.run_id)
+                .order_by(AuditEvent.id)
+            ).all()
+            assert [row.event_type for row in before_commit] == [
+                "news.feed.started",
+                "news.feed.staged",
+            ]
+            assert "feed_url" not in before_commit[0].payload
+            pending_health = load_news_source_health(audit_session)
+            assert pending_health[0].status == "in_progress"
+
+        session.commit()
+
+    with audit_factory() as audit_session:
+        committed = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == batch.run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in committed] == [
+            "news.feed.started",
+            "news.feed.staged",
+            "news.feed.committed",
+        ]
+        health = load_news_source_health(audit_session)
+        assert health[0].source_key == "fixture"
+        assert health[0].status == "healthy"
+        assert health[0].last_attempted_at_utc is not None
+        assert health[0].last_success_at_utc is not None
+        assert health[0].consecutive_failures == 0
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_03_runner_audits_caller_rollback() -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from app.agents.agent_03_news_collector.health import load_news_source_health
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    with Session(caller_engine) as session:
+        batch = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        ).collect_all(
+            fetcher=lambda url, timeout, limit, hosts: _rss(),
+            retry_attempts=0,
+        )
+        session.rollback()
+
+    with audit_factory() as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == batch.run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.staged",
+            "news.feed.rolled_back",
+        ]
+        health = load_news_source_health(audit_session)
+        assert health[0].status == "rolled_back"
+        assert health[0].last_success_at_utc is None
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_03_failed_feed_is_audited_without_exception_details() -> None:
+    from urllib.error import URLError
+    from sqlalchemy.orm import sessionmaker
+
+    from app.agents.agent_03_news_collector.health import load_news_source_health
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    def failed_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        raise URLError("api_token=do-not-persist-this-value")
+
+    with Session(caller_engine) as session:
+        batch = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        ).collect_all(fetcher=failed_fetcher, retry_attempts=0)
+        assert batch.failed == 1
+        assert batch.errors[0].message == "temporary feed transport failure"
+
+    with audit_factory() as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == batch.run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.failed",
+        ]
+        assert all("do-not-persist-this-value" not in str(row.payload) for row in events)
+        health = load_news_source_health(audit_session)
+        assert health[0].status == "degraded"
+        assert health[0].last_error_type == "TransientNewsFeedError"
+        assert health[0].consecutive_failures == 1
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_03_audit_start_failure_prevents_network_fetch() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    called = False
+
+    def unavailable_audit_factory() -> Session:
+        raise RuntimeError("audit storage unavailable")
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return _rss()
+
+    with Session(engine) as session:
+        runner = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=unavailable_audit_factory,
+        )
+        with pytest.raises(RuntimeError, match="audit storage unavailable"):
+            runner.collect_all(fetcher=fetcher, retry_attempts=0)
+        assert called is False
+
+    engine.dispose()
+
+
 def test_agent_3_runner_respects_retry_after_header_delay() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner

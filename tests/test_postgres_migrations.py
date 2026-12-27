@@ -971,3 +971,55 @@ def test_postgres_dataset_snapshots_are_append_only() -> None:
         assert stored is not None
         assert stored.snapshot_sha256 == snapshot.snapshot_sha256
     engine.dispose()
+
+
+
+def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.rss import NewsSourceConfig
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine(os.environ["DATABASE_URL"])
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    source_key = f"pg_news_audit_{uuid4().hex}"
+    config = NewsSourceConfig(
+        source_key=source_key,
+        provider="PostgreSQL audit fixture",
+        feed_url="https://news.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    payload = (
+        b'<rss version="2.0"><channel><item><title>Audit fixture</title>'
+        b'<link>https://news.example.test/story/1</link><guid>pg-audit-fixture-1</guid>'
+        b'<pubDate>Thu, 01 Jan 2026 10:00:00 GMT</pubDate>'
+        b'<description>Independent audit lifecycle fixture.</description>'
+        b'</item></channel></rss>'
+    )
+    with factory() as caller:
+        batch = NewsCollectorRunner(
+            caller,
+            NewsSourceRegistry((config,)),
+            audit_session_factory=factory,
+        ).collect_all(
+            fetcher=lambda url, timeout, limit, hosts: payload,
+            ingested_at_utc=datetime(2026, 1, 1, 10, 5, tzinfo=UTC),
+            retry_attempts=0,
+        )
+        caller.rollback()
+
+    with factory() as verification:
+        events = verification.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == batch.run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.staged",
+            "news.feed.rolled_back",
+        ]
+        assert verification.scalar(
+            select(NewsSource).where(NewsSource.source_key == source_key)
+        ) is None
+    engine.dispose()
