@@ -97,7 +97,7 @@ def _watch_caller_transaction(
 ) -> None:
     """Record commit/rollback after the caller-owned article transaction ends."""
     pending = session.info.setdefault(_AUDIT_PENDING_KEY, [])
-    pending.append((run_id, payload))
+    pending.append((factory, run_id, payload))
     if session.info.get(_AUDIT_LISTENER_KEY):
         return
 
@@ -111,9 +111,9 @@ def _watch_caller_transaction(
         # Drain before writing so a later transaction on this same Session can
         # reuse the one pair of listeners without replaying prior outcomes.
         session.info[_AUDIT_PENDING_KEY] = []
-        for pending_run_id, pending_payload in queued:
+        for pending_factory, pending_run_id, pending_payload in queued:
             _try_append_audit_event(
-                factory,
+                pending_factory,
                 event_type=event_type,
                 run_id=pending_run_id,
                 payload=pending_payload,
