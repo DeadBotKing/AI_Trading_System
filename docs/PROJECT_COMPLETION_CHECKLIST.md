@@ -490,3 +490,16 @@ This is the initial evidence snapshot, not a declaration that all tasks in a sec
 
 ## Change log
 - 2026-12-27: Created the detailed 17-section project completion checklist and initial repository/CI evidence snapshot. All individual task checkboxes remain NOT AUDITED until reconciled with implementation evidence.
+
+
+## Developer handoff documentation — 2026-12-27
+
+- [x] Add source-reconciled developer entry manual at `docs/DEVELOPER_BUILD_MANUAL.md` (commit `d02254586d74c25b88fd346a40f5e5d2e5a8016e`). It covers onboarding, actual repository paths, agent implementation map, safety boundaries, database/migration rules, development commands, change workflow, definition of done and known handoff blockers.
+- [x] Link the developer manual from `README.md`.
+- [x] Align the Windows deployment guide's local-model references with the approved Unsloth Desktop/Studio runtime.
+- [ ] Complete source-to-requirement reconciliation for all checklist items. The new manual does not close this work.
+- [ ] Produce the exact API/event, database schema, agent implementation and operations references listed in the developer manual.
+
+**Checklist count snapshot at this documentation pass:** 52 verified complete, 7 in progress, 1 blocked and 264 not yet audited. These are checkbox counts only; they are not a project completion percentage. Existing Agent 05–10 and Supervisor source/tests require individual evidence review before any status change.
+
+**Repository baseline:** manual initially inspected commit `dd2f529af24c9a85f2f012bf21c759b9cfdce190`; CI run `52129209438` succeeded across Windows Python 3.11/3.12/3.13 quality jobs and PostgreSQL migration/integration. Subsequent documentation commits must have their own CI result checked before handoff sign-off.
