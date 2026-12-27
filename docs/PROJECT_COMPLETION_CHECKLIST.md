@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `bf15962c3bf5cb502d59bf52a048ddcb8295ecec`, CI run `52124787867`)  
+**Last reconciled against repository:** 2026-12-27 (commit `62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3`, CI run `52128938700`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -129,7 +129,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence produces explicit abstention. Fresh-response and cached-response paths are both covered.
 - [~] Audit sentiment, event type, affected instruments and impact direction. Schema v1.1 uses controlled sentiment/direction values and a bounded event taxonomy; the provider-facing schema is separated from persisted provenance. The first run completed 475 unit tests and 16 skips with PostgreSQL 16/16 green; Ruff format identified one assertion-wrap difference, now corrected. extracted symbols are ticker-safe, case-preserving and deduplicated. Canonical resolution against the configured instrument universe/broker aliases remains open.
 - [ ] Resolve extracted symbols against the canonical instrument universe and broker-symbol aliases.
-- [~] Audit relevance, materiality, confidence and uncertainty fields. Schema v1.1 requires relevance and materiality; confidence is derived as 1 - uncertainty and semantic_scores_calibrated is forced false. Historical calibration and acceptance thresholds remain open. Provider-supplied confidence and calibration flags are ignored/overridden; persisted schema 1.1 rejects inconsistent confidence or calibrated claims.
+- [~] Audit relevance, materiality, confidence and uncertainty fields. Schema v1.1 requires relevance and materiality; confidence is derived as 1 - uncertainty and semantic_scores_calibrated is forced false. Historical calibration and acceptance thresholds remain open. Provider-supplied confidence and calibration flags are ignored/overridden; persisted schema 1.1 rejects inconsistent confidence or calibrated claims. CI run 52128938700 verified the expanded 475-test suite, Ruff and strict mypy.
 - [x] Audit short-/medium-/long-horizon impact representation. The schema accepts only immediate, intraday, short_term, medium_term, long_term or unknown, with documented alias normalization.
 - [x] Audit structured output schema and invalid-output rejection. The model-facing schema contains only semantic fields; article identity, model version, assessment time and source provenance are injected by the analyzer. Pydantic validation rejects invalid taxonomy/sentiment/direction/probability shapes and records an explicit abstention.
 - [x] Audit abstention behavior when evidence/model is unavailable. Tests cover missing/fabricated evidence, invalid model output and unavailable local model; unavailable/invalid results are not treated as analyzed cache hits.
@@ -137,6 +137,12 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Audit deterministic caching, model/version provenance and audit records. Cache identity is article revision + model version + immutable source-metadata hash; invalid evidence is recomputed. PostgreSQL concurrency coverage confirms one model call and one persisted assessment for concurrent requests.
 - [x] Audit concurrent assessment serialization and idempotency. PostgreSQL row locking serializes concurrent analysis and reuses the first committed assessment without a second provider call.
 - [x] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests. CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955): each Windows Python version completed 469 passed / 16 skipped; PostgreSQL integration completed 16 passed; Ruff lint/format, strict mypy and dashboard JavaScript checks passed.
+
+**Verified semantic/persistence evidence — 2026-12-27 (CI run [52128938700](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52128938700), code head `62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3`):**
+- Windows Python 3.11, 3.12 and 3.13 each completed **475 passed, 16 skipped**.
+- PostgreSQL migrations/integration completed **16 passed**. Alembic upgrade succeeded on the single 0008 → 0009_audit_append_only → 0010_news_assessment_immutable chain; the append-only trigger rejected UPDATE and DELETE.
+- Ruff lint/format passed; strict mypy reported no issues in 65 source files; dashboard JavaScript validation passed.
+- Schema v1.1 requires relevance/materiality, derives confidence from uncertainty, controls event taxonomy/horizon and separates provider semantic output from application-owned provenance. Regression tests cover alias normalization, unknown-category/horizon abstention, missing scores, calibration-claim override, legacy cache invalidation and schema separation.
 
 **Verified code-level evidence — 2026-12-27 (CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955), code head `01bb043491b1bf667c3fc3eaf094ccc66a3ef2ed`):**
 - Windows Python 3.11, 3.12 and 3.13 each completed **469 passed, 16 skipped**.
