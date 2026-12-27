@@ -153,7 +153,9 @@ class NewsIntelligenceAnalyzer:
             values["analysis_status"] = "analyzed"
             values["abstention_reason"] = None
             result = NewsIntelligence.model_validate(values)
-            if any(not span.strip() or span not in text for span in result.evidence_spans):
+            if not result.evidence_spans or any(
+                not span.strip() or span not in text for span in result.evidence_spans
+            ):
                 return self._abstain(
                     article_key=article_key,
                     assessed_at_utc=assessed,
