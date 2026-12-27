@@ -1696,6 +1696,7 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 - Failure to append `news.feed.staged` now attempts a safe `news.feed.failed` record with phase `audit_staged`; the caller's eventual transaction outcome is still recorded independently.
 - Unexpected fetcher and parser exceptions are audited using only phase and exception type, then re-raised. They are not silently converted into ordinary source-level feed errors.
 - Article identity must come from a stable feed ID/GUID or an absolute HTTPS article link. Title-only fallback is rejected to avoid merging unrelated same-title articles. Duplicate identities within one feed are rejected instead of producing ambiguous same-run revisions.
+- The read-only Agent 03 source-health projection now applies its bounded event-history window per source using a partitioned row-number query; a high-volume feed cannot consume the global limit and hide quieter sources.
 
 ### Regression coverage added
 - Reuse of one Agent 03 Session across multiple committed collection runs without accumulating listeners.
