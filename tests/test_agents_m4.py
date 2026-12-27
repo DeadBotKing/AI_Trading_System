@@ -3044,7 +3044,11 @@ def test_agent_03_reuses_audit_listeners_across_session_transactions(monkeypatch
 
         def count_listeners(target, identifier, fn, *args, **kwargs):
             nonlocal registrations
-            if target is session and identifier in {"after_commit", "after_rollback"}:
+            if target is session and identifier in {
+                "after_commit",
+                "after_rollback",
+                "after_transaction_end",
+            }:
                 registrations += 1
             return real_listen(target, identifier, fn, *args, **kwargs)
 
@@ -3151,9 +3155,18 @@ def test_agent_03_session_close_records_implicit_rollback() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
     from app.data.models import AuditEvent
+    from sqlalchemy import event
     from sqlalchemy.orm import sessionmaker
 
     caller_engine = create_engine("sqlite://")
+
+    @event.listens_for(caller_engine, "connect")
+    def disable_sqlite_legacy_transaction_control(dbapi_connection, connection_record):
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(caller_engine, "begin")
+    def emit_explicit_begin(connection):
+        connection.exec_driver_sql("BEGIN")
     audit_engine = create_engine("sqlite://")
     Base.metadata.create_all(caller_engine)
     Base.metadata.create_all(audit_engine)
