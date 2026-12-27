@@ -1777,9 +1777,7 @@ def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time()
         revisions = session.scalars(
             select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
         ).all()
-        assessments = session.scalars(
-            select(NewsAssessment).order_by(NewsAssessment.id)
-        ).all()
+        assessments = session.scalars(select(NewsAssessment).order_by(NewsAssessment.id)).all()
         assert [revision.revision_no for revision in revisions] == [1, 2]
         assert [assessment.article_revision_id for assessment in assessments] == [
             first_revision_id,
