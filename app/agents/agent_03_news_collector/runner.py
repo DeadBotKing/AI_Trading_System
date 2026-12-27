@@ -298,6 +298,17 @@ class NewsCollectorRunner:
                         )
                     )
                     break
+                except Exception as exc:
+                    self._record_failure(
+                        run_id,
+                        audit_payload,
+                        phase="fetch",
+                        attempt_count=attempt_count,
+                        started_monotonic=started_monotonic,
+                        monotonic_fn=monotonic_fn,
+                        error=exc,
+                    )
+                    raise
 
             if payload is None:
                 continue
@@ -327,6 +338,17 @@ class NewsCollectorRunner:
                     )
                 )
                 continue
+            except Exception as exc:
+                self._record_failure(
+                    run_id,
+                    audit_payload,
+                    phase="parse",
+                    attempt_count=attempt_count,
+                    started_monotonic=started_monotonic,
+                    monotonic_fn=monotonic_fn,
+                    error=exc,
+                )
+                raise
 
             pending_feeds.append(
                 _PendingFeed(
