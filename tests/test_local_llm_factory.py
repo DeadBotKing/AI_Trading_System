@@ -34,6 +34,7 @@ def test_settings_parse_optional_key_and_timeout() -> None:
     assert settings.model == "unsloth-local-model"
     assert settings.api_key == "local-secret"
     assert settings.timeout_seconds == 15.5
+    assert settings.max_response_bytes == 2_000_000
 
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "nan", "inf", "not-a-number"])
@@ -91,7 +92,7 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
         def __exit__(self, *args: object) -> None:
             return None
 
-        def read(self) -> bytes:
+        def read(self, size: int = -1) -> bytes:
             return self.payload
 
     def fake_urlopen(request: Any, timeout: float) -> FakeResponse:
@@ -157,3 +158,31 @@ def test_agent_4_supports_explicit_no_llm_abstention_without_endpoint_configurat
 def test_agent_4_rejects_invalid_no_llm_switch() -> None:
     with pytest.raises(LocalLLMConfigurationError, match="LOCAL_LLM_ENABLED"):
         build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "sometimes"})
+
+
+
+@pytest.mark.parametrize(
+    "max_response_bytes",
+    ["0", "-1", "10000001", "not-an-integer", "1.5"],
+)
+def test_settings_reject_invalid_max_response_bytes(max_response_bytes: str) -> None:
+    with pytest.raises(LocalLLMConfigurationError, match="LOCAL_LLM_MAX_RESPONSE_BYTES"):
+        LocalLLMSettings.from_env(
+            {
+                "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
+                "LOCAL_LLM_MODEL": "local-model",
+                "LOCAL_LLM_MAX_RESPONSE_BYTES": max_response_bytes,
+            }
+        )
+
+
+def test_settings_accept_configured_max_response_bytes() -> None:
+    settings = LocalLLMSettings.from_env(
+        {
+            "LOCAL_LLM_BASE_URL": "http://127.0.0.1:8888/v1",
+            "LOCAL_LLM_MODEL": "local-model",
+            "LOCAL_LLM_MAX_RESPONSE_BYTES": "4096",
+        }
+    )
+
+    assert settings.max_response_bytes == 4096
