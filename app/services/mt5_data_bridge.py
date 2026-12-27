@@ -293,6 +293,10 @@ def _validate_history_batch(
     expected_max_bars: int | None = None,
 ) -> None:
     """Fail closed if the broker metadata, batch envelope or bar rows disagree."""
+    if not isinstance(metadata, BrokerSymbolMetadata):
+        raise ValueError("broker metadata response has an invalid type")
+    if not isinstance(batch, HistoryBatch):
+        raise ValueError("history response has an invalid batch type")
     if metadata.symbol != symbol:
         raise ValueError("broker metadata symbol does not match requested symbol")
     if batch.instrument != symbol:

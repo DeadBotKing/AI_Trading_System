@@ -1138,16 +1138,34 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
 
 
 def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
+    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     calls: list[str] = []
 
     class FailingReadOnlyClient:
-        def symbol_metadata(self, symbol: str) -> object:
+        def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
             calls.append(f"metadata:{symbol}")
             if symbol == "GBPUSD":
                 raise RuntimeError("broker metadata request failed")
-            return object()
+            return BrokerSymbolMetadata(
+                symbol=symbol,
+                description=None,
+                base_currency=None,
+                profit_currency=None,
+                margin_currency=None,
+                contract_size=None,
+                point=None,
+                digits=None,
+                tick_size=None,
+                tick_value=None,
+                volume_min=None,
+                volume_max=None,
+                volume_step=None,
+                stops_level_points=None,
+                freeze_level_points=None,
+                trade_mode=None,
+            )
 
         def available_history(
             self,
@@ -1155,9 +1173,16 @@ def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
             timeframe: Timeframe,
             *,
             max_bars: int,
-        ) -> object:
+        ) -> HistoryBatch:
             calls.append(f"history:{symbol}:{timeframe.value}")
-            return object()
+            return HistoryBatch(
+                instrument=symbol,
+                timeframe=timeframe,
+                bars=(),
+                requested_max_bars=max_bars,
+                terminal_max_bars=None,
+                limit_reached=False,
+            )
 
     with Session(engine) as session:
         with pytest.raises(RuntimeError, match="broker metadata request failed"):
