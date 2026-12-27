@@ -1175,6 +1175,114 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     engine.dispose()
 
 
+def test_agent_1_persistence_failure_rolls_back_all_pair_writes(
+    monkeypatch, caplog
+) -> None:
+    import logging
+    from dataclasses import replace
+    from typing import cast
+
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.adapters.mt5.client import (
+        BrokerSymbolMetadata,
+        HistoryBatch,
+        Mt5ReadOnlyClient,
+    )
+    from app.agents.agent_01_market_data.collector import MarketDataCollector
+    from app.services.mt5_data_bridge import (
+        HistoryIngestionReport,
+        persist_history_batch,
+    )
+
+    caplog.set_level(logging.INFO, logger=collector_module.__name__)
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    original_metadata = BrokerSymbolMetadata(
+        symbol="EURUSD",
+        description=None,
+        base_currency=None,
+        profit_currency=None,
+        margin_currency=None,
+        contract_size=None,
+        point=None,
+        digits=None,
+        tick_size=None,
+        tick_value=None,
+        volume_min=None,
+        volume_max=None,
+        volume_step=None,
+        stops_level_points=None,
+        freeze_level_points=None,
+        trade_mode=None,
+    )
+    metadata_by_symbol = {
+        "EURUSD": original_metadata,
+        "GBPUSD": replace(original_metadata, symbol="GBPUSD"),
+    }
+    batch_by_symbol = {
+        symbol: HistoryBatch(
+            instrument=symbol,
+            timeframe=Timeframe.M5,
+            bars=(),
+            requested_max_bars=10,
+            terminal_max_bars=1000,
+            limit_reached=False,
+        )
+        for symbol in ("EURUSD", "GBPUSD")
+    }
+
+    def fake_fetch(
+        client: Mt5ReadOnlyClient,
+        symbol: str,
+        timeframe: Timeframe,
+        *,
+        max_bars: int,
+    ) -> tuple[BrokerSymbolMetadata, HistoryBatch]:
+        assert max_bars == 10
+        return metadata_by_symbol[symbol], batch_by_symbol[symbol]
+
+    real_persist = persist_history_batch
+
+    def fail_second_persist(
+        session: Session,
+        symbol: str,
+        timeframe: Timeframe,
+        metadata: BrokerSymbolMetadata,
+        batch: HistoryBatch,
+    ) -> HistoryIngestionReport:
+        if symbol == "EURUSD":
+            return real_persist(session, symbol, timeframe, metadata, batch)
+        raise RuntimeError("simulated second-pair persistence failure")
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    monkeypatch.setattr(collector_module, "persist_history_batch", fail_second_persist)
+
+    with Session(engine) as session:
+        with pytest.raises(RuntimeError, match="second-pair"):
+            MarketDataCollector(client=cast(Mt5ReadOnlyClient, object())).collect(
+                session,
+                symbols=("EURUSD", "GBPUSD"),
+                timeframes=(Timeframe.M5,),
+                max_bars=10,
+            )
+
+        failure_event = next(
+            record
+            for record in caplog.records
+            if getattr(record, "event", None) == "market_data_collection_failed"
+            and getattr(record, "phase", None) == "persist"
+        )
+        assert failure_event.persisted_pairs_before_failure == 1
+        assert session.in_transaction()
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(InstrumentContractRevision)).all()) == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 0
+        session.commit()
+        assert len(session.scalars(select(Instrument)).all()) == 0
+
+    engine.dispose()
+
+
 def test_agent_1_fetch_failure_prevents_partial_database_persistence(caplog) -> None:
     import logging
 

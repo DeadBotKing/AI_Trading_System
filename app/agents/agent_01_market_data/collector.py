@@ -97,16 +97,19 @@ class MarketDataCollector:
 
         reports: list[HistoryIngestionReport] = []
         try:
-            for symbol, timeframe, metadata, batch in fetched:
-                reports.append(
-                    persist_history_batch(
-                        session,
-                        symbol,
-                        timeframe,
-                        metadata,
-                        batch,
+            # One savepoint makes the complete multi-pair persistence phase atomic.
+            # The caller still owns the outer transaction and final commit/rollback.
+            with session.begin_nested():
+                for symbol, timeframe, metadata, batch in fetched:
+                    reports.append(
+                        persist_history_batch(
+                            session,
+                            symbol,
+                            timeframe,
+                            metadata,
+                            batch,
+                        )
                     )
-                )
         except Exception:
             logger.exception(
                 "Market-data collection failed during persistence",
