@@ -296,6 +296,8 @@ class NewsCollectorRunner:
                             message=_safe_failure_message(exc),
                         )
                     )
+                    if failure_phase == "retry_deferred":
+                        break
                 except (ValueError, OSError, TimeoutError) as exc:
                     self._record_failure(
                         run_id,
