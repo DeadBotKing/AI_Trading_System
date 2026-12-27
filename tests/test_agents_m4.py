@@ -573,6 +573,72 @@ def test_agent_3_rejects_oversized_feed_before_parsing() -> None:
         )
 
 
+def test_agent_3_rejects_feed_url_credentials_before_fetch() -> None:
+    from app.agents.agent_03_news_collector.service import fetch_feed_payload
+
+    config = NewsSourceConfig(
+        source_key="credentialed",
+        provider="Credentialed",
+        feed_url="https://user:secret@news.example.test/rss.xml",
+        allowed_hosts=("news.example.test",),
+        terms_reference="https://news.example.test/terms",
+    )
+    called = False
+
+    def forbidden_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal called
+        called = True
+        return _rss()
+
+    with pytest.raises(ValueError, match="credential-free"):
+        fetch_feed_payload(config, fetcher=forbidden_fetcher)
+    assert called is False
+
+
+def test_agent_3_rejects_xml_dtd_and_entity_declarations() -> None:
+    from app.agents.agent_03_news_collector.rss import NewsFeedError, parse_feed
+
+    payload = b'<!DOCTYPE rss [<!ENTITY x "expanded">]><rss><channel></channel></rss>'
+    with pytest.raises(NewsFeedError, match="DTD"):
+        parse_feed(_news_config(), payload)
+
+
+def test_agent_3_enforces_parse_size_and_entry_limits() -> None:
+    from app.agents.agent_03_news_collector.rss import NewsFeedError, parse_feed
+
+    with pytest.raises(NewsFeedError, match="size limit"):
+        parse_feed(_news_config(), _rss(), max_payload_bytes=8)
+
+    repeated_items = _rss().replace(
+        b"</channel>",
+        b"<item><title>Second</title><link>https://news.example.test/2</link>"
+        b"<guid>fixture-2</guid><pubDate>2026-12-21T10:00:00+00:00</pubDate></item></channel>",
+    )
+    with pytest.raises(NewsFeedError, match="article count"):
+        parse_feed(_news_config(), repeated_items, max_articles=1)
+
+
+def test_agent_3_does_not_expose_fetcher_exception_details() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+
+    def leaking_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        raise URLError("token=super-secret-value")
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            fetcher=leaking_fetcher,
+            retry_attempts=0,
+        )
+        assert batch.failed == 1
+        assert "super-secret-value" not in batch.errors[0].message
+        assert batch.errors[0].message == "temporary feed transport failure"
+    engine.dispose()
+
+
 def test_agent_3_does_not_fetch_unallowlisted_feed_host() -> None:
     from app.agents.agent_03_news_collector.service import fetch_feed_payload
 
@@ -671,6 +737,7 @@ def test_agent_3_refuses_automated_fetch_for_manual_only_source() -> None:
 def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backoff() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)

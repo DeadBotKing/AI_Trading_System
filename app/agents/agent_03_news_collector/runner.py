@@ -24,6 +24,16 @@ from app.agents.agent_03_news_collector.service import (
 )
 
 
+def _safe_failure_message(error: Exception) -> str:
+    if isinstance(error, TransientNewsFeedError):
+        return "temporary feed transport failure"
+    if isinstance(error, NewsFeedError):
+        return "feed payload validation failed"
+    if isinstance(error, ValueError):
+        return "feed configuration or fetcher validation failed"
+    return "unexpected feed collection failure"
+
+
 @dataclass(frozen=True, slots=True)
 class NewsSourceFailure:
     source_key: str
@@ -90,13 +100,15 @@ class NewsCollectorRunner:
                     break
                 except TransientNewsFeedError as exc:
                     if attempt < retry_attempts:
-                        sleep_fn(min(retry_backoff_seconds * (2**attempt), 60.0))
+                        backoff = retry_backoff_seconds * (2**attempt)
+                        delay = max(backoff, exc.retry_after_seconds or 0.0)
+                        sleep_fn(min(delay, 60.0))
                         continue
                     errors.append(
                         NewsSourceFailure(
                             source_key=source.source_key,
                             error_type=type(exc).__name__,
-                            message=str(exc)[:500],
+                            message=_safe_failure_message(exc),
                         )
                     )
                 except (ValueError, OSError, TimeoutError) as exc:
@@ -117,6 +129,7 @@ class NewsCollectorRunner:
                     source,
                     payload,
                     ingested_at_utc=ingested_at_utc,
+                    max_payload_bytes=max_bytes,
                 )
             except NewsFeedError as exc:
                 errors.append(

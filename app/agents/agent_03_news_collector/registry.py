@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 from app.agents.agent_03_news_collector.rss import NewsSourceConfig
 
@@ -29,8 +29,23 @@ class NewsSourceRegistry:
             raise ValueError("source_key must contain 1..128 characters")
         if not source.provider.strip() or len(source.provider) > 128:
             raise ValueError("provider must contain 1..128 characters")
+        if not isinstance(source.enabled, bool):
+            raise ValueError(f"enabled must be a boolean for {source.source_key}")
         if not source.terms_reference.strip():
             raise ValueError(f"terms reference is required for {source.source_key}")
+        terms = urlsplit(source.terms_reference)
+        try:
+            terms_port = terms.port
+        except ValueError as exc:
+            raise ValueError(f"terms reference is invalid for {source.source_key}") from exc
+        if (
+            terms.scheme.lower() != "https"
+            or terms.hostname is None
+            or terms.username is not None
+            or terms.password is not None
+            or (terms_port is not None and terms_port != 443)
+        ):
+            raise ValueError(f"terms reference must be HTTPS for {source.source_key}")
         if not source.source_kind.strip() or len(source.source_kind) > 64:
             raise ValueError(f"source_kind is invalid for {source.source_key}")
         if source.trust_basis not in {"primary_official", "unrated"}:
@@ -45,14 +60,32 @@ class NewsSourceRegistry:
             return
         if not source.enabled:
             return
-        parsed = urlparse(source.feed_url)
-        allowed = {host.lower() for host in source.allowed_hosts}
-        if parsed.scheme != "https" or parsed.hostname is None:
-            raise ValueError(f"enabled source {source.source_key} requires an HTTPS feed URL")
-        if parsed.hostname.lower() not in allowed:
-            raise ValueError(f"enabled source {source.source_key} feed host is not allowlisted")
-        if not allowed:
+        parsed = urlsplit(source.feed_url)
+        try:
+            feed_port = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"enabled source {source.source_key} feed URL is invalid") from exc
+        if (
+            parsed.scheme.lower() != "https"
+            or parsed.hostname is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.fragment
+            or (feed_port is not None and feed_port != 443)
+        ):
+            raise ValueError(f"enabled source {source.source_key} requires a credential-free HTTPS feed URL")
+        if not source.allowed_hosts:
             raise ValueError(f"enabled source {source.source_key} requires allowed_hosts")
+        try:
+            feed_host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+            allowed = {
+                host.strip().encode("idna").decode("ascii").lower().rstrip(".")
+                for host in source.allowed_hosts
+            }
+        except UnicodeError as exc:
+            raise ValueError(f"enabled source {source.source_key} has an invalid host allowlist") from exc
+        if not feed_host or feed_host not in allowed:
+            raise ValueError(f"enabled source {source.source_key} feed host is not allowlisted")
 
     @classmethod
     def from_toml(cls, path: str | Path) -> NewsSourceRegistry:

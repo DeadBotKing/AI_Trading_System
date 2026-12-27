@@ -6,9 +6,10 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from sqlalchemy import select
@@ -36,11 +37,45 @@ class NewsIngestionReport:
 class TransientNewsFeedError(RuntimeError):
     """A network failure or retryable HTTP response while retrieving a feed."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry_after_seconds: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _normalized_host(value: str) -> str:
+    try:
+        return value.encode("idna").decode("ascii").lower().rstrip(".")
+    except UnicodeError as exc:
+        raise ValueError("news feed host is invalid") from exc
+
+
+def _validate_https_url(value: str) -> str:
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("news feed URL contains an invalid port") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or parsed.hostname is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or (port is not None and port != 443)
+    ):
+        raise ValueError("news feed URL must be credential-free HTTPS on port 443")
+    return _normalized_host(parsed.hostname)
+
 
 class _AllowlistedRedirectHandler(HTTPRedirectHandler):
     def __init__(self, allowed_hosts: tuple[str, ...]) -> None:
         super().__init__()
-        self._allowed_hosts = {host.lower() for host in allowed_hosts}
+        self._allowed_hosts = {_normalized_host(host) for host in allowed_hosts}
 
     def redirect_request(
         self,
@@ -51,16 +86,29 @@ class _AllowlistedRedirectHandler(HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> Request | None:
-        parsed = urlparse(newurl)
-        if parsed.scheme != "https" or parsed.hostname is None:
-            raise ValueError("news feed redirects must remain on HTTPS")
-        if parsed.hostname.lower() not in self._allowed_hosts:
+        host = _validate_https_url(newurl)
+        if host not in self._allowed_hosts:
             raise ValueError("news feed redirect host is not allowlisted")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _is_retryable_http_status(code: int) -> bool:
     return code in {408, 425, 429} or 500 <= code <= 599
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    if value is None:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=UTC)
+        return max(0.0, (retry_at.astimezone(UTC) - datetime.now(UTC)).total_seconds())
 
 
 def fetch_feed_payload(
@@ -79,11 +127,9 @@ def fetch_feed_payload(
         raise ValueError("news source is disabled for automated collection")
     if config.access_mode != "rss":
         raise ValueError("news source is not approved for automated RSS collection")
-    parsed = urlparse(config.feed_url)
-    allowed_hosts = tuple(host.lower() for host in config.allowed_hosts)
-    if parsed.scheme != "https" or parsed.hostname is None:
-        raise ValueError("news feeds must use HTTPS")
-    if parsed.hostname.lower() not in allowed_hosts:
+    feed_host = _validate_https_url(config.feed_url)
+    allowed_hosts = tuple(_normalized_host(host) for host in config.allowed_hosts)
+    if feed_host not in allowed_hosts:
         raise ValueError("feed host is not allowlisted")
     if not 0 < timeout_seconds <= 120:
         raise ValueError("timeout_seconds must be in (0, 120]")
@@ -92,8 +138,8 @@ def fetch_feed_payload(
     if fetcher is not None:
         try:
             payload = fetcher(config.feed_url, timeout_seconds, max_bytes, allowed_hosts)
-        except (URLError, TimeoutError, OSError) as exc:
-            raise TransientNewsFeedError(f"news feed request failed: {exc}") from exc
+        except (URLError, TimeoutError, OSError):
+            raise TransientNewsFeedError("temporary feed transport failure") from None
     else:
         request = Request(
             config.feed_url,
@@ -109,11 +155,14 @@ def fetch_feed_payload(
         except HTTPError as exc:
             if _is_retryable_http_status(exc.code):
                 raise TransientNewsFeedError(
-                    f"news feed returned retryable HTTP status {exc.code}"
-                ) from exc
-            raise ValueError(f"news feed returned HTTP status {exc.code}") from exc
-        except (URLError, TimeoutError, OSError) as exc:
-            raise TransientNewsFeedError(f"news feed request failed: {exc}") from exc
+                    f"retryable HTTP status {exc.code}",
+                    retry_after_seconds=_parse_retry_after(
+                        exc.headers.get("Retry-After") if exc.headers else None
+                    ),
+                ) from None
+            raise ValueError(f"news feed returned HTTP status {exc.code}") from None
+        except (URLError, TimeoutError, OSError):
+            raise TransientNewsFeedError("temporary feed transport failure") from None
     if not isinstance(payload, bytes):
         raise ValueError("news feed fetcher must return bytes")
     if len(payload) > max_bytes:
@@ -137,7 +186,13 @@ def collect_feed(
         max_bytes=max_bytes,
         fetcher=fetcher,
     )
-    return ingest_feed(session, config, payload, ingested_at_utc=ingested_at_utc)
+    return ingest_feed(
+        session,
+        config,
+        payload,
+        ingested_at_utc=ingested_at_utc,
+        max_payload_bytes=max_bytes,
+    )
 
 
 def ingest_feed(
@@ -146,9 +201,15 @@ def ingest_feed(
     payload: bytes,
     *,
     ingested_at_utc: datetime | None = None,
+    max_payload_bytes: int = 2_000_000,
 ) -> NewsIngestionReport:
     """Parse and append a feed snapshot; the caller owns commit/rollback."""
-    articles = parse_feed(config, payload, ingested_at_utc=ingested_at_utc)
+    articles = parse_feed(
+        config,
+        payload,
+        ingested_at_utc=ingested_at_utc,
+        max_payload_bytes=max_payload_bytes,
+    )
     if not config.enabled:
         return NewsIngestionReport(config.source_key, 0, 0, 0, 0)
     return persist_articles(session, config, articles)

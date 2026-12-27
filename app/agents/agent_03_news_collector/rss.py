@@ -90,8 +90,10 @@ def _normalize_host(value: str) -> str:
 def _text(element: ET.Element, *names: str) -> str:
     for name in names:
         node = element.find(name)
-        if node is not None and node.text:
-            return node.text.strip()
+        if node is not None:
+            value = "".join(node.itertext()).strip()
+            if value:
+                return value
     return ""
 
 
@@ -113,6 +115,8 @@ def parse_feed(
     payload: bytes,
     *,
     ingested_at_utc: datetime | None = None,
+    max_payload_bytes: int = 2_000_000,
+    max_articles: int = 5_000,
 ) -> tuple[CollectedNewsArticle, ...]:
     """Parse RSS 2.0 or Atom without fetching URLs or executing external entities."""
     if not config.enabled:
@@ -146,8 +150,17 @@ def parse_feed(
         raise NewsFeedError("feed XML is invalid") from exc
 
     ingested = _utc(ingested_at_utc or datetime.now(UTC))
-    atom = root.tag.endswith("feed")
-    entries = root.findall("{*}entry") if atom else root.findall("./channel/item")
+    root_name = root.tag.rsplit("}", maxsplit=1)[-1].lower()
+    if root_name == "feed":
+        atom = True
+        entries = root.findall("{*}entry")
+    elif root_name == "rss":
+        atom = False
+        entries = root.findall("./channel/item")
+    else:
+        raise NewsFeedError("unsupported feed root element")
+    if len(entries) > max_articles:
+        raise NewsFeedError("feed exceeds configured article count limit")
     articles: list[CollectedNewsArticle] = []
     for item in entries:
         title = re.sub(r"\s+", " ", _text(item, "{*}title", "title")).strip()
