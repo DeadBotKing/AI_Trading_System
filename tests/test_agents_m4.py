@@ -3531,6 +3531,8 @@ def test_agent_03_source_health_limit_is_applied_per_source() -> None:
     by_source = {item.source_key: item for item in health}
     assert set(by_source) == {"busy_source", "quiet_source"}
     assert by_source["busy_source"].status == "degraded"
+    assert by_source["busy_source"].last_attempted_at_utc == base + timedelta(minutes=2)
+    assert by_source["busy_source"].last_error_type == "RuntimeError"
     assert by_source["busy_source"].consecutive_failures == 1
     assert by_source["quiet_source"].status == "healthy"
     assert by_source["quiet_source"].last_success_at_utc is not None
