@@ -1709,3 +1709,23 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 - CI validation is pending for the current `main` head. Do not treat this section as CI-verified until the Windows Python matrix, Ruff lint/format, strict mypy and PostgreSQL integration all pass.
 
 
+
+
+---
+
+## B.57 Agent 03 Atom alternate-link selection — 2026-12-27
+
+**Scope:** prevent Atom feed metadata links from being persisted as the canonical article URL.
+
+### Finding and correction
+- The previous parser selected the first Atom link element regardless of its relation. Atom entries commonly include a self link and may include enclosure or alternate representations; feed element order is not a reliable indication of the article URL.
+- Added explicit alternate-link selection. Links with relation self or enclosure are ignored. When multiple alternate links exist, HTML/XHTML is preferred over machine-readable representations; otherwise the first alternate is retained.
+- RSS item links remain compatible because an omitted Atom relation defaults to alternate.
+- A stable article ID remains sufficient when an entry has no alternate URL; the parser does not incorrectly persist the Atom self URL as the article URL.
+
+### Regression coverage
+- Atom self link before alternate links, with enclosure and multiple alternate media types; verifies HTML article URL selection.
+- Atom entry with only a self link; verifies that no article URL is fabricated.
+
+### Validation status
+- Implementation and focused tests are committed on main. Full Windows Python matrix, Ruff lint/format, strict mypy and PostgreSQL integration validation are pending; do not mark Agent 03 complete until CI and the remaining operator/source-approval gates are reconciled.
