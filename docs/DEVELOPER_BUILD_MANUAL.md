@@ -557,21 +557,25 @@ These are audit findings, not permission to change product scope. Resolve each t
 
 ---
 
-## 11. Remaining documentation package
+## 11. Maintained developer handoff package
 
-This manual is the developer entry point. Full handoff also requires these focused artifacts to be reconciled and maintained:
+The following handoff documents now exist in `docs/` and are linked from README.md. They are source-derived baseline references and must be updated with material code/interface changes.
 
-| Artifact | Required content |
-|---|---|
-| docs/DEVELOPER_BUILD_MANUAL.md | Onboarding, repository map, implementation rules, workflow and definition of done (this file). |
-| docs/AGENT_IMPLEMENTATION_REFERENCE.md | Per-agent exact classes/functions, public signatures, input/output schemas, call graph, persistence, settings, failure modes and tests, extracted from source. |
-| docs/API_AND_EVENT_CONTRACTS.md | HTTP endpoints, request/response schemas, AG-UI events, queue/job envelopes, versioning and authorization. |
-| docs/DATABASE_SCHEMA_REFERENCE.md | Current ER model, every table/column/index/constraint/trigger, migration chain and retention/backup implications. |
-| docs/TEST_AND_ACCEPTANCE_MATRIX.md | Requirement → source → test → CI job → target-machine evidence traceability. |
-| docs/OPERATIONS_RUNBOOK.md | Install, configure, start/stop, diagnose, backup/restore, update/rollback and incident procedures. |
-| docs/KNOWN_ISSUES_AND_DECISIONS.md | Open blockers, contradictions, explicit decisions, owner, evidence and resolution criteria. |
+| Artifact | Purpose | Important limitation |
+|---|---|---|
+| [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) | First-day entry point and mandatory reading order | Does not replace source review or task acceptance |
+| [DEVELOPER_BUILD_MANUAL.md](DEVELOPER_BUILD_MANUAL.md) | Product scope, architecture map, safety, agent responsibilities and development workflow | Some sections intentionally point to focused specs |
+| [AGENT_IMPLEMENTATION_REFERENCE.md](AGENT_IMPLEMENTATION_REFERENCE.md) | Observed public agent entry points, signatures and test map | Snapshot reference; inspect exact source and call sites before changes |
+| [API_AND_EVENT_CONTRACTS.md](API_AND_EVENT_CONTRACTS.md) | Current dashboard, Supervisor and AG-UI route inventory, authentication boundary | OpenAPI/source remain authoritative; event payload details may depend on installed protocol version |
+| [DATABASE_SCHEMA_REFERENCE.md](DATABASE_SCHEMA_REFERENCE.md) | ORM table inventory, persistence invariants and migration workflow | Navigational reference, not a generated ERD or exhaustive column/index catalogue |
+| [OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md) | Verified clean setup, existing scripts, MT5 read-only workflow and diagnostics | Explicitly identifies installer/updater/backup automation that is not implemented |
+| [TEST_AND_ACCEPTANCE_MATRIX.md](TEST_AND_ACCEPTANCE_MATRIX.md) | Requirement-to-source/test/CI/target evidence mapping | Matrix is not a substitute for reading assertions or target-machine evidence |
+| [KNOWN_ISSUES_AND_DECISIONS.md](KNOWN_ISSUES_AND_DECISIONS.md) | Binding decisions, known blockers and first tasks | Must be reconciled as blockers close or decisions change |
+| [PROJECT_COMPLETION_CHECKLIST.md](PROJECT_COMPLETION_CHECKLIST.md) | Detailed task status and evidence ledger | Current unchecked items still need reconciliation; do not infer a project percentage |
 
-Do not create empty documents or fill them with generic prose. Derive each from source and tests, name exact current files/interfaces, and mark unknowns as unknown until inspected.
+**Handoff interpretation:** a new developer has enough documentation to clone, understand the architecture and safety boundaries, locate the implementation/tests, run the existing workflows, and select a scoped open task. The package does not mean the complete trading product, target Windows deployment, installer/updater, local model quality, backup/restore or demo execution has been accepted.
+
+Do not create empty documents or invent missing implementation details. When an exact column, method, event payload or behavior is needed, inspect current source, migration and tests; update the relevant reference in the same logical change.
 
 ---
 
