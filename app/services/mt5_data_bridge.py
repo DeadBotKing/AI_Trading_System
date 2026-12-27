@@ -191,7 +191,9 @@ def persist_symbol_metadata(
         else:
             latest_observed_at = latest_observed_at.astimezone(UTC)
         if now <= latest_observed_at:
-            raise ValueError("changed broker contract metadata must have a later UTC observation time")
+            raise ValueError(
+                "changed broker contract metadata must have a later UTC observation time"
+            )
         revision_no = latest.revision_no + 1
 
     session.add(
