@@ -256,3 +256,14 @@ For compatibility, Agent 06 revalidation passes the stored manifest version back
 In observed availability mode, revisions are selected by their availability time at or before `as_of_utc`; replay delay is inactive and canonicalized to `0.0` in the snapshot query spec. In `bar_close_replay` mode, the configured replay delay is active and included in identity. Quantitative feature generation also checks nominal bar-close time before evaluating quality flags, so a forming bar is excluded rather than allowed to invalidate the as-of analysis.
 
 Current feature calculation version: `quant-v5`. This is separate from the snapshot member-manifest version. The current report script imports `FEATURE_VERSION` rather than hardcoding a version string. The report's interpretation section explains Ichimoku cloud/Tenkan-Kijun/Chikou alignment, confirmed swing structure, breakout and fakeout candidates, ADX strength and data-quality warnings; these are descriptive diagnostics, not standalone trade instructions.
+
+
+## 21. Agent 04 immutable assessment history and cache index
+
+Migration 0010_news_assessment_immutable follows the existing 0009_audit_append_only migration. It attaches the shared PostgreSQL reject_immutable_row_mutation() trigger to news_assessments, rejecting both UPDATE and DELETE so each model assessment remains an immutable record tied to one news_article_revisions row.
+
+The migration also creates ix_news_assessment_revision_model_created over (article_revision_id, model_version, created_at_utc, id). This supports Agent 04's cache lookup for the latest assessment of a specific immutable article revision and model version. The ORM model declares the same index.
+
+Cache identity includes the article revision, model version and SHA-256 of the immutable source metadata snapshot. Before cache reuse, Agent 04 verifies the persisted article-content hash. An analyzed result is reusable only when it contains at least one nonblank evidence span and every span is an exact substring of the stored article summary. Missing or invalid evidence forces a fresh analysis attempt. Explicit llm_disabled abstentions remain cacheable; temporary model unavailability and invalid model output remain retryable and are not promoted to analyzed results.
+
+PostgreSQL CI verifies the single migration chain, index creation and rejection of both assessment UPDATE and DELETE operations. It also exercises concurrent assessment requests and confirms one provider call and one persisted assessment. The model's source-reliability score remains neutral at 0.5 and uncalibrated until historical calibration evidence exists.
