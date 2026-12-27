@@ -1550,6 +1550,7 @@ def test_agent_03_to_agent_04_pipeline_collects_analyzes_and_reuses_assessment()
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
     engine.dispose()
 
+
 def test_agent_03_to_agent_04_pipeline_recovers_after_transient_model_outage() -> None:
     from app.adapters.llm.openai_compatible import LocalModelError
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
