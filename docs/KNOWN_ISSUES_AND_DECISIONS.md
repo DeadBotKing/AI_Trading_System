@@ -1,0 +1,75 @@
+# Known Issues, Decisions and Handoff Blockers
+
+**Inspection baseline:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
+**Last reviewed:** 2026-12-27  
+**Purpose:** give the incoming developer an explicit list of known gaps. This is not a bug-free or release-ready declaration.
+
+## 1. Binding decisions — do not reopen without operator approval
+
+| ID | Decision | Developer consequence |
+|---|---|---|
+| D-01 | Develop only on `main`; no new development branches | Refresh main before each change; preserve archival branches |
+| D-02 | v1 is demo-only; live trading prohibited | Fail closed on unknown/live account; never add a live override |
+| D-03 | MT5 data collection is read-only | Agent 01 and read API cannot submit/modify orders |
+| D-04 | Agent 08 is deterministic risk authority; Agent 07 is sole order submitter | Preserve exact-payload, expiring, single-use approval and execution boundary |
+| D-05 | Local LLM inference uses Unsloth Desktop/Studio OpenAI-compatible API | No Ollama dependency; no cloud fallback in decision path |
+| D-06 | CPU-first, GPU optional | Benchmark on target hardware; do not assume CUDA/VRAM support |
+| D-07 | PostgreSQL is mandatory; Redis is not a v1 dependency | Use PostgreSQL durable queue and in-process scheduler |
+| D-08 | Master Supervisor is advisory only | No order, risk-token, active-config or candidate-promotion authority |
+| D-09 | Agent 09 proposes; Agent 10 evaluates; operator approves promotion | No self-modification or unattended strategy deployment |
+| D-10 | Backtests must be chronological and point-in-time | Freeze predictions before outcome reveal; final holdout stays sealed |
+| D-11 | Use broker-discovered symbol names/contract metadata | Never assume suffix-free symbols or hard-code contract values |
+| D-12 | Local dashboard/API loopback-only by default | No LAN/public binding in v1 |
+
+See MASTER_SPECIFICATION.md, IMPLEMENTATION_PLAN.md and the focused specifications for the full decision records.
+
+## 2. Current handoff blockers
+
+### B-01 — Checklist is behind the inspected repository head
+The checklist header still identifies commit `62a7882...` as its last reconciliation, while the inspected main head is `03d2a91...`. Reconcile every open/partial/blocked item against current source, tests and target evidence before release.
+
+### B-02 — Agent implementation reference is a navigation aid, not exhaustive generated API docs
+`AGENT_IMPLEMENTATION_REFERENCE.md` lists inspected public entry points but deliberately omits many private helpers and exact field catalogs. Before changing an interface, inspect source and call sites. Extend the reference for any changed public contract.
+
+### B-03 — API and database references need ongoing synchronization
+`API_AND_EVENT_CONTRACTS.md` and `DATABASE_SCHEMA_REFERENCE.md` are source-derived snapshots. The database document is not a generated ERD and does not enumerate every exact SQL type/constraint/index. Re-fetch ORM, migrations, route registration and tests after changes.
+
+### B-04 — Real MT5 commissioning remains external
+CI uses mocked MT5. The operator's Windows terminal, actual demo login/server, broker symbols, history coverage, reconnect/restart and broker contract metadata still require target-PC validation. Keep the data adapter read-only.
+
+### B-05 — News-source approval remains external
+Agent 03 implements bounded RSS/Atom collection, but each enabled feed requires operator review of current provider terms, automation permission, rate limits and source trust. Do not add sources or scrape restricted sites without approval.
+
+### B-06 — Local model runtime and semantic quality remain unverified
+The code supports an OpenAI-compatible local provider. Actual Unsloth installation, model identity/version, resource profile, latency, Persian/English quality, JSON/evidence validity, instrument alias mapping and calibration need target-hardware testing. No cloud fallback.
+
+### B-07 — Forecasting/decision acceptance requires independent evaluation
+Agent 05/06 modules and tests exist. Their product-level quality, forecast calibration, out-of-sample benefit, abstention thresholds and strategy robustness must be established through Agent 10 protocol and the checklist. Do not equate unit tests with profitable or reliable signals.
+
+### B-08 — Risk/execution gates are not cleared by code presence
+Agent 08/07 code and tests exist, but target demo acceptance and explicit operator milestone approval are separate. No order submission until the relevant gate is formally cleared. Live trading remains prohibited.
+
+### B-09 — Installer, updater and recovery automation are not complete
+`WINDOWS_DEPLOYMENT.md` specifies setup/doctor/start/stop/test scripts, incremental updates, package integrity, safe maintenance mode and rollback. The inspected `scripts/` directory does not contain the full installer/service-manager/updater set. Treat these as outstanding product work.
+
+### B-10 — Backup/restore is not target-verified
+Database backup/restore and preservation of models, config, audit/supervisor records and artifacts require an actual isolated restore exercise. Do not claim recoverability solely from a documented procedure.
+
+### B-11 — Checklist and README may describe milestone status more conservatively than code inventory
+README identifies M4 as in progress; the repository contains additional Agent 05–10 and Supervisor source/tests. Reconcile status item by item. Do not infer complete milestones from code presence or change the README to claim full delivery without evidence.
+
+### B-12 — Windows deployment specification has historical command drift
+Revalidate every command against current `--help` and source. In particular, do not assume an old example's symbol names, environment names, script path or flags match the current CLI.
+
+## 3. Required first tasks for the incoming developer
+
+1. Refresh `main`, read `DEVELOPER_HANDOFF.md`, then read `DEVELOPER_BUILD_MANUAL.md`.
+2. Read `PROJECT_COMPLETION_CHECKLIST.md` and reconcile B-01.
+3. Run clean-checkout installation, unit suite, Ruff, mypy and PostgreSQL migration/integration.
+4. Produce a verified Windows environment report (Python, PostgreSQL, MT5, local model runtime).
+5. Close the highest-priority target blockers with evidence, without enabling execution.
+6. Update this register and the checklist in the same logical change.
+
+## 4. Change log
+
+- 2026-12-27: created from the inspected main tree and current product/technical specifications. Open blockers are deliberately preserved rather than represented as completed.
