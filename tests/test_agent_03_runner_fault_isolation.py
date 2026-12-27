@@ -353,3 +353,45 @@ def test_runner_uses_strictest_interval_for_feeds_sharing_a_host() -> None:
         assert delays == [5.0]
 
     engine.dispose()
+
+
+def test_long_retry_after_is_deferred_without_early_retry() -> None:
+    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry(
+        (
+            _config("deferred_feed", "deferred.example.test"),
+            _config("healthy_after_defer", "healthy.example.test"),
+        )
+    )
+    calls: dict[str, int] = {}
+    delays: list[float] = []
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        key = "deferred" if "deferred.example.test" in url else "healthy"
+        calls[key] = calls.get(key, 0) + 1
+        if key == "deferred":
+            raise TransientNewsFeedError(
+                "upstream requested a long wait",
+                retry_after_seconds=90.0,
+            )
+        return _rss()
+
+    with Session(engine) as session:
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=fetcher,
+            retry_attempts=2,
+            retry_backoff_seconds=0.25,
+            sleep_fn=delays.append,
+        )
+        session.commit()
+
+        assert calls == {"deferred": 1, "healthy": 1}
+        assert delays == []
+        assert (report.attempted, report.succeeded, report.failed) == (2, 1, 1)
+        assert report.errors[0].source_key == "deferred_feed"
+
+    engine.dispose()
