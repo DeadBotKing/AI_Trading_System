@@ -284,6 +284,47 @@ def persist_bars(
     )
 
 
+def _validate_history_batch(
+    symbol: str,
+    timeframe: Timeframe,
+    metadata: BrokerSymbolMetadata,
+    batch: HistoryBatch,
+    *,
+    expected_max_bars: int | None = None,
+) -> None:
+    """Fail closed if the broker metadata, batch envelope or bar rows disagree."""
+    if metadata.symbol != symbol:
+        raise ValueError("broker metadata symbol does not match requested symbol")
+    if batch.instrument != symbol:
+        raise ValueError("history batch instrument does not match requested symbol")
+    if batch.timeframe is not timeframe:
+        raise ValueError("history batch timeframe does not match requested timeframe")
+    if not 1 <= batch.requested_max_bars <= 2_000_000:
+        raise ValueError("history batch contains an invalid requested bar limit")
+    if expected_max_bars is not None and batch.requested_max_bars != expected_max_bars:
+        raise ValueError("history batch requested limit does not match the caller request")
+    if len(batch.bars) > batch.requested_max_bars:
+        raise ValueError("history batch contains more bars than its requested limit")
+    if batch.terminal_max_bars is not None and batch.terminal_max_bars < 1:
+        raise ValueError("history batch contains an invalid terminal bar limit")
+
+    previous_open: datetime | None = None
+    for bar in batch.bars:
+        if bar.instrument != symbol or bar.timeframe is not timeframe:
+            raise ValueError("history bar identity does not match its batch envelope")
+        for field_name, value in (
+            ("open_time_utc", bar.open_time_utc),
+            ("available_at_utc", bar.available_at_utc),
+        ):
+            if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value):
+                raise ValueError(f"history bar {field_name} must be UTC-aware")
+        if bar.open_time_utc > bar.available_at_utc:
+            raise ValueError("history bar open time cannot be later than its availability time")
+        if previous_open is not None and bar.open_time_utc <= previous_open:
+            raise ValueError("history batch bars must be strictly chronological and unique")
+        previous_open = bar.open_time_utc
+
+
 def fetch_available_history(
     client: Mt5ReadOnlyClient,
     symbol: str,
@@ -296,6 +337,13 @@ def fetch_available_history(
         raise ValueError("max_bars must be between 1 and 2000000")
     metadata = client.symbol_metadata(symbol)
     batch = client.available_history(symbol, timeframe, max_bars=max_bars)
+    _validate_history_batch(
+        symbol,
+        timeframe,
+        metadata,
+        batch,
+        expected_max_bars=max_bars,
+    )
     return metadata, batch
 
 
@@ -307,6 +355,7 @@ def persist_history_batch(
     batch: HistoryBatch,
 ) -> HistoryIngestionReport:
     """Persist a previously fetched broker batch; performs no MT5/network calls."""
+    _validate_history_batch(symbol, timeframe, metadata, batch)
     persist_symbol_metadata(session, metadata)
     persistence = persist_bars(session, batch.bars)
     gaps = find_bar_gap_candidates(batch.bars, expected_interval=_TIMEFRAME_INTERVALS[timeframe])

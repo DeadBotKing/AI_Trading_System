@@ -5,7 +5,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from app.adapters.mt5.client import Mt5ReadError, Mt5ReadOnlyClient
+from app.adapters.mt5.client import (
+    BrokerSymbolMetadata,
+    HistoryBatch,
+    Mt5Bar,
+    Mt5ReadError,
+    Mt5ReadOnlyClient,
+)
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, MarketRecord
@@ -14,9 +20,11 @@ from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
 from app.services.broker_time import broker_epoch_to_utc
 from app.services.mt5_data_bridge import (
     export_bars_csv,
+    fetch_available_history,
     find_bar_gap_candidates,
     ingest_available_history,
     persist_bars,
+    persist_history_batch,
     persist_quote,
     persist_symbol_metadata,
     quote_is_stale,
@@ -880,3 +888,86 @@ def test_read_only_mt5_access_remains_available_when_trading_is_disabled() -> No
     assert snapshot.trade_allowed is False
     assert client.account_metrics().equity == Decimal("10100.0")
     client.close()
+
+def test_history_fetch_rejects_broker_metadata_symbol_mismatch() -> None:
+    class WrongSymbolMetadata(FakeMt5):
+        def symbol_info(self, symbol: str) -> object:
+            item = super().symbol_info(symbol)
+            item.name = "XAUUSD"
+            return item
+
+    client = Mt5ReadOnlyClient(config(), mt5_module=WrongSymbolMetadata())
+    client.connect()
+    with pytest.raises(ValueError, match="metadata symbol"):
+        fetch_available_history(client, "EURUSD", Timeframe.M5, max_bars=10)
+    client.close()
+
+
+def test_history_fetch_rejects_batch_envelope_identity_mismatch() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+
+    class WrongBatchClient:
+        def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
+            return metadata
+
+        def available_history(
+            self,
+            symbol: str,
+            timeframe: Timeframe,
+            *,
+            max_bars: int,
+        ) -> HistoryBatch:
+            return HistoryBatch(
+                instrument="XAUUSD",
+                timeframe=timeframe,
+                bars=(),
+                requested_max_bars=max_bars,
+                terminal_max_bars=1000,
+                limit_reached=False,
+            )
+
+    with pytest.raises(ValueError, match="batch instrument"):
+        fetch_available_history(WrongBatchClient(), "EURUSD", Timeframe.M5, max_bars=10)  # type: ignore[arg-type]
+
+
+def test_history_persistence_rejects_bar_identity_mismatch_before_database_writes() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+    opened = datetime(2026, 12, 27, 8, 0, tzinfo=UTC)
+    bar = Mt5Bar(
+        instrument="XAUUSD",
+        timeframe=Timeframe.M5,
+        open_time_utc=opened,
+        available_at_utc=opened + timedelta(minutes=5),
+        open=Decimal("2600"),
+        high=Decimal("2601"),
+        low=Decimal("2599"),
+        close=Decimal("2600.5"),
+        tick_volume=10,
+        spread_points=2,
+        real_volume=Decimal("0"),
+        quality_flags=(),
+    )
+    batch = HistoryBatch(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=(bar,),
+        requested_max_bars=10,
+        terminal_max_bars=1000,
+        limit_reached=False,
+    )
+
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="bar identity"):
+            persist_history_batch(session, "EURUSD", Timeframe.M5, metadata, batch)
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 0
+
+    engine.dispose()
