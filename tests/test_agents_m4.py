@@ -3167,6 +3167,7 @@ def test_agent_03_session_close_records_implicit_rollback() -> None:
     @event.listens_for(caller_engine, "begin")
     def emit_explicit_begin(connection):
         connection.exec_driver_sql("BEGIN")
+
     audit_engine = create_engine("sqlite://")
     Base.metadata.create_all(caller_engine)
     Base.metadata.create_all(audit_engine)
@@ -3205,9 +3206,13 @@ def test_agent_03_session_close_records_implicit_rollback() -> None:
 
 
 def test_agent_03_rejects_article_without_stable_id_or_link() -> None:
-    payload = _rss().replace(b"<guid>fixture-central-bank-1</guid>", b"").replace(
-        b"<link>https://news.example.test/story/1</link>",
-        b"",
+    payload = (
+        _rss()
+        .replace(b"<guid>fixture-central-bank-1</guid>", b"")
+        .replace(
+            b"<link>https://news.example.test/story/1</link>",
+            b"",
+        )
     )
     with pytest.raises(NewsFeedError, match="stable id or absolute HTTPS link"):
         parse_feed(
