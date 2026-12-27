@@ -3274,9 +3274,7 @@ def test_agent_03_audits_unexpected_fetch_and_parse_failures(
             )
 
     with audit_factory() as audit_session:
-        events = audit_session.scalars(
-            select(AuditEvent).order_by(AuditEvent.id)
-        ).all()
+        events = audit_session.scalars(select(AuditEvent).order_by(AuditEvent.id)).all()
         assert [row.event_type for row in events] == [
             "news.feed.started",
             "news.feed.failed",
@@ -3367,9 +3365,7 @@ def test_agent_01_session_close_records_implicit_rollback(monkeypatch) -> None:
 
     with audit_factory() as audit_session:
         events = audit_session.scalars(
-            select(AuditEvent)
-            .where(AuditEvent.correlation_id == run_id)
-            .order_by(AuditEvent.id)
+            select(AuditEvent).where(AuditEvent.correlation_id == run_id).order_by(AuditEvent.id)
         ).all()
         assert [row.event_type for row in events] == [
             "market_data.collection.started",
