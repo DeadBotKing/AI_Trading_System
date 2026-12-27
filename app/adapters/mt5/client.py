@@ -303,22 +303,24 @@ class Mt5ReadOnlyClient:
             )
         except Exception as exc:
             self._connected = False
+            failure = self._fail("initialize")
             try:
                 module.shutdown()
             except Exception as shutdown_error:
                 self._initialized = True
-                raise self._fail("initialize") from shutdown_error
+                raise failure from shutdown_error
             self._initialized = False
-            raise self._fail("initialize") from exc
+            raise failure from exc
         if not initialized:
             self._connected = False
+            failure = self._fail("initialize")
             try:
                 module.shutdown()
             except Exception as shutdown_error:
                 self._initialized = True
-                raise self._fail("initialize") from shutdown_error
+                raise failure from shutdown_error
             self._initialized = False
-            raise self._fail("initialize")
+            raise failure
 
         self._initialized = True
         try:
