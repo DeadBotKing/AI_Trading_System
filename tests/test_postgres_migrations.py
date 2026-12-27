@@ -934,3 +934,41 @@ def test_agent_01_audit_session_is_independent_of_postgres_caller_rollback(
         ]
         assert events[1].payload["persistence_status"] == "staged_in_caller_transaction"
     engine.dispose()
+
+
+
+def test_postgres_dataset_snapshots_are_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        snapshot = DatasetSnapshot(
+            snapshot_key=f"snapshot-append-only-ci:{uuid4().hex}",
+            snapshot_sha256=hashlib.sha256(uuid4().bytes).hexdigest(),
+            as_of_utc=now,
+            created_at_utc=now,
+            query_spec={"agent": "agent_02_quant_analysis", "feature_version": "quant-v5"},
+            member_manifest=[],
+        )
+        session.add(snapshot)
+        session.commit()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("UPDATE dataset_snapshots SET snapshot_sha256=:digest WHERE id=:id"),
+                {"digest": hashlib.sha256(uuid4().bytes).hexdigest(), "id": snapshot.id},
+            )
+            session.commit()
+        session.rollback()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("DELETE FROM dataset_snapshots WHERE id=:id"),
+                {"id": snapshot.id},
+            )
+            session.commit()
+        session.rollback()
+
+        stored = session.get(DatasetSnapshot, snapshot.id)
+        assert stored is not None
+        assert stored.snapshot_sha256 == snapshot.snapshot_sha256
+    engine.dispose()

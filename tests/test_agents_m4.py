@@ -2479,3 +2479,66 @@ def test_quant_report_explains_ichimoku_structure_and_data_quality() -> None:
     assert "- نسخه ویژگی‌ها: quant-v5" in report
     assert "تفسیر شاخص‌ها" in report
     assert "ابر ایچیموکو" in report
+
+
+
+def test_agent_2_snapshot_hash_rejects_changed_manifest_and_tampering() -> None:
+    from app.data.models import DatasetSnapshot
+    from app.data.snapshots import SnapshotService
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    query_spec = {
+        "agent": "agent_02_quant_analysis",
+        "instrument": "EURUSD",
+        "timeframe": "M5",
+        "feature_version": "quant-v5",
+    }
+    members = [
+        {
+            "domain": "market",
+            "record_id": "eurusd-m5-2026-12-27T11:55:00Z#r1",
+            "content_hash": "a" * 64,
+        }
+    ]
+    with Session(engine) as session:
+        service = SnapshotService(session)
+        snapshot = service.get_or_create(
+            snapshot_key="agent-02-integrity-fixture",
+            as_of_utc=as_of,
+            query_spec=query_spec,
+            members=members,
+        )
+        session.commit()
+        snapshot_id = snapshot.id
+        assert SnapshotService.verify(snapshot)
+
+        changed_members = [
+            {
+                **members[0],
+                "content_hash": "b" * 64,
+            }
+        ]
+        with pytest.raises(ValueError, match="different source data"):
+            service.get_or_create(
+                snapshot_key="agent-02-integrity-fixture",
+                as_of_utc=as_of,
+                query_spec=query_spec,
+                members=changed_members,
+            )
+
+        stored = session.get(DatasetSnapshot, snapshot_id)
+        assert stored is not None
+        stored.query_spec = {**stored.query_spec, "feature_version": "tampered"}
+        session.commit()
+        assert not SnapshotService.verify(stored)
+
+        with pytest.raises(ValueError, match="failed hash verification"):
+            service.get_or_create(
+                snapshot_key="agent-02-integrity-fixture",
+                as_of_utc=as_of,
+                query_spec=query_spec,
+                members=members,
+            )
+    engine.dispose()
