@@ -1634,6 +1634,26 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Actual broker history depth, terminal Max bars setting, symbol/timeframe availability and any need for deeper paging still require target Alpari commissioning. Collection-run metrics/audit logging also remain open.
 
 
+## B.54 Agent 01 collection telemetry and atomic multi-pair persistence — 2026-12-27
+
+**Scope:** provide traceable collection-run correlation and prevent partial writes when persistence fails after one or more requested symbol/timeframe pairs have already been staged.
+
+### Implementation
+- Extended `HistoryIngestionReport` with optional `collection_run_id`, UTC start/finish timestamps and duration fields; direct single-batch persistence remains backward-compatible through defaults.
+- `MarketDataCollector.collect` creates one run ID and emits structured `market_data_collection_started`, `market_data_collection_failed` and `market_data_collection_staged` events.
+- Logs include requested symbols/timeframes, max-bars limit, pair counts, elapsed time, failure phase and aggregate inserted/revised/duplicate/rejected/quality/gap/limit metrics.
+- Successful completion is labelled **staged**, not committed, because the caller owns the outer SQLAlchemy transaction. The run ID and timing fields are attached to every returned pair report.
+- All broker fetches still finish before persistence. The complete multi-pair persistence phase now runs inside one `session.begin_nested()` savepoint. If any pair fails, the savepoint rolls back every pair's writes; the caller retains ownership of the outer transaction and final commit/rollback.
+
+### Automated evidence
+- Tests assert fetch-all-before-persist ordering, shared run ID across reports, structured start/staged events, and fetch-failure phase logging.
+- A persistence-failure test lets the first pair write instrument/contract rows, forces the second pair to fail, then verifies that instrument, contract-revision and market-record tables remain empty even after the caller commits the outer transaction.
+- CI run [52078304282](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52078304282), commit `3bb34b813fea4b97f920714c8414912cbf80244b`: **417 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+
+### Remaining limitation
+- Run correlation is currently in structured logs and returned reports, not a durable database run ledger. Since the caller owns the outer transaction, a future durable audit design must distinguish fetch success, persistence staged, committed and rolled-back outcomes without opening a DB transaction during broker I/O.
+
+
 ---
 
 ## Living project completion checklist

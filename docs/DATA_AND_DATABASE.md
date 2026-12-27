@@ -214,3 +214,23 @@ CI evidence: [run 52076817854](https://github.com/DeadBotKing/AI_Trading_System/
 The history persistence boundary is tested independently of the MT5 adapter normalizer. It rejects reversed bar order, duplicate open timestamps, non-UTC event/availability timestamps, mismatched instrument/timeframe identities, and a `HistoryBatch.requested_max_bars` value that differs from the collector's request. The failure tests assert that no instrument or market-record rows are written before validation succeeds.
 
 This complements adapter-level tests for duplicate timestamps, malformed/non-finite OHLC values, live-candle exclusion, stale/future quotes, terminal/request limits and broker-time provenance. CI run [52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`, passed 416 tests with 10 PostgreSQL-only skips on each Windows Python version; the dedicated PostgreSQL migration/integration job passed.
+
+
+## 19. Agent 01 collection telemetry and transaction semantics
+
+Each `MarketDataCollector.collect` invocation receives a generated `collection_run_id`. Structured logs emit:
+- `market_data_collection_started`: requested symbols/timeframes, max-bars limit, pair count and UTC start time;
+- `market_data_collection_failed`: the same correlation ID, failure phase (`fetch` or `persist`), completed/fetched/persisted pair counts, elapsed time and exception traceback;
+- `market_data_collection_staged`: UTC finish time, elapsed time and aggregate inserted/revised/duplicate/rejected/quality/gap/limit metrics.
+
+Each returned `HistoryIngestionReport` carries the shared run ID, UTC start/finish times and duration. The success event is deliberately named **staged**: `MarketDataCollector` does not commit the caller's transaction and therefore cannot truthfully claim that the bars are durable yet.
+
+The collector fetches all requested symbol/timeframe batches before beginning persistence. It then wraps the entire multi-pair persistence phase in one SQLAlchemy nested transaction/savepoint. If a later pair fails after an earlier pair has written rows, the savepoint rolls back all rows from that collection attempt. The caller retains the outer transaction and may commit or roll it back; no broker/network request is made while the persistence savepoint is active.
+
+A dedicated regression test forces the second pair to fail after the first pair has persisted instrument and contract metadata, then verifies that instrument, contract-revision and market-record tables are empty even after the caller commits the outer transaction.
+
+### Durable audit limitation
+
+Run IDs, timings and metrics currently exist in structured logs and returned report objects. There is not yet a durable database collection-run ledger that records the final caller commit/rollback outcome. Any future ledger must preserve the no-network-inside-transaction rule and must not label a staged run as committed.
+
+CI evidence: [run 52078304282](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52078304282), commit `3bb34b813fea4b97f920714c8414912cbf80244b`; 417 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; dedicated PostgreSQL migration/integration passed.
