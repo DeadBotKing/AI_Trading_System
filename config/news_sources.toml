@@ -12,6 +12,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "monetary_policy"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "ecb_press_releases"
@@ -23,6 +24,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "monetary_policy"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "bls_consumer_prices"
@@ -34,6 +36,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "macro_release"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "bls_employment"
@@ -45,6 +48,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "macro_release"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "eia_energy_releases"
@@ -56,6 +60,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "energy_data"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "eia_today_in_energy"
@@ -67,6 +72,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "energy_data"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "bank_of_japan_updates"
@@ -78,6 +84,7 @@ enabled = true
 access_mode = "rss"
 source_kind = "monetary_policy"
 trust_basis = "primary_official"
+min_interval_seconds = 1.0
 
 [[sources]]
 source_key = "forex_factory_calendar"
@@ -89,3 +96,4 @@ enabled = false
 access_mode = "manual_reference_only"
 source_kind = "economic_calendar"
 trust_basis = "unrated"
+min_interval_seconds = 0.0

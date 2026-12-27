@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
 from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
-from app.data.db import session_scope
+from app.data.db import build_engine, build_session_factory, session_scope
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,12 +35,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Initial exponential retry delay in seconds (0..30)",
     )
     args = parser.parse_args(argv)
+    load_dotenv()
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        parser.error("DATABASE_URL must be set in the environment or .env file")
     registry = NewsSourceRegistry.from_toml(args.config)
-    with session_scope() as session:
-        batch = NewsCollectorRunner(session, registry).collect_all(
-            retry_attempts=args.retry_attempts,
-            retry_backoff_seconds=args.retry_backoff_seconds,
-        )
+    engine = build_engine(database_url)
+    session_factory = build_session_factory(engine)
+    try:
+        with session_scope(session_factory) as session:
+            batch = NewsCollectorRunner(session, registry).collect_all(
+                retry_attempts=args.retry_attempts,
+                retry_backoff_seconds=args.retry_backoff_seconds,
+            )
+    finally:
+        engine.dispose()
     for report in batch.reports:
         print(
             f"{report.source_key}: parsed={report.parsed}, inserted={report.inserted}, "

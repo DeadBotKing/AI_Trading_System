@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from urllib.parse import urlsplit
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -56,6 +57,7 @@ class NewsCollectorRunner:
     def __init__(self, session: Session, registry: NewsSourceRegistry) -> None:
         self._session = session
         self._registry = registry
+        self._last_request_by_host: dict[str, float] = {}
 
     def collect_all(
         self,
@@ -67,6 +69,7 @@ class NewsCollectorRunner:
         retry_attempts: int = 2,
         retry_backoff_seconds: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
+        monotonic_fn: Callable[[], float] = time.monotonic,
     ) -> NewsCollectionBatchReport:
         """Fetch and validate each feed before opening its persistence savepoint.
 
@@ -90,6 +93,7 @@ class NewsCollectorRunner:
         for source in sources:
             payload: bytes | None = None
             for attempt in range(retry_attempts + 1):
+                self._wait_for_host_interval(source, sleep_fn, monotonic_fn)
                 try:
                     payload = fetch_feed_payload(
                         source,
@@ -160,3 +164,22 @@ class NewsCollectorRunner:
             reports=tuple(reports),
             errors=tuple(errors),
         )
+
+    def _wait_for_host_interval(
+        self,
+        source: NewsSourceConfig,
+        sleep_fn: Callable[[float], None],
+        monotonic_fn: Callable[[], float],
+    ) -> None:
+        interval = source.min_interval_seconds
+        host = urlsplit(source.feed_url).hostname
+        if interval <= 0 or host is None:
+            return
+        host_key = host.lower().rstrip(".")
+        now = monotonic_fn()
+        previous = self._last_request_by_host.get(host_key)
+        if previous is not None:
+            delay = interval - (now - previous)
+            if delay > 0:
+                sleep_fn(delay)
+        self._last_request_by_host[host_key] = monotonic_fn()

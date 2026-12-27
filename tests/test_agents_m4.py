@@ -770,6 +770,58 @@ def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backof
     engine.dispose()
 
 
+def test_agent_3_runner_enforces_per_host_minimum_request_interval() -> None:
+    from dataclasses import replace
+
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    first_source = replace(
+        _news_config(),
+        source_key="fixture_first",
+        min_interval_seconds=1.0,
+    )
+    second_source = replace(
+        _news_config(),
+        source_key="fixture_second",
+        min_interval_seconds=1.0,
+    )
+    clock = [0.0]
+    delays: list[float] = []
+    calls = 0
+
+    def monotonic() -> float:
+        return clock[0]
+
+    def sleep(delay: float) -> None:
+        delays.append(delay)
+        clock[0] += delay
+
+    def fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal calls
+        calls += 1
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((first_source, second_source)),
+        ).collect_all(
+            fetcher=fetcher,
+            retry_attempts=0,
+            sleep_fn=sleep,
+            monotonic_fn=monotonic,
+        )
+        session.commit()
+        assert (batch.attempted, batch.succeeded, batch.failed) == (2, 2, 0)
+        assert calls == 2
+        assert delays == [1.0]
+
+    engine.dispose()
+
+
 def test_agent_3_runner_respects_retry_after_header_delay() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner

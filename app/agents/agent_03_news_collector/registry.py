@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -50,6 +51,14 @@ class NewsSourceRegistry:
             raise ValueError(f"source_kind is invalid for {source.source_key}")
         if source.trust_basis not in {"primary_official", "unrated"}:
             raise ValueError(f"trust_basis is not supported for {source.source_key}")
+        if (
+            isinstance(source.min_interval_seconds, bool)
+            or not math.isfinite(source.min_interval_seconds)
+            or not 0 <= source.min_interval_seconds <= 60
+        ):
+            raise ValueError(
+                f"min_interval_seconds must be between 0 and 60 for {source.source_key}"
+            )
         if source.access_mode not in {"rss", "manual_reference_only"}:
             raise ValueError(f"access_mode is not supported for {source.source_key}")
         if source.access_mode == "manual_reference_only":
@@ -123,6 +132,11 @@ class NewsSourceRegistry:
             enabled = entry.get("enabled", True)
             if not isinstance(enabled, bool):
                 raise ValueError(f"enabled must be a boolean for source entry {index}")
+            min_interval = entry.get("min_interval_seconds", 1.0)
+            if isinstance(min_interval, bool) or not isinstance(min_interval, (int, float)):
+                raise ValueError(
+                    f"min_interval_seconds must be numeric for source entry {index}"
+                )
             sources.append(
                 NewsSourceConfig(
                     source_key=entry.get("source_key", ""),
@@ -134,6 +148,7 @@ class NewsSourceRegistry:
                     access_mode=entry.get("access_mode", "rss"),
                     source_kind=entry.get("source_kind", "news"),
                     trust_basis=entry.get("trust_basis", "unrated"),
+                    min_interval_seconds=float(min_interval),
                 )
             )
         return cls(tuple(sources))

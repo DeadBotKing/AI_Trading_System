@@ -7,7 +7,6 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import ValidationError
@@ -30,6 +29,7 @@ class NewsSourceConfig:
     access_mode: str = "rss"
     source_kind: str = "news"
     trust_basis: str = "unrated"
+    min_interval_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
