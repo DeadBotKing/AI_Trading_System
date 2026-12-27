@@ -80,6 +80,10 @@ def test_migration_created_expected_domain_tables() -> None:
     }.issubset(contract_columns)
     columns = {column["name"] for column in inspect(engine).get_columns("market_records")}
     assert {"tick_volume", "spread_points", "source_metadata"}.issubset(columns)
+    assessment_indexes = {
+        index["name"] for index in inspect(engine).get_indexes("news_assessments")
+    }
+    assert "ix_news_assessment_revision_model_created" in assessment_indexes
     forecast_columns = {column["name"] for column in inspect(engine).get_columns("forecasts")}
     assert {
         "source_snapshot_id",
