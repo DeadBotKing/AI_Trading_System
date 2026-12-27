@@ -1782,3 +1782,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - CI configuration and checklist evidence are committed on main. The complete CI run for the current head is pending.
+
+
+---
+
+## B.61 Agent 03 deferred-retry loop termination — 2026-12-27
+
+**Scope:** ensure a source deferred by a long Retry-After value is not attempted again in the same collection invocation.
+
+### Finding and correction
+- The first CI run of the long-delay regression found that the runner recorded the deferred failure but then continued the retry loop, causing repeated requests despite the deferral decision.
+- Added an explicit loop exit after recording a retry_deferred outcome. The collector now attempts that source once in the current invocation and proceeds to the next configured source.
+- The regression asserts exactly one request for the deferred source, no early sleep/retry, and successful collection of the following healthy source.
+
+### Validation status
+- The correction is committed on main. A complete CI run against the corrected head is pending.
