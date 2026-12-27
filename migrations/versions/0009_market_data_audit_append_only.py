@@ -6,7 +6,7 @@ Revises: 0008_instrument_contract_history
 
 from alembic import op
 
-revision = "0009_market_data_audit_append_only"
+revision = "0009_audit_append_only"
 down_revision = "0008_instrument_contract_history"
 branch_labels = None
 depends_on = None
