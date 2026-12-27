@@ -1610,7 +1610,7 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 
 ### Automated evidence
 - Added tests for idempotent connect, failed-shutdown retry, and preservation of the Demo identity violation when cleanup fails.
-- CI run [52076489558](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076489558), commit `bf8506424637733ad29a9f6a15182c710da4ec28`: **410 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+- CI run [52076817854](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076817854), commit `36b0cc88ffafe32cd42fb4f200a3c69012fcebc6`: **412 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
 
 ### Remaining limitations
 - CI uses a mocked MT5 module. Actual terminal path discovery, Alpari terminal startup/restart, broker disconnect/reconnect, Windows service behavior and shutdown behavior on the target machine remain commissioning tasks.
