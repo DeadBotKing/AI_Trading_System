@@ -1154,3 +1154,164 @@ def test_contract_spec_persistence_requires_utc_observation_time() -> None:
 
     client.close()
     engine.dispose()
+
+def test_history_persistence_rejects_out_of_order_bars_before_database_writes() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+    first_open = datetime(2026, 12, 27, 8, 0, tzinfo=UTC)
+
+    def make_bar(opened: datetime, available: datetime) -> Mt5Bar:
+        return Mt5Bar(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            open_time_utc=opened,
+            available_at_utc=available,
+            open=Decimal("1.10000"),
+            high=Decimal("1.10100"),
+            low=Decimal("1.09900"),
+            close=Decimal("1.10050"),
+            tick_volume=10,
+            spread_points=2,
+            real_volume=Decimal("0"),
+            quality_flags=(),
+        )
+
+    batch = HistoryBatch(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=(
+            make_bar(first_open + timedelta(minutes=5), first_open + timedelta(minutes=10)),
+            make_bar(first_open, first_open + timedelta(minutes=5)),
+        ),
+        requested_max_bars=10,
+        terminal_max_bars=1000,
+        limit_reached=False,
+    )
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="strictly chronological and unique"):
+            persist_history_batch(session, "EURUSD", Timeframe.M5, metadata, batch)
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 0
+
+    engine.dispose()
+
+
+def test_history_persistence_rejects_duplicate_bar_timestamps_before_database_writes() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+    opened = datetime(2026, 12, 27, 8, 0, tzinfo=UTC)
+
+    def make_bar(available: datetime) -> Mt5Bar:
+        return Mt5Bar(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            open_time_utc=opened,
+            available_at_utc=available,
+            open=Decimal("1.10000"),
+            high=Decimal("1.10100"),
+            low=Decimal("1.09900"),
+            close=Decimal("1.10050"),
+            tick_volume=10,
+            spread_points=2,
+            real_volume=Decimal("0"),
+            quality_flags=(),
+        )
+
+    batch = HistoryBatch(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=(
+            make_bar(opened + timedelta(minutes=5)),
+            make_bar(opened + timedelta(minutes=6)),
+        ),
+        requested_max_bars=10,
+        terminal_max_bars=1000,
+        limit_reached=False,
+    )
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="strictly chronological and unique"):
+            persist_history_batch(session, "EURUSD", Timeframe.M5, metadata, batch)
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 0
+
+    engine.dispose()
+
+
+def test_history_fetch_rejects_batch_limit_that_differs_from_request() -> None:
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+
+    class WrongLimitClient:
+        def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
+            return metadata
+
+        def available_history(
+            self,
+            symbol: str,
+            timeframe: Timeframe,
+            *,
+            max_bars: int,
+        ) -> HistoryBatch:
+            return HistoryBatch(
+                instrument=symbol,
+                timeframe=timeframe,
+                bars=(),
+                requested_max_bars=max_bars - 1,
+                terminal_max_bars=1000,
+                limit_reached=False,
+            )
+
+    with pytest.raises(ValueError, match="requested limit"):
+        fetch_available_history(WrongLimitClient(), "EURUSD", Timeframe.M5, max_bars=10)  # type: ignore[arg-type]
+
+
+def test_history_persistence_rejects_non_utc_bar_timestamps_before_database_writes() -> None:
+    from datetime import timezone
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
+    client.connect()
+    metadata = client.symbol_metadata("EURUSD")
+    client.close()
+    opened = datetime(2026, 12, 27, 8, 0, tzinfo=timezone(timedelta(hours=2)))
+    available = datetime(2026, 12, 27, 7, 5, tzinfo=UTC)
+    bar = Mt5Bar(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        open_time_utc=opened,
+        available_at_utc=available,
+        open=Decimal("1.10000"),
+        high=Decimal("1.10100"),
+        low=Decimal("1.09900"),
+        close=Decimal("1.10050"),
+        tick_volume=10,
+        spread_points=2,
+        real_volume=Decimal("0"),
+        quality_flags=(),
+    )
+    batch = HistoryBatch(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=(bar,),
+        requested_max_bars=10,
+        terminal_max_bars=1000,
+        limit_reached=False,
+    )
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="must be UTC-aware"):
+            persist_history_batch(session, "EURUSD", Timeframe.M5, metadata, batch)
+        assert len(session.scalars(select(Instrument)).all()) == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 0
+
+    engine.dispose()
