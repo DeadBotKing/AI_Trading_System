@@ -17,7 +17,6 @@ from app.services.mt5_data_bridge import (
     persist_history_batch,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
