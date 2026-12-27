@@ -23,6 +23,7 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 
 ## Documents
 
+0. [Developer build manual and handoff guide](docs/DEVELOPER_BUILD_MANUAL.md) — mandatory entry point for a new developer.
 1. [Master specification](docs/MASTER_SPECIFICATION.md)
 2. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
 3. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
@@ -71,6 +72,8 @@ mypy
 Copy `.env.example` to `.env` only for local configuration. Do not put secrets in tracked files.
 
 ## Current implementation status
+
+For a source-reconciled repository map, agent-by-agent implementation guidance, safety constraints, development workflow and handoff acceptance criteria, read [docs/DEVELOPER_BUILD_MANUAL.md](docs/DEVELOPER_BUILD_MANUAL.md). The milestone summary below is not a complete inventory of every module currently present; use the completion checklist and source-linked manual for task-level status.
 
 M0–M2 foundations are implemented. M3 includes a read-only MT5 adapter, exact DEMO identity verification, broker contract metadata, quotes, ranged bars, maximum-available-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, and an authenticated loopback-only GET API. M3 CI checks have passed; real broker/terminal validation remains operator-run on the target Windows 11 PC. The adapter exposes no order submission or modification method.
 
