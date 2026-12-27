@@ -2022,3 +2022,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The Alembic graph now has one intended linear chain: 0008 → 0009_audit_append_only → 0010_news_assessment_immutable. PostgreSQL upgrade and full CI validation are pending.
+
+
+---
+
+## B.76 Agent 04 evidence-cache guard formatter follow-up — 2026-12-27
+
+**Scope:** apply the single Ruff format adjustment reported after the first successful PostgreSQL migration run.
+
+### Finding and correction
+- PostgreSQL migration upgrade and all 16 integration tests passed, including the new append-only UPDATE/DELETE test.
+- Ruff lint passed. Ruff format requested the boolean cacheability expression to be wrapped in its canonical form; the expression has been reformatted without changing behavior.
+
+### Validation status
+- The formatting-only correction is committed on main. A complete CI run against the current head is pending.
