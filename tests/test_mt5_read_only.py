@@ -889,6 +889,7 @@ def test_read_only_mt5_access_remains_available_when_trading_is_disabled() -> No
     assert client.account_metrics().equity == Decimal("10100.0")
     client.close()
 
+
 def test_history_fetch_rejects_broker_metadata_symbol_mismatch() -> None:
     class WrongSymbolMetadata(FakeMt5):
         def symbol_info(self, symbol: str) -> object:
