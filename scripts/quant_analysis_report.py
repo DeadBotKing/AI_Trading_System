@@ -135,6 +135,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
 
     return notes
 
+
 def _build_report(
     results: list[tuple[str, Timeframe, QuantFeatureSet | Exception]], generated_at: datetime
 ) -> str:
@@ -143,7 +144,7 @@ def _build_report(
         "",
         f"- زمان تولید (UTC): {generated_at.isoformat()}",
         "- منبع: داده‌های ذخیره‌شده در PostgreSQL از پل خواندنی MetaTrader 5",
-        f"- نسخه ویژگی‌ها: {FEATURE_VERSION} (Wilder ADX/ATR, market structure and aligned Ichimoku)",
+        f"- نسخه ویژگی‌ها: {FEATURE_VERSION} (Wilder ADX/ATR, market structure and point-in-time Ichimoku)",
         "- ماهیت گزارش: تحلیلی؛ بدون صدور سیگنال یا ارسال سفارش",
         "",
         "> این گزارش توصیه مالی یا تضمین جهت آینده قیمت نیست. تفسیرها صرفاً توصیف شاخص‌های محاسبه‌شده‌اند.",
