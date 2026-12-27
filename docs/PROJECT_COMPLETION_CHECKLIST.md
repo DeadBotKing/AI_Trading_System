@@ -127,9 +127,10 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Enforce database-level append-only protection for news_assessments. Migration 0010 follows the existing 0009_audit_append_only head, adds the PostgreSQL UPDATE/DELETE trigger and composite cache-lookup index, and is reflected in SQLAlchemy metadata. CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955) verified the single migration chain, schema/index creation and 16 PostgreSQL integration tests, including both rejected mutation operations.
 - [x] Audit persisted article content integrity before any cache reuse. Article content hashes are verified before cache lookup; cached analyzed results also require non-empty evidence spans that match the exact stored summary. Hash-mismatch, cache-recheck and corrupted-cache regressions pass.
 - [x] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence produces explicit abstention. Fresh-response and cached-response paths are both covered.
-- [ ] Audit sentiment, event type, affected instruments and impact direction.
-- [ ] Audit relevance, materiality, confidence and uncertainty fields.
-- [ ] Audit short-/medium-/long-horizon impact representation.
+- [~] Audit sentiment, event type, affected instruments and impact direction. Schema v1.1 uses controlled sentiment/direction values and a bounded event taxonomy; extracted symbols are ticker-safe, case-preserving and deduplicated. Canonical resolution against the configured instrument universe/broker aliases remains open.
+- [ ] Resolve extracted symbols against the canonical instrument universe and broker-symbol aliases.
+- [~] Audit relevance, materiality, confidence and uncertainty fields. Schema v1.1 requires relevance and materiality; confidence is derived as 1 - uncertainty and semantic_scores_calibrated is forced false. Historical calibration and acceptance thresholds remain open.
+- [x] Audit short-/medium-/long-horizon impact representation. The schema accepts only immediate, intraday, short_term, medium_term, long_term or unknown, with documented alias normalization.
 - [x] Audit structured output schema and invalid-output rejection. Pydantic schema validation rejects invalid direction/sentiment/probability shapes and records an explicit abstention.
 - [x] Audit abstention behavior when evidence/model is unavailable. Tests cover missing/fabricated evidence, invalid model output and unavailable local model; unavailable/invalid results are not treated as analyzed cache hits.
 - [x] Audit transient failure retry and cache eligibility rules. Transient local-model failures remain retryable and are not cached as permanent analysis; only analyzed evidence-backed results and explicit llm_disabled abstentions are cacheable.
@@ -149,7 +150,7 @@ Do not change a task to complete merely because its heading or design is documen
 - Added provider tests for bounded reads, oversized responses and invalid limits; added settings tests for default, configured and invalid values; added a factory test proving the configured limit reaches the HTTP adapter.
 - CI run [52109799008](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52109799008): Windows Python 3.11, 3.12 and 3.13 each completed **462 passed, 15 skipped**; Ruff lint/format, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration completed **15 passed**.
 
-**Still open in 1.4:** target-Windows local model runtime/health validation and model quality/latency benchmarking; normalization/acceptance of sentiment, event taxonomy, affected-instrument identifiers, relevance/materiality/confidence and short/medium/long impact horizons. The transport cap and CI tests do not certify the selected model's analytical quality.
+**Still open in 1.4:** target-Windows local model runtime/health validation and model quality/latency benchmarking; canonical instrument-universe resolution; and calibration/acceptance thresholds for relevance, materiality, uncertainty and derived confidence. The semantic scores are currently explicitly uncalibrated. The transport cap and CI tests do not certify the selected model's analytical quality.
 
 ### 1.5 Cross-agent M4 acceptance
 - [x] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
