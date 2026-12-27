@@ -77,7 +77,7 @@ class NewsIntelligence(ContractModel):
     source_reliability_calibrated: bool = False
     freshness: Probability
     uncertainty: Probability
-    evidence_spans: tuple[str, ...] = ()
+    evidence_spans: tuple[str, ...] = Field(default=(), max_length=16)
     analysis_status: str = Field(default="analyzed", pattern=r"^(analyzed|abstained)$")
     abstention_reason: str | None = Field(default=None, max_length=128)
     model_version: str = Field(min_length=1, max_length=128)
@@ -118,12 +118,13 @@ class NewsIntelligence(ContractModel):
         for item in value:
             if not isinstance(item, str):
                 raise ValueError("instrument symbols must be strings")
-            symbol = item.strip().upper()
-            if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,31}", symbol):
-                raise ValueError("instrument symbols must use canonical ticker characters")
-            if symbol not in seen:
+            symbol = item.strip()
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", symbol):
+                raise ValueError("instrument symbols must use ticker-safe characters")
+            identity = symbol.casefold()
+            if identity not in seen:
                 normalized.append(symbol)
-                seen.add(symbol)
+                seen.add(identity)
         if len(normalized) > 32:
             raise ValueError("at most 32 instrument symbols are allowed")
         return tuple(normalized)
