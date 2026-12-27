@@ -75,7 +75,6 @@ def test_invalid_transport_payload_is_reported_and_next_feed_continues() -> None
     engine.dispose()
 
 
-
 def test_malformed_feed_is_isolated_and_later_sources_still_persist() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -199,6 +198,7 @@ def test_runner_restart_reuses_previously_committed_feed_articles() -> None:
         rows = restarted_session.scalars(select(NewsArticleRevision)).all()
         assert len(rows) == 1
     engine.dispose()
+
 
 def test_exhausted_transient_feed_isolated_from_later_healthy_source() -> None:
     from app.agents.agent_03_news_collector.service import TransientNewsFeedError
