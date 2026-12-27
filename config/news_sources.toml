@@ -1,0 +1,91 @@
+# Official, free RSS sources for macro and market-moving news.
+# Every enabled source is HTTPS-only and host-allowlisted.
+# Source reliability scores are intentionally not fabricated; all remain uncalibrated.
+
+[[sources]]
+source_key = "federal_reserve_press"
+provider = "Federal Reserve"
+feed_url = "https://www.federalreserve.gov/feeds/press_all.xml"
+allowed_hosts = ["www.federalreserve.gov"]
+terms_reference = "https://www.federalreserve.gov/feeds/feeds.htm"
+enabled = true
+access_mode = "rss"
+source_kind = "monetary_policy"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "ecb_press_releases"
+provider = "European Central Bank"
+feed_url = "https://www.ecb.europa.eu/rss/press.html"
+allowed_hosts = ["www.ecb.europa.eu"]
+terms_reference = "https://www.ecb.europa.eu/home/html/rss.en.html"
+enabled = true
+access_mode = "rss"
+source_kind = "monetary_policy"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "bls_consumer_prices"
+provider = "U.S. Bureau of Labor Statistics"
+feed_url = "https://www.bls.gov/feed/cpi.rss"
+allowed_hosts = ["www.bls.gov"]
+terms_reference = "https://www.bls.gov/feed/"
+enabled = true
+access_mode = "rss"
+source_kind = "macro_release"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "bls_employment"
+provider = "U.S. Bureau of Labor Statistics"
+feed_url = "https://www.bls.gov/feed/empsit.rss"
+allowed_hosts = ["www.bls.gov"]
+terms_reference = "https://www.bls.gov/feed/"
+enabled = true
+access_mode = "rss"
+source_kind = "macro_release"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "eia_energy_releases"
+provider = "U.S. Energy Information Administration"
+feed_url = "https://www.eia.gov/rss/press_rss.xml"
+allowed_hosts = ["www.eia.gov"]
+terms_reference = "https://www.eia.gov/tools/rssfeeds/"
+enabled = true
+access_mode = "rss"
+source_kind = "energy_data"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "eia_today_in_energy"
+provider = "U.S. Energy Information Administration"
+feed_url = "https://www.eia.gov/rss/todayinenergy.xml"
+allowed_hosts = ["www.eia.gov"]
+terms_reference = "https://www.eia.gov/tools/rssfeeds/"
+enabled = true
+access_mode = "rss"
+source_kind = "energy_data"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "bank_of_japan_updates"
+provider = "Bank of Japan"
+feed_url = "https://www.boj.or.jp/en/rss/whatsnew.xml"
+allowed_hosts = ["www.boj.or.jp"]
+terms_reference = "https://www.boj.or.jp/en/tips.htm"
+enabled = true
+access_mode = "rss"
+source_kind = "monetary_policy"
+trust_basis = "primary_official"
+
+[[sources]]
+source_key = "forex_factory_calendar"
+provider = "Forex Factory"
+feed_url = ""
+allowed_hosts = ["www.forexfactory.com"]
+terms_reference = "https://www.forexfactory.com/notices"
+enabled = false
+access_mode = "manual_reference_only"
+source_kind = "economic_calendar"
+trust_basis = "unrated"

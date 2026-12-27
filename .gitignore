@@ -1,0 +1,51 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+dist/
+build/
+*.egg-info/
+.tox/
+.nox/
+.hypothesis/
+
+# Runtime data
+logs/
+artifacts/
+data/local/
+*.db
+*.sqlite
+*.sqlite3
+
+# Models and large generated files
+models/downloaded/
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.onnx
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local MT5 CSV exports
+exports/
