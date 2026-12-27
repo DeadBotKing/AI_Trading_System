@@ -1656,6 +1656,7 @@ def test_agent_03_to_agent_04_pipeline_recovers_after_transient_model_outage() -
 
     engine.dispose()
 
+
 def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
