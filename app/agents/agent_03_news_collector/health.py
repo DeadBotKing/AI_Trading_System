@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.data.models import AuditEvent
@@ -26,11 +26,20 @@ def load_news_source_health(
     *,
     limit: int = 5_000,
 ) -> tuple[NewsSourceHealth, ...]:
-    """Project latest source status from append-only audit history."""
+    """Project source status from a bounded per-source slice of audit history."""
     if not 1 <= limit <= 100_000:
         raise ValueError("limit must be between 1 and 100000")
-    events = session.scalars(
-        select(AuditEvent)
+    source_key_expression = AuditEvent.payload["source_key"].as_string()
+    ranked_events = (
+        select(
+            AuditEvent.id.label("event_id"),
+            func.row_number()
+            .over(
+                partition_by=source_key_expression,
+                order_by=(AuditEvent.occurred_at_utc.desc(), AuditEvent.id.desc()),
+            )
+            .label("source_rank"),
+        )
         .where(
             AuditEvent.event_type.in_(
                 (
@@ -40,10 +49,17 @@ def load_news_source_health(
                     "news.feed.committed",
                     "news.feed.rolled_back",
                 )
-            )
+            ),
+            source_key_expression.is_not(None),
+            source_key_expression != "",
         )
+        .subquery()
+    )
+    events = session.scalars(
+        select(AuditEvent)
+        .join(ranked_events, ranked_events.c.event_id == AuditEvent.id)
+        .where(ranked_events.c.source_rank <= limit)
         .order_by(AuditEvent.occurred_at_utc.desc(), AuditEvent.id.desc())
-        .limit(limit)
     ).all()
     grouped: dict[str, list[AuditEvent]] = {}
     for row in events:
