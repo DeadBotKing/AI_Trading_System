@@ -1720,7 +1720,9 @@ def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time()
         return payload
 
     with Session(engine) as session:
-        first_batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+        first_batch = NewsCollectorRunner(
+            session, NewsSourceRegistry((_news_config(),))
+        ).collect_all(
             ingested_at_utc=first_ingested_at,
             fetcher=fetcher,
             retry_attempts=0,
