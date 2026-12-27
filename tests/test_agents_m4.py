@@ -1,4 +1,5 @@
 """Integration tests for the first M4 implementations (Agents 1–4)."""
+
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -182,7 +183,6 @@ def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
         source_context=article.source_context,
     ).content_sha256
     assert article.content_hash == expected
-
 
 
 def test_agent_03_metadata_only_article_correction_creates_new_revision() -> None:
@@ -1232,6 +1232,7 @@ def test_agent_3_to_agent_4_uses_immutable_source_metadata_per_revision(
         assert revised_payload["source_context"]["trust_basis"] == "primary_official"
 
     engine.dispose()
+
 
 def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     class Provider:

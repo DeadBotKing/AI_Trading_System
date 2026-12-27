@@ -148,9 +148,7 @@ class NewsIntelligenceService:
                 stored_content_hash = article_content_v2.content_sha256
                 source_context = article_content_v2.source_context.model_dump(mode="json")
             else:
-                raise ValueError(
-                    "stored news content does not match the supported schema version"
-                )
+                raise ValueError("stored news content does not match the supported schema version")
             if stored_content_hash != revision.content_hash:
                 raise ValueError("stored news content hash does not match article revision")
 
