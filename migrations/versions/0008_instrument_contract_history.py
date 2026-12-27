@@ -69,8 +69,8 @@ def upgrade() -> None:
         )
         SELECT
             id, 1, broker_symbol, base_currency, quote_currency,
-            contract_spec, NULL, effective_from_utc, effective_from_utc,
-            'legacy_instrument_snapshot'
+            contract_spec, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+            'migration_snapshot'
         FROM instruments
         """
     )
