@@ -972,6 +972,7 @@ def test_postgres_dataset_snapshots_are_append_only() -> None:
         assert stored.snapshot_sha256 == snapshot.snapshot_sha256
     engine.dispose()
 
+
 def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.rss import NewsSourceConfig
@@ -1017,7 +1018,8 @@ def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
             "news.feed.staged",
             "news.feed.rolled_back",
         ]
-        assert verification.scalar(
-            select(NewsSource).where(NewsSource.source_key == source_key)
-        ) is None
+        assert (
+            verification.scalar(select(NewsSource).where(NewsSource.source_key == source_key))
+            is None
+        )
     engine.dispose()
