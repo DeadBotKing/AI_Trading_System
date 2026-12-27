@@ -1528,3 +1528,12 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 ### Validation status
 - A complete CI run against the formatting correction is still required. Do not treat M4 as validated from run 52065147769 because its quality jobs failed at Ruff format.
 - Target-Windows MT5 commissioning, local-model runtime/quality validation, RSS source/terms approval and final Agent 1–4 acceptance reconciliation remain open.
+
+
+---
+
+## Living project completion checklist
+
+The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETION_CHECKLIST.md`](PROJECT_COMPLETION_CHECKLIST.md). It covers all 17 project workstreams and their granular acceptance tasks. Use that checklist to track implementation status and evidence; this plan remains the technical milestone and engineering record.
+
+**Tracking rule:** update the checklist only after verifying implementation, tests and any required operator/target-machine evidence. An unchecked task means NOT AUDITED, not automatically NOT IMPLEMENTED. Development continues on `main` only; no live trading is authorized.
