@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import event
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
 from app.agents.agent_03_news_collector.rss import (
@@ -125,11 +125,19 @@ def _watch_caller_transaction(
     def on_rollback(target: Session) -> None:
         finalize("news.feed.rolled_back")
 
+    def on_transaction_end(target: Session, transaction: SessionTransaction) -> None:
+        # Session.close() rolls back an open outer transaction without emitting
+        # after_rollback. An outer transaction ending with pending audit rows
+        # therefore represents an implicit rollback.
+        if transaction.parent is None:
+            finalize("news.feed.rolled_back")
+
     event.listen(session, "after_commit", on_commit)
     event.listen(session, "after_rollback", on_rollback)
-    # Keep one listener pair for the Session lifetime. Removing listeners from
+    event.listen(session, "after_transaction_end", on_transaction_end)
+    # Keep one listener set for the Session lifetime. Removing listeners from
     # inside their own SQLAlchemy dispatch mutates the dispatch collection;
-    # accumulating one pair per collection run would leak callbacks instead.
+    # accumulating listeners per collection run would leak callbacks instead.
     session.info[_AUDIT_LISTENER_KEY] = True
 
 
