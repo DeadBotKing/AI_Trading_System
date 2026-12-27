@@ -1961,3 +1961,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The corrected migration identity and CI paths are committed on main. Full migration and CI validation is pending.
+
+
+---
+
+## B.72 Agent 04 assessment cache lookup index — 2026-12-27
+
+**Scope:** avoid a full scan when reusing the latest assessment for a specific immutable article revision and model version.
+
+### Finding and correction
+- The cache lookup filters by article_revision_id and model_version, then orders by created_at_utc and id descending with LIMIT 1. The original news_assessments table had no supporting composite index.
+- Added ix_news_assessment_revision_model_created over article_revision_id, model_version, created_at_utc and id to the SQLAlchemy model and migration 0009.
+- Added a PostgreSQL schema assertion verifying that the migration creates the index. The index is removed by the migration downgrade.
+
+### Validation status
+- Model, migration and schema regression are committed on main. Full CI validation is pending.
