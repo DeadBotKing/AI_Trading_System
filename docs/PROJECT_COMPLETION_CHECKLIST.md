@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27  
+**Last reconciled against repository:** 2026-12-27 (commit `9ac1373`, CI run `52074157753`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -99,15 +99,24 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests.
 
 ### 1.5 Cross-agent M4 acceptance
-- [ ] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
-- [ ] Verify Agent 03 → Agent 04 end-to-end flow using persisted article revisions.
-- [ ] Verify normal local-model output and no-model/abstention modes.
-- [ ] Verify cross-agent schema compatibility and version handling.
-- [ ] Verify failure propagation, restart recovery and idempotency.
+- [x] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
+- [x] Verify Agent 03 → Agent 04 end-to-end flow using persisted article revisions.
+- [x] Verify normal provider output and no-model/abstention modes at the adapter/contract level.
+- [x] Verify persisted cross-agent schema compatibility and version handling, including legacy v1 payloads and rejection of unsupported versions.
+- [x] Verify failure propagation, restart recovery and idempotency.
 - [ ] Reconcile the complete M4 specification/acceptance matrix.
 - [ ] Complete target-Windows MT5 read-only commissioning.
 - [ ] Complete target-Windows local-model runtime, quality and latency validation.
 - [ ] Obtain operator approval for production news-source allowlist and provider terms.
+
+**Verified evidence — 2026-12-27 (commit `9ac1373`, CI run [52074157753](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52074157753)):**
+- Agent 01 → 02 persisted market-data/point-in-time feature flow is covered by the existing M4 integration test in `tests/test_agents_m4.py`.
+- Agent 03 → 04 persisted article lifecycle is covered for successful analysis/cache reuse, transient model outage/restart recovery, and point-in-time article corrections.
+- `NewsArticleContent` is now a strict, versioned v1 contract. Agent 04 validates schema version and revision identity before content-hash verification and before any assessment-cache reuse. Legacy payloads without explicit version/identity fields remain readable as v1; unsupported versions and mismatched identities fail closed.
+- `NewsIntelligence` outputs carry schema version v1. Automated coverage includes provider success, `llm_disabled` abstention, transient outage retry, schema mismatch and legacy compatibility.
+- CI result: each Windows Python version (3.11/3.12/3.13) completed **402 passed, 9 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. The dedicated PostgreSQL migrations/integration job passed.
+
+**Still open:** full M4 acceptance-matrix reconciliation; actual target-Windows MT5 commissioning; real local-model quality/latency validation on target hardware; and operator approval of the source allowlist/terms. These are not proven by mocked provider tests or CI.
 
 ## 2. MT5 connection and target-environment commissioning
 - [ ] Detect and validate the installed MT5 terminal path.

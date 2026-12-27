@@ -1530,6 +1530,28 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Target-Windows MT5 commissioning, local-model runtime/quality validation, RSS source/terms approval and final Agent 1–4 acceptance reconciliation remain open.
 
 
+## B.49 M4 cross-agent acceptance and versioned news contract — 2026-12-27
+
+**Scope:** close the code-level acceptance gap for persisted Agent 01 → 02 and Agent 03 → 04 handoffs, including revision-aware point-in-time behavior, transient model recovery and schema compatibility.
+
+### Implementation
+- Added deterministic cross-agent acceptance coverage for the Agent 03 collector → persisted article revision → Agent 04 analysis/cache path.
+- Added restart/recovery coverage: a transient local-model outage creates an auditable abstention; a new session retries the same immutable revision after recovery; a later run reuses only the successful assessment.
+- Added point-in-time correction coverage: an as-of query before a correction continues to see the earlier article revision even after the correction is ingested; a later as-of query sees and analyzes the corrected revision.
+- Added the strict Pydantic `NewsArticleContent` v1 contract with schema version, article identity, revision number, title, summary, provider and source kind. Agent 03 serializes this contract; Agent 04 validates schema and revision identity before checking the content hash or looking up cached assessments.
+- Preserved backward compatibility for legacy payloads that predate explicit schema/identity fields by treating missing optional metadata as legacy v1. Unsupported schema versions, mismatched article keys and mismatched revision numbers fail closed.
+- Added schema version v1 to persisted `NewsIntelligence` outputs. Existing model-version and source-metadata cache boundaries remain intact.
+
+### Automated evidence
+- `tests/test_agents_m4.py`: successful Agent 03 → 04 lifecycle and cache reuse; transient model outage/restart recovery; point-in-time article correction; versioned payload persistence; unsupported-version/identity rejection; legacy-v1 compatibility.
+- Existing Agent 01 → 02 persisted market-data and point-in-time analysis integration coverage remains in the same suite.
+- CI run [52074157753](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52074157753), commit `9ac13738496f086634345a308baa496bdfddaf2d`: **402 passed, 9 skipped** on each of Windows Python 3.11, 3.12 and 3.13; Ruff lint/format, strict mypy and dashboard JavaScript checks passed; PostgreSQL migration/integration job passed.
+
+### Remaining M4 limitations
+- This closes code-level handoff/revision/schema checks only. It does not certify local-model analytical quality/latency on the deployment laptop, live MT5 terminal behavior, news-provider terms/allowlist approval, or the complete M4 acceptance matrix.
+- M4 remains open until the remaining Agent 01–04 audit items and target-environment/operator acceptance are reconciled. No M5 or later milestone is authorized by this record.
+
+
 ---
 
 ## Living project completion checklist
