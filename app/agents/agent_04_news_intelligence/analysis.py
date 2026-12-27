@@ -133,7 +133,7 @@ class NewsIntelligence(ContractModel):
     def normalize_event_category(cls, value: object) -> object:
         if not isinstance(value, str):
             raise ValueError("event_category must be a string")
-        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
+        normalized = re.sub(r"[\s-]+", "_", value.strip().lower())
         aliases = {
             "monetary_policy": "central_bank",
             "interest_rate": "central_bank",
@@ -150,7 +150,7 @@ class NewsIntelligence(ContractModel):
     def normalize_expected_horizon(cls, value: object) -> object:
         if not isinstance(value, str):
             raise ValueError("expected_horizon must be a string")
-        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
+        normalized = re.sub(r"[\s-]+", "_", value.strip().lower())
         aliases = {
             "now": "immediate",
             "same_day": "intraday",
