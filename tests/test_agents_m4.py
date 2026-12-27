@@ -1709,7 +1709,6 @@ def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time()
     correction_ingested_at = first_ingested_at + timedelta(minutes=10)
     provider = RevisionAwareProvider()
     analyzer = NewsIntelligenceAnalyzer(provider, model_version="m4-revision-pit-v1")  # type: ignore[arg-type]
-    runner = NewsCollectorRunner(Session(engine), NewsSourceRegistry((_news_config(),)))
     payloads = [_rss(original_summary), _rss(corrected_summary)]
     fetch_calls = 0
 
