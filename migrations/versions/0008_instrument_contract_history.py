@@ -20,7 +20,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
         sa.Column(
             "instrument_id",
-            sa.Integer(),
+            sa.BigInteger(),
             sa.ForeignKey("instruments.id", ondelete="RESTRICT"),
             nullable=False,
         ),

@@ -68,7 +68,9 @@ class InstrumentContractRevision(Base):
     )
     id: Mapped[int] = mapped_column(BigIntId, primary_key=True)
     instrument_id: Mapped[int] = mapped_column(
-        ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=False
+        BigIntId,
+        ForeignKey("instruments.id", ondelete="RESTRICT"),
+        nullable=False,
     )
     revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
     broker_symbol: Mapped[str | None] = mapped_column(String(64))
