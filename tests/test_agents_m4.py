@@ -3477,3 +3477,61 @@ def test_agent_01_reuses_audit_listeners_across_session_transactions(monkeypatch
 
     caller_engine.dispose()
     audit_engine.dispose()
+
+
+def test_agent_03_source_health_limit_is_applied_per_source() -> None:
+    from app.agents.agent_03_news_collector.health import load_news_source_health
+    from app.data.models import AuditEvent
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    base = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
+    events = [
+        AuditEvent(
+            actor="agent_03_news_collector",
+            event_type=event_type,
+            correlation_id=f"busy-{index}",
+            occurred_at_utc=base + timedelta(minutes=index),
+            payload={"source_key": "busy_source", "error_type": "RuntimeError"}
+            if event_type == "news.feed.failed"
+            else {"source_key": "busy_source"},
+        )
+        for index, event_type in enumerate(
+            (
+                "news.feed.started",
+                "news.feed.failed",
+                "news.feed.started",
+                "news.feed.failed",
+            )
+        )
+    ]
+    events.extend(
+        (
+            AuditEvent(
+                actor="agent_03_news_collector",
+                event_type="news.feed.started",
+                correlation_id="quiet-start",
+                occurred_at_utc=base - timedelta(days=2),
+                payload={"source_key": "quiet_source"},
+            ),
+            AuditEvent(
+                actor="agent_03_news_collector",
+                event_type="news.feed.committed",
+                correlation_id="quiet-start",
+                occurred_at_utc=base - timedelta(days=2) + timedelta(seconds=1),
+                payload={"source_key": "quiet_source"},
+            ),
+        )
+    )
+    with Session(engine) as session:
+        session.add_all(events)
+        session.commit()
+        health = load_news_source_health(session, limit=2)
+
+    by_source = {item.source_key: item for item in health}
+    assert set(by_source) == {"busy_source", "quiet_source"}
+    assert by_source["busy_source"].status == "degraded"
+    assert by_source["busy_source"].consecutive_failures == 1
+    assert by_source["quiet_source"].status == "healthy"
+    assert by_source["quiet_source"].last_success_at_utc is not None
+    engine.dispose()
