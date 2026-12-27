@@ -3774,8 +3774,11 @@ def test_agent_4_normalizes_taxonomy_symbols_and_derives_confidence() -> None:
                 "relevance": "0.9",
                 "materiality": "0.65",
                 "impact_magnitude": "0.7",
+                "confidence": "0.99",
                 "expected_horizon": "short-term",
                 "source_reliability": "0.9",
+                "source_reliability_calibrated": True,
+                "semantic_scores_calibrated": True,
                 "freshness": "0.9",
                 "uncertainty": "0.25",
                 "evidence_spans": ["Policy rate remains unchanged."],
@@ -3798,6 +3801,8 @@ def test_agent_4_normalizes_taxonomy_symbols_and_derives_confidence() -> None:
     assert result.relevance == Decimal("0.9")
     assert result.materiality == Decimal("0.65")
     assert result.confidence == Decimal("0.75")
+    assert result.source_reliability == Decimal("0.5")
+    assert result.source_reliability_calibrated is False
     assert result.semantic_scores_calibrated is False
     from app.agents.agent_04_news_intelligence.analysis import NewsIntelligence
 
