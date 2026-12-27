@@ -3431,7 +3431,11 @@ def test_agent_01_reuses_audit_listeners_across_session_transactions(monkeypatch
 
     def count_listeners(target, identifier, fn, *args, **kwargs):
         nonlocal registrations
-        if target is session and identifier in {"after_commit", "after_rollback", "after_transaction_end"}:
+        if target is session and identifier in {
+            "after_commit",
+            "after_rollback",
+            "after_transaction_end",
+        }:
             registrations += 1
         return real_listen(target, identifier, fn, *args, **kwargs)
 
