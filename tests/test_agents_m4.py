@@ -2440,8 +2440,8 @@ def test_agent_1_persistence_failure_is_persisted_as_safe_audit_event(monkeypatc
 
 
 def test_quant_report_explains_ichimoku_structure_and_data_quality() -> None:
-    from scripts.quant_analysis_report import _build_report, _interpret
     from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
+    from scripts.quant_analysis_report import _build_report, _interpret
 
     as_of = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
     values = {
