@@ -6,7 +6,7 @@ Revises: 0008_instrument_contract_history
 
 from alembic import op
 
-revision = "0009_news_assessments_append_only"
+revision = "0009_news_assessment_immutable"
 down_revision = "0008_instrument_contract_history"
 branch_labels = None
 depends_on = None
