@@ -111,6 +111,30 @@ def _publication_time(value: str) -> datetime:
     return _utc(parsed)
 
 
+def _article_link(item: ET.Element) -> str | None:
+    """Select an Atom alternate article URL, not a feed/self/enclosure link.
+
+    RSS item links have no rel attribute and therefore use the Atom default
+    relation (alternate). When an Atom entry exposes multiple alternate
+    representations, prefer a browser-renderable HTML representation.
+    """
+    candidates = [
+        node
+        for node in item.findall("{*}link")
+        if node.attrib.get("rel", "alternate").strip().lower() == "alternate"
+    ]
+    if not candidates:
+        return None
+
+    def priority(node: ET.Element) -> int:
+        media_type = node.attrib.get("type", "").split(";", maxsplit=1)[0].strip().lower()
+        return 0 if media_type in {"text/html", "application/xhtml+xml"} else 1
+
+    selected = min(enumerate(candidates), key=lambda pair: (priority(pair[1]), pair[0]))[1]
+    raw_url = selected.attrib.get("href") or selected.text or ""
+    return raw_url.strip() or None
+
+
 def parse_feed(
     config: NewsSourceConfig,
     payload: bytes,
@@ -181,13 +205,8 @@ def parse_feed(
         published_at = _publication_time(published)
         if published_at > ingested:
             raise NewsFeedError("publication timestamp is later than ingestion time")
-        link_node = item.find("{*}link")
-        url = None
-        if link_node is not None:
-            raw_url = link_node.attrib.get("href") or link_node.text or ""
-            url = raw_url.strip() or None
-        if url:
-            url = _normalize_https_url(url)
+        raw_url = _article_link(item)
+        url = _normalize_https_url(raw_url) if raw_url else None
         language = item.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
         language = language.strip() if language and language.strip() else None
         stable_identity = _text(item, "{*}id", "id", "guid")
