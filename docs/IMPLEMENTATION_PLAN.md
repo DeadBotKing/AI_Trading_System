@@ -1946,3 +1946,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Formatting corrections are committed on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.71 Agent 04 Alembic revision identifier length correction — 2026-12-27
+
+**Scope:** keep the new migration identifier compatible with Alembic's default version table column width.
+
+### Finding and correction
+- The initial descriptive revision identifier exceeded Alembic's default 32-character version_num width.
+- Renamed the migration file to 0009_news_assessment_immutable.py and shortened its revision identifier to 0009_news_assessment_immutable (30 characters), retaining 0008_instrument_contract_history as its parent.
+- Updated both explicit Ruff CI path lists to reference the final filename. The migration body and trigger semantics are unchanged.
+
+### Validation status
+- The corrected migration identity and CI paths are committed on main. Full migration and CI validation is pending.
