@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from app.agents.agent_02_quant_analysis.indicators import FEATURE_VERSION, QuantFeatureSet
