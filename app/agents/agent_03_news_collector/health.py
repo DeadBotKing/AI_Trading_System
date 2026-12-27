@@ -66,11 +66,7 @@ def load_news_source_health(
             None,
         )
         last_success = next(
-            (
-                row.occurred_at_utc
-                for row in rows
-                if row.event_type == "news.feed.committed"
-            ),
+            (row.occurred_at_utc for row in rows if row.event_type == "news.feed.committed"),
             None,
         )
         last_error = next(
