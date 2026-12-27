@@ -1932,3 +1932,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - CI scope and checklist evidence are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.70 Agent 04 migration/test formatter cleanup — 2026-12-27
+
+**Scope:** apply the two exact Ruff format adjustments reported for migration 0009 and its PostgreSQL regression.
+
+### Finding and correction
+- Ruff lint passed. Ruff format identified a compact one-line downgrade statement and a compact one-line SQL text wrapper as the expected canonical formatting.
+- Applied both formatting changes without changing migration or test semantics.
+
+### Validation status
+- Formatting corrections are committed on main. A complete CI run against the current head is pending.
