@@ -1,6 +1,4 @@
 """Integration tests for the first M4 implementations (Agents 1–4)."""
-
-import hashlib
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
