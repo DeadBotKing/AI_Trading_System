@@ -823,12 +823,11 @@ def test_agent_3_runner_enforces_per_host_minimum_request_interval() -> None:
 
 
 def test_agent_03_runner_audits_caller_commit_and_exposes_source_health() -> None:
-    from sqlalchemy.orm import sessionmaker
-
     from app.agents.agent_03_news_collector.health import load_news_source_health
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
     from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
 
     caller_engine = create_engine("sqlite://")
     audit_engine = create_engine("sqlite://")
@@ -885,12 +884,11 @@ def test_agent_03_runner_audits_caller_commit_and_exposes_source_health() -> Non
 
 
 def test_agent_03_runner_audits_caller_rollback() -> None:
-    from sqlalchemy.orm import sessionmaker
-
     from app.agents.agent_03_news_collector.health import load_news_source_health
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
     from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
 
     caller_engine = create_engine("sqlite://")
     audit_engine = create_engine("sqlite://")
@@ -930,12 +928,11 @@ def test_agent_03_runner_audits_caller_rollback() -> None:
 
 def test_agent_03_failed_feed_is_audited_without_exception_details() -> None:
     from urllib.error import URLError
-    from sqlalchemy.orm import sessionmaker
-
     from app.agents.agent_03_news_collector.health import load_news_source_health
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
     from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
 
     caller_engine = create_engine("sqlite://")
     audit_engine = create_engine("sqlite://")
