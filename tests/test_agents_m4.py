@@ -1655,3 +1655,136 @@ def test_agent_03_to_agent_04_pipeline_recovers_after_transient_model_outage() -
         assert len(verification_session.scalars(select(NewsArticleRevision)).all()) == 1
 
     engine.dispose()
+
+def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    original_summary = "Policy rate remains unchanged."
+    corrected_summary = "Policy rate increased by 0.25 percentage points."
+
+    class RevisionAwareProvider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            assert title == "Central bank statement"
+            if text == original_summary:
+                return {
+                    "entities": ["Federal Reserve"],
+                    "instruments": ["EURUSD"],
+                    "event_category": "central_bank",
+                    "sentiment": "neutral",
+                    "direction": "unknown",
+                    "impact_magnitude": "0.2",
+                    "expected_horizon": "intraday",
+                    "freshness": "1",
+                    "uncertainty": "0.2",
+                    "evidence_spans": [original_summary],
+                }
+            assert text == corrected_summary
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "negative",
+                "direction": "bearish",
+                "impact_magnitude": "0.7",
+                "expected_horizon": "intraday",
+                "freshness": "1",
+                "uncertainty": "0.3",
+                "evidence_spans": [corrected_summary],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    first_ingested_at = datetime(2026, 12, 27, 10, 5, tzinfo=UTC)
+    correction_ingested_at = first_ingested_at + timedelta(minutes=10)
+    provider = RevisionAwareProvider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="m4-revision-pit-v1")  # type: ignore[arg-type]
+    runner = NewsCollectorRunner(Session(engine), NewsSourceRegistry((_news_config(),)))
+    payloads = [_rss(original_summary), _rss(corrected_summary)]
+    fetch_calls = 0
+
+    def fetcher(url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]) -> bytes:
+        nonlocal fetch_calls
+        payload = payloads[fetch_calls]
+        fetch_calls += 1
+        return payload
+
+    with Session(engine) as session:
+        first_batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            ingested_at_utc=first_ingested_at,
+            fetcher=fetcher,
+            retry_attempts=0,
+        )
+        session.commit()
+        assert first_batch.reports[0].inserted == 1
+        assert first_batch.reports[0].revisions == 0
+
+        first_analysis = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=first_ingested_at
+        )
+        session.commit()
+        assert len(first_analysis) == 1
+        assert first_analysis[0].assessment.evidence_spans == (original_summary,)
+        assert first_analysis[0].reused_existing is False
+        first_revision_id = first_analysis[0].article_revision_id
+
+        correction_batch = NewsCollectorRunner(
+            session, NewsSourceRegistry((_news_config(),))
+        ).collect_all(
+            ingested_at_utc=correction_ingested_at,
+            fetcher=fetcher,
+            retry_attempts=0,
+        )
+        session.commit()
+        assert correction_batch.reports[0].inserted == 1
+        assert correction_batch.reports[0].revisions == 1
+
+        # A historical query after the correction was ingested must still see
+        # revision 1 because revision 2 was not yet available at this boundary.
+        historical = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=first_ingested_at
+        )
+        session.commit()
+        assert len(historical) == 1
+        assert historical[0].article_revision_id == first_revision_id
+        assert historical[0].assessment.evidence_spans == (original_summary,)
+        assert historical[0].reused_existing is True
+        assert provider.calls == 1
+
+        current = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=correction_ingested_at
+        )
+        session.commit()
+        assert len(current) == 1
+        assert current[0].article_revision_id != first_revision_id
+        assert current[0].assessment.evidence_spans == (corrected_summary,)
+        assert current[0].assessment.direction == "bearish"
+        assert current[0].reused_existing is False
+        assert provider.calls == 2
+
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assessments = session.scalars(
+            select(NewsAssessment).order_by(NewsAssessment.id)
+        ).all()
+        assert [revision.revision_no for revision in revisions] == [1, 2]
+        assert [assessment.article_revision_id for assessment in assessments] == [
+            first_revision_id,
+            current[0].article_revision_id,
+        ]
+        assert len(revisions) == 2
+        assert len(assessments) == 2
+        assert fetch_calls == 2
+
+    engine.dispose()
