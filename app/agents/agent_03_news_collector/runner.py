@@ -106,11 +106,7 @@ def _watch_caller_transaction(
     def finalize(event_type: str) -> None:
         nonlocal finished
         # A savepoint is not the transaction boundary for staged article rows.
-        if (
-            finished
-            or session.in_nested_transaction()
-            or session.in_transaction()
-        ):
+        if finished or session.in_nested_transaction():
             return
         finished = True
         for pending_payload in pending:
