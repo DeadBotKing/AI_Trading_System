@@ -1,6 +1,6 @@
 # API and Event Contracts Reference
 
-**Source baseline:** dd2f529af24c9a85f2f012bf21c759b9cfdce190  
+**Source baseline refreshed:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
 **Primary implementation:** app/agent_workspace/server.py, app/agent_workspace/agui.py, app/dashboard/security.py, app/dashboard/auth.py.
 
 > This document lists the routes found in the source at the inspection baseline. The implementation and generated OpenAPI schema are authoritative. Re-fetch source before changing any route or claiming a new endpoint exists.
