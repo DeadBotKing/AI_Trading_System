@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `a648cb0`, CI run `52075033569`)  
+**Last reconciled against repository:** 2026-12-27 (commit `4647d7f`, CI run `52076077031`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -43,7 +43,7 @@ Do not change a task to complete merely because its heading or design is documen
 ### 1.1 Agent 01 — Market Data Collector
 - [~] Audit MT5 connection lifecycle and terminal discovery.
 - [x] Audit account-mode and demo-identity verification.
-- [~] Audit broker symbol discovery and contract metadata.
+- [x] Audit broker symbol discovery and contract metadata.
 - [x] Audit Bid/Ask, ticks, OHLC bars, spread and available volume fields.
 - [~] Audit supported timeframe coverage and broker availability handling.
 - [~] Audit maximum available history retrieval and pagination/limits.
@@ -63,8 +63,10 @@ Do not change a task to complete merely because its heading or design is documen
 - Added `_validate_history_batch` at both fetch and persistence boundaries. It rejects mismatched broker symbol metadata, mismatched batch instrument/timeframe, mismatched bar identities, invalid limits, non-UTC timestamps, future-open-vs-availability timestamps, and non-chronological/duplicate rows before any DB write.
 - New tests: metadata-symbol mismatch, batch-envelope mismatch and bar-identity mismatch with zero database writes. Existing Agent 01 tests cover fetch failure/no partial persistence and pre-existing transaction fail-fast.
 - CI: each Windows Python version (3.11/3.12/3.13) completed **405 passed, 9 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. Dedicated PostgreSQL migrations/integration passed.
+- Broker contract metadata now has append-only observation history via Migration `0008_instrument_contract_history`, with canonical SHA-256 for new observations and `get_instrument_contract_as_of` for point-in-time retrieval. Repeated identical metadata does not create a new revision; changed metadata requires a strictly later UTC observation time.
+- PostgreSQL migration/append-only integration passed. CI run [52076077031](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076077031), commit `4647d7fa21503861ba221eeb3e21e1cd983cf795`: each Windows Python version completed **407 passed, 10 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed.
 
-**Still open in 1.1:** target-terminal discovery/reconnect/shutdown failure behavior; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; out-of-order-specific fault injection; collection-run metrics/audit logging; and historical contract-spec revisioning. In particular, `persist_symbol_metadata` currently updates the current `Instrument.contract_spec` in place; the existing `effective_to_utc` field is not yet used to preserve a temporal specification history. Do not treat this as complete for historical contract-sensitive backtests. CI uses mocked MT5 and does not commission the user's real terminal.
+**Still open in 1.1:** target-terminal discovery/reconnect/shutdown failure behavior; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; out-of-order-specific fault injection; and collection-run metrics/audit logging. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed. CI uses mocked MT5 and does not commission the user's real terminal.
 ### 1.2 Agent 02 — Quantitative Analysis
 - [ ] Audit point-in-time input selection and closed-bar policy.
 - [ ] Audit immutable dataset snapshots and content-hash verification.

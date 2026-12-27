@@ -1574,6 +1574,28 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - Terminal reconnect/shutdown failure handling, out-of-order fault injection and collection-run observability remain open.
 
 
+## B.51 Point-in-time broker contract specification history — 2026-12-27
+
+**Scope:** preserve broker-discovered symbol contract specifications as immutable, time-addressable observations rather than relying only on the mutable current `Instrument.contract_spec` snapshot.
+
+### Implementation
+- Added `InstrumentContractRevision` with instrument FK, revision number, broker symbol, base/quote currency, canonical contract-spec JSON, SHA-256, observation time, record time and source.
+- Added Alembic Migration `0008_instrument_contract_history`, including PostgreSQL append-only UPDATE/DELETE trigger and point-in-time index.
+- Existing instrument rows are backfilled as a `migration_snapshot` at migration time. The migration deliberately does not claim that the current contract spec was valid at the legacy `Instrument.effective_from_utc`; historical changes before migration cannot be reconstructed. Legacy backfill rows have a null stored SHA-256; the runtime can recompute their canonical hash for idempotency checks.
+- Updated `persist_symbol_metadata` to require UTC-aware observation time, append only when the canonical metadata hash changes, reject changed metadata with non-monotonic observation time, and retain the current `Instrument` row as a compatibility snapshot.
+- Added `get_instrument_contract_as_of` to retrieve the latest specification observed at or before a UTC boundary.
+
+### Automated evidence
+- SQLite tests verify no duplicate revision for repeated metadata, append of a changed contract, preservation of the old revision, as-of retrieval and rejection of naive timestamps.
+- PostgreSQL integration verifies Migration 0008, the new table/columns, and the append-only trigger rejecting UPDATE/DELETE.
+- CI run [52076077031](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076077031), commit `4647d7fa21503861ba221eeb3e21e1cd983cf795`: **407 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+
+### Remaining limitations
+- Contract observations begin at the migration snapshot for pre-existing instruments; no pre-migration contract history is inferred.
+- The current `Instrument.contract_spec` remains mutable for compatibility; point-in-time consumers must use `InstrumentContractRevision` / `get_instrument_contract_as_of`.
+- Actual broker metadata and observation cadence still require commissioning against the user's Alpari terminal. This does not close target MT5 validation or the full Agent 01 acceptance matrix.
+
+
 ---
 
 ## Living project completion checklist

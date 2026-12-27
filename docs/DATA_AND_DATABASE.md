@@ -181,3 +181,18 @@ Current history retrieval is bounded by both the caller's `max_bars` and the ter
 `persist_symbol_metadata` currently updates the current `Instrument.contract_spec` snapshot in place. Although `Instrument` has `effective_from_utc`/`effective_to_utc` fields, the current persistence path does not create append-only contract-spec revisions or use those effective bounds. Do not use the mutable current specification as a historical point-in-time contract specification in backtests until a versioned specification-history model and migration are implemented.
 
 CI evidence: [run 52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569), commit `a648cb00963e65111fae0ac7d5fd6a6ef91f6977`; 405 tests passed and 9 PostgreSQL-only tests skipped on each Windows Python version; the dedicated PostgreSQL integration job passed.
+
+
+## 16. Point-in-time broker contract specification history
+
+`Instrument.contract_spec` remains the current convenience snapshot for compatibility. It is not a historical source of truth because `persist_symbol_metadata` updates it when broker metadata changes. The authoritative point-in-time history is `instrument_contract_revisions` (ORM model `InstrumentContractRevision`), introduced by Alembic Migration `0008_instrument_contract_history`.
+
+Each observation stores the instrument FK, monotonic per-instrument revision number, broker symbol, base/quote currency, contract-spec JSON, SHA-256 of canonical metadata, `observed_at_utc`, `recorded_at_utc` and source. The PostgreSQL table has unique instrument/revision and instrument/observation-time constraints, a point-in-time index and an append-only trigger rejecting UPDATE/DELETE. New observations must have UTC-aware timestamps; changed metadata must be observed strictly after the prior revision. Identical metadata is idempotent and does not create a new revision.
+
+Use `get_instrument_contract_as_of(session, internal_symbol, as_of_utc=...)` to retrieve the latest contract specification observed no later than the requested UTC boundary. This is a knowledge-time boundary (when this system observed the broker specification), not a claim about the broker's exact effective time.
+
+### Legacy migration semantics
+
+Existing `instruments` rows are backfilled as one `migration_snapshot` at `CURRENT_TIMESTAMP` during Migration 0008. They are not backdated to `Instrument.effective_from_utc`, because the old implementation updated `contract_spec` in place and cannot prove when earlier changes occurred. These backfill rows have `contract_sha256 = NULL`; runtime hash comparison recomputes the canonical hash from their stored fields. Pre-migration contract changes are unrecoverable and must not be invented in historical backtests.
+
+CI evidence: [run 52076077031](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076077031), commit `4647d7fa21503861ba221eeb3e21e1cd983cf795`; 407 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; the dedicated PostgreSQL migration/append-only integration job passed.
