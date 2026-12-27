@@ -2617,7 +2617,7 @@ def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
         session.commit()
 
         assert len(result) == 1
-        assert result[0].assessment.schema_version == "1.0"
+        assert result[0].assessment.schema_version == "1.1"
         assert result[0].assessment.analysis_status == "abstained"
         assert result[0].assessment.abstention_reason == "llm_disabled"
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
