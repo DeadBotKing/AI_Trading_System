@@ -168,7 +168,11 @@ class NewsIntelligenceService:
                     span.strip() and span in summary for span in assessment.evidence_spans
                 )
                 cacheable = (
-                    assessment.analysis_status == "analyzed" and evidence_is_valid
+                    assessment.analysis_status == "analyzed"
+                    and assessment.schema_version == "1.1"
+                    and assessment.relevance is not None
+                    and assessment.materiality is not None
+                    and evidence_is_valid
                 ) or assessment.abstention_reason == "llm_disabled"
                 if cacheable and assessment.source_metadata_sha256 == metadata_hash:
                     results.append(PersistedNewsAssessment(revision.id, assessment, True))
