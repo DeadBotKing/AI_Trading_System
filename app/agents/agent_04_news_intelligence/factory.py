@@ -27,5 +27,6 @@ def build_news_intelligence_analyzer(
         model=settings.model,
         api_key=settings.api_key,
         timeout_seconds=settings.timeout_seconds,
+        max_response_bytes=settings.max_response_bytes,
     )
     return NewsIntelligenceAnalyzer(provider, model_version=settings.model)
