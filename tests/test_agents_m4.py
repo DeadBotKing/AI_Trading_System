@@ -3983,3 +3983,28 @@ def test_agent_4_reanalyzes_legacy_schema_1_assessment() -> None:
         assert provider.calls == 2
 
     engine.dispose()
+
+
+def test_agent_4_model_output_schema_excludes_persisted_provenance_fields() -> None:
+    from app.agents.agent_04_news_intelligence.analysis import (
+        NewsIntelligence,
+        NewsIntelligenceOutput,
+    )
+
+    output_schema = NewsIntelligenceOutput.model_json_schema()
+    output_properties = set(output_schema["properties"])
+    output_required = set(output_schema["required"])
+    persisted_properties = set(NewsIntelligence.model_json_schema()["properties"])
+
+    assert {"relevance", "materiality", "impact_magnitude"}.issubset(output_required)
+    assert {
+        "article_key",
+        "model_version",
+        "assessed_at_utc",
+        "source_reliability",
+        "source_metadata_sha256",
+        "confidence",
+    }.isdisjoint(output_properties)
+    assert {"article_key", "model_version", "assessed_at_utc"}.issubset(
+        persisted_properties
+    )
