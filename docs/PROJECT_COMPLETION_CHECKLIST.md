@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `36b0cc8`, CI run `52076817854`)  
+**Last reconciled against repository:** 2026-12-27 (commit `e58340c`, CI run `52077202781`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -48,7 +48,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Audit supported timeframe coverage and broker availability handling.
 - [~] Audit maximum available history retrieval and pagination/limits.
 - [x] Audit source time, receive time, broker time and UTC provenance.
-- [~] Audit duplicate, gap, stale, malformed and out-of-order data handling.
+- [x] Audit duplicate, gap, stale, malformed and out-of-order data handling.
 - [x] Audit append-only bar revisions and correction handling.
 - [x] Audit fetch-all-before-persist behavior and no-partial-persistence guarantees.
 - [x] Audit transaction boundaries; broker/network calls must not run inside caller-owned DB transactions.
@@ -68,8 +68,10 @@ Do not change a task to complete merely because its heading or design is documen
 - MT5 client lifecycle is covered for idempotent repeated `connect()`, identity revalidation on reads, invalidation of the connected state after read/guard failure, retryable shutdown failure, cleanup after a false/exceptional initialization result, and preservation of the original Demo safety exception when cleanup also fails.
 - Context-manager cleanup failures are attached as notes to the primary operation exception instead of masking it.
 - CI run [52076817854](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076817854), commit `36b0cc88ffafe32cd42fb4f200a3c69012fcebc6`: each Windows Python version completed **412 passed, 10 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration passed.
+- Added direct persistence-boundary tests for reversed bar order, duplicate bar timestamps, non-UTC bar timestamps and a returned history limit that differs from the caller request. Each malformed batch is rejected before any instrument or market-record row is written.
+- CI run [52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`: each Windows Python version completed **416 passed, 10 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration passed.
 
-**Still open in 1.1:** target-terminal path discovery and actual broker reconnect/restart commissioning; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; out-of-order-specific fault injection; and collection-run metrics/audit logging. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed. CI uses mocked MT5 and does not commission the user's real terminal.
+**Still open in 1.1:** target-terminal path discovery and actual broker reconnect/restart commissioning; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; and collection-run metrics/audit logging. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed. CI uses mocked MT5 and does not commission the user's real terminal.
 ### 1.2 Agent 02 — Quantitative Analysis
 - [ ] Audit point-in-time input selection and closed-bar policy.
 - [ ] Audit immutable dataset snapshots and content-hash verification.

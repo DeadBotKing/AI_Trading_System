@@ -1616,6 +1616,24 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - CI uses a mocked MT5 module. Actual terminal path discovery, Alpari terminal startup/restart, broker disconnect/reconnect, Windows service behavior and shutdown behavior on the target machine remain commissioning tasks.
 
 
+## B.53 MT5 history ordering and UTC-boundary fault injection — 2026-12-27
+
+**Scope:** prove that malformed history batches are rejected at the persistence boundary, even when they bypass the MT5 adapter's normalizer.
+
+### Automated coverage
+- Added a reversed-bar-order test; the persistence bridge rejects the batch as non-chronological before writing any instrument or market row.
+- Added a duplicate-open-timestamp test at the persistence boundary; duplicate rows are rejected before writes.
+- Added a non-UTC event-time test; local-offset timestamps are rejected rather than silently relabeled as UTC.
+- Added a requested-limit mismatch test; the fetched batch must report the same request limit supplied by the collector.
+- Each persistence rejection test asserts zero instrument and market-record rows after failure.
+
+### CI evidence
+- CI run [52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`: **416 passed, 10 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration passed.
+
+### Remaining limitations
+- Actual broker history depth, terminal Max bars setting, symbol/timeframe availability and any need for deeper paging still require target Alpari commissioning. Collection-run metrics/audit logging also remain open.
+
+
 ---
 
 ## Living project completion checklist

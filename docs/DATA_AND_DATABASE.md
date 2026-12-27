@@ -207,3 +207,10 @@ Shutdown is retryable. `close()` clears the verified-connected state before call
 The client remains read-only and Demo identity enforcement is unchanged. This code-level lifecycle coverage does not replace commissioning on the actual Windows/Alpari terminal, including executable path discovery, terminal restart, broker disconnect/reconnect, and real shutdown behavior.
 
 CI evidence: [run 52076817854](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52076817854), commit `36b0cc88ffafe32cd42fb4f200a3c69012fcebc6`; 412 tests passed and 10 PostgreSQL-only tests skipped on each Windows Python version; dedicated PostgreSQL migration/integration passed.
+
+
+## 18. History ordering and UTC fault-injection acceptance
+
+The history persistence boundary is tested independently of the MT5 adapter normalizer. It rejects reversed bar order, duplicate open timestamps, non-UTC event/availability timestamps, mismatched instrument/timeframe identities, and a `HistoryBatch.requested_max_bars` value that differs from the collector's request. The failure tests assert that no instrument or market-record rows are written before validation succeeds.
+
+This complements adapter-level tests for duplicate timestamps, malformed/non-finite OHLC values, live-candle exclusion, stale/future quotes, terminal/request limits and broker-time provenance. CI run [52077202781](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52077202781), commit `e58340c61771af7b469fe014e3df5b194b461f65`, passed 416 tests with 10 PostgreSQL-only skips on each Windows Python version; the dedicated PostgreSQL migration/integration job passed.
