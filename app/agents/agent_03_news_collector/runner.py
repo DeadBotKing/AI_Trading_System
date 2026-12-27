@@ -116,7 +116,7 @@ class NewsCollectorRunner:
                         NewsSourceFailure(
                             source_key=source.source_key,
                             error_type=type(exc).__name__,
-                            message=str(exc)[:500],
+                            message=_safe_failure_message(exc),
                         )
                     )
                     break
@@ -136,7 +136,7 @@ class NewsCollectorRunner:
                     NewsSourceFailure(
                         source_key=source.source_key,
                         error_type=type(exc).__name__,
-                        message=str(exc)[:500],
+                        message=_safe_failure_message(exc),
                     )
                 )
                 continue

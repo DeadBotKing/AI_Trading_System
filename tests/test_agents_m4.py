@@ -619,6 +619,8 @@ def test_agent_3_enforces_parse_size_and_entry_limits() -> None:
 
 
 def test_agent_3_does_not_expose_fetcher_exception_details() -> None:
+    from urllib.error import URLError
+
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
 
@@ -737,7 +739,6 @@ def test_agent_3_refuses_automated_fetch_for_manual_only_source() -> None:
 def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backoff() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
-    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -765,6 +766,43 @@ def test_agent_3_runner_retries_transient_transport_failures_with_bounded_backof
         assert calls == 3
         assert delays == [0.25, 0.5]
         assert len(session.scalars(select(NewsArticleRevision)).all()) == 1
+
+    engine.dispose()
+
+
+def test_agent_3_runner_respects_retry_after_header_delay() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.agents.agent_03_news_collector.service import TransientNewsFeedError
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    calls = 0
+    delays: list[float] = []
+
+    def retry_after_fetcher(
+        url: str, timeout: float, limit: int, hosts: tuple[str, ...]
+    ) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TransientNewsFeedError(
+                "temporary failure",
+                retry_after_seconds=2.5,
+            )
+        return _rss()
+
+    with Session(engine) as session:
+        batch = NewsCollectorRunner(session, NewsSourceRegistry((_news_config(),))).collect_all(
+            fetcher=retry_after_fetcher,
+            retry_attempts=1,
+            retry_backoff_seconds=0.25,
+            sleep_fn=delays.append,
+        )
+        session.commit()
+        assert (batch.attempted, batch.succeeded, batch.failed) == (1, 1, 0)
+        assert calls == 2
+        assert delays == [2.5]
 
     engine.dispose()
 
