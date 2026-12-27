@@ -383,6 +383,42 @@ def test_agent_4_abstains_when_evidence_is_not_present_in_article() -> None:
     assert result.evidence_spans == ()
 
 
+def test_agent_4_abstains_when_model_supplies_no_evidence_spans() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "event_category": "macro",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.1",
+                "expected_horizon": "unknown",
+                "source_reliability": "0.5",
+                "freshness": "1",
+                "uncertainty": "0.8",
+                "evidence_spans": [],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="local-test-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:no-evidence",
+        title="Headline",
+        text="Actual source text.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "evidence_validation_failed"
+    assert result.direction == "unknown"
+    assert result.evidence_spans == ()
+
+
 def test_agent_4_abstains_on_schema_invalid_model_output() -> None:
     class Provider:
         def analyze(
