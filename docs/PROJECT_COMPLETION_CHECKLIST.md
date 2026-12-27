@@ -125,7 +125,7 @@ Do not change a task to complete merely because its heading or design is documen
 ### 1.4 Agent 04 — News Intelligence
 - [~] Finalize the model-provider interface and local inference contract. The provider-neutral loopback adapter, strict response-size bound and configuration validation are implemented and CI-verified; target-runtime health, quality and latency validation remain open.
 - [~] Enforce database-level append-only protection for news_assessments. Migration 0009 and PostgreSQL UPDATE/DELETE regressions are added; the new migration is also included in both Ruff lint and format scopes. The Alembic revision identifier is constrained to 30 characters (within the 32-character version table limit), and CI scopes follow the final migration filename. The migration also creates the composite cache-lookup index on article_revision_id, model_version, created_at_utc and id; model metadata and PostgreSQL schema assertions are aligned. The first run identified two formatter-only line-wrap differences in the migration and PostgreSQL test; both are corrected. CI validation is pending.
-- [ ] Audit persisted article content integrity before any cache reuse.
+- [~] Audit persisted article content integrity before any cache reuse. Article content hashes are verified before cache lookup; cached analyzed results now also require non-empty evidence spans that match the exact stored summary. Regression coverage is added; CI validation is pending.
 - [~] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence now produces an explicit abstention, with regression coverage. Full CI validation is pending.
 - [ ] Audit sentiment, event type, affected instruments and impact direction.
 - [ ] Audit relevance, materiality, confidence and uncertainty fields.
@@ -133,7 +133,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Audit structured output schema and invalid-output rejection.
 - [ ] Audit abstention behavior when evidence/model is unavailable.
 - [ ] Audit transient failure retry and cache eligibility rules.
-- [ ] Audit deterministic caching, model/version provenance and audit records.
+- [~] Audit deterministic caching, model/version provenance and audit records. Cache identity remains revision + model version + source metadata hash; evidence-invalid analyzed results are recomputed instead of reused. Full lifecycle audit remains in progress.
 - [ ] Audit concurrent assessment serialization and idempotency.
 - [ ] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests.
 
