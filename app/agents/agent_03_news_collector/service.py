@@ -184,7 +184,9 @@ def persist_articles(
             or article.provider != config.provider
             or article.source_context != expected_source_context
         ):
-            raise ValueError("collected article source provenance does not match its registry config")
+            raise ValueError(
+                "collected article source provenance does not match its registry config"
+            )
         candidate = NewsArticleContentV2(
             article_key=article.article_key,
             revision_no=1,
