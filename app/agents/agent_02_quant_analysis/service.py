@@ -52,6 +52,34 @@ def _database_timestamp_to_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _legacy_record_manifest(record: MarketRecord) -> dict[str, Any]:
+    """Recreate the pre-market-member-v1 Agent 02 snapshot manifest for old runs."""
+    content = {
+        "record_key": record.record_key,
+        "revision_no": record.revision_no,
+        "record_kind": record.record_kind,
+        "instrument": record.instrument,
+        "timeframe": record.timeframe,
+        "event_time_utc": _database_timestamp_to_utc(record.event_time_utc).isoformat(),
+        "available_at_utc": _database_timestamp_to_utc(record.available_at_utc).isoformat(),
+        "open": str(record.open) if record.open is not None else None,
+        "high": str(record.high) if record.high is not None else None,
+        "low": str(record.low) if record.low is not None else None,
+        "close": str(record.close) if record.close is not None else None,
+        "volume": str(record.volume) if record.volume is not None else None,
+        "tick_volume": record.tick_volume,
+        "spread_points": record.spread_points,
+        "source": record.source,
+        "quality_flags": record.quality_flags,
+        "source_metadata": record.source_metadata,
+    }
+    return {
+        "domain": "market",
+        "record_id": f"{record.record_key}:{record.revision_no}",
+        "content_hash": canonical_sha256(content),
+    }
+
+
 def _json_feature_values(features: QuantFeatureSet) -> dict[str, Any]:
     values = {
         key: str(value) if isinstance(value, Decimal) else value
@@ -176,6 +204,7 @@ class QuantAnalysisService:
         support_resistance_window: int = 20,
         availability_mode: MarketAvailabilityMode = "observed",
         replay_delay: timedelta = timedelta(seconds=2),
+        snapshot_manifest_version: str | None = "market-member-v1",
     ) -> PersistedQuantAnalysis:
         """Persist a feature set linked to a hash-verified immutable market snapshot.
 
@@ -197,20 +226,24 @@ class QuantAnalysisService:
             as_of_utc=as_of_utc,
             support_resistance_window=support_resistance_window,
         )
+        if snapshot_manifest_version not in (None, "market-member-v1"):
+            raise ValueError("unsupported Agent 02 snapshot manifest version")
         query_spec: dict[str, Any] = {
             "agent": "agent_02_quant_analysis",
-            "manifest_version": "market-member-v1",
             "instrument": instrument,
             "timeframe": timeframe.value,
             "availability_mode": availability_mode,
             "replay_delay_seconds": (
                 replay_delay.total_seconds()
-                if availability_mode == "bar_close_replay"
+                if snapshot_manifest_version is None
+                or availability_mode == "bar_close_replay"
                 else 0.0
             ),
             "support_resistance_window": support_resistance_window,
             "feature_version": FEATURE_VERSION,
         }
+        if snapshot_manifest_version is not None:
+            query_spec["manifest_version"] = snapshot_manifest_version
         snapshot_identity = canonical_sha256(
             {"as_of_utc": as_of_utc.isoformat(), "query_spec": query_spec}
         )
@@ -218,7 +251,14 @@ class QuantAnalysisService:
             snapshot_key=f"quant:{snapshot_identity}",
             as_of_utc=as_of_utc,
             query_spec=query_spec,
-            members=[market_record_snapshot_member(record) for record in records],
+            members=[
+                (
+                    _legacy_record_manifest(record)
+                    if snapshot_manifest_version is None
+                    else market_record_snapshot_member(record)
+                )
+                for record in records
+            ],
         )
         feature_values = _json_feature_values(features)
         existing = self._session.scalar(

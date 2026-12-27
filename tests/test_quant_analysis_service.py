@@ -439,6 +439,57 @@ def test_quant_service_snapshot_manifest_uses_shared_market_member_contract() ->
     engine.dispose()
 
 
+def test_quant_service_reuses_legacy_agent_02_snapshot_identity_for_agent_06() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 12, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"legacy-manifest-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=12 - 5 * index),
+                    available_at_utc=as_of - timedelta(minutes=7 - 5 * index),
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close=f"1.100{index}",
+                    source="fixture",
+                    quality_flags=[],
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index in range(2)
+            ]
+        )
+        session.commit()
+        service = QuantAnalysisService(session)
+        legacy = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+            snapshot_manifest_version=None,
+        )
+        repeated = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+            snapshot_manifest_version=None,
+        )
+        session.commit()
+        snapshot = session.get(DatasetSnapshot, legacy.snapshot_id)
+        assert snapshot is not None
+        assert "manifest_version" not in snapshot.query_spec
+        assert snapshot.query_spec["replay_delay_seconds"] == 2.0
+        assert all(":" in member["record_id"] for member in snapshot.member_manifest)
+        assert legacy.snapshot_id == repeated.snapshot_id
+        assert legacy.feature_set_id == repeated.feature_set_id
+    engine.dispose()
+
+
 def test_quant_service_rejects_quality_flagged_closed_bar() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)

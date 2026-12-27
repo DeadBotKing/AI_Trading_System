@@ -170,6 +170,7 @@ class Agent05Agent06Pipeline:
             support_resistance_window=support_window,
             availability_mode=availability_mode,
             replay_delay=timedelta(seconds=float(replay_seconds)),
+            snapshot_manifest_version=query_spec.get("manifest_version"),
         )
         if (
             verified.snapshot_id != analysis.snapshot_id
