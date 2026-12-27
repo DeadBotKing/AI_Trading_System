@@ -126,7 +126,7 @@ def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
 
     assert article.summary == "Policy rate remains unchanged."
     expected = hashlib.sha256(
-        f"{article.title}\n{article.summary}".encode("utf-8")
+        f"{article.title}\n{article.summary}".encode()
     ).hexdigest()
     assert article.content_hash == expected
 
