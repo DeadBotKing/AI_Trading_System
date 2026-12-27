@@ -21,7 +21,7 @@ from app.agents.agent_03_news_collector.rss import (
 )
 from app.data.models import NewsArticleRevision, NewsSource
 from app.data.repositories import DuplicateRecord, NewsRepository
-from app.domain.contracts import NewsArticleContent
+from app.domain.contracts import NewsArticleContentV2, NewsSourceProvenance
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +169,35 @@ def persist_articles(
     if not config.provider.strip() or len(config.provider) > 128:
         raise ValueError("provider must contain 1..128 characters")
 
+    expected_source_context = NewsSourceProvenance(
+        source_key=config.source_key,
+        provider=config.provider,
+        terms_reference=config.terms_reference,
+        source_kind=config.source_kind,
+        access_mode=config.access_mode,
+        trust_basis=config.trust_basis,
+        reliability_calibration="uncalibrated",
+    )
+    for article in articles:
+        if (
+            article.source_key != config.source_key
+            or article.provider != config.provider
+            or article.source_context != expected_source_context
+        ):
+            raise ValueError("collected article source provenance does not match its registry config")
+        candidate = NewsArticleContentV2(
+            article_key=article.article_key,
+            revision_no=1,
+            title=article.title,
+            summary=article.summary,
+            url=article.url,
+            language=article.language,
+            published_at_utc=article.published_at_utc,
+            source_context=article.source_context,
+        )
+        if candidate.content_sha256 != article.content_hash:
+            raise ValueError("collected article content hash does not match its v2 contract")
+
     source_metadata = {
         "source_kind": config.source_kind,
         "access_mode": config.access_mode,
@@ -214,13 +243,15 @@ def persist_articles(
                         "out-of-order news revision arrived after a newer revision was persisted"
                     )
             revision_no = 1 if latest is None else latest.revision_no + 1
-            content_payload = NewsArticleContent(
+            content_payload = NewsArticleContentV2(
                 article_key=article.article_key,
                 revision_no=revision_no,
                 title=article.title,
                 summary=article.summary,
-                provider=article.provider,
-                source_kind=config.source_kind,
+                url=article.url,
+                language=article.language,
+                published_at_utc=article.published_at_utc,
+                source_context=article.source_context,
             ).model_dump(mode="json")
             content = json.dumps(
                 content_payload,

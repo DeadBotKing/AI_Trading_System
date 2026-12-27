@@ -19,7 +19,7 @@ from app.agents.agent_04_news_intelligence.analysis import (
 )
 from app.data.models import NewsArticleRevision, NewsAssessment, NewsSource
 from app.data.point_in_time import PointInTimeDataService
-from app.domain.contracts import NewsArticleContent
+from app.domain.contracts import NewsArticleContent, NewsArticleContentV2
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +80,7 @@ class NewsIntelligenceService:
                 if source is not None and isinstance(source.reliability_metadata, dict)
                 else {}
             )
-            source_context: dict[str, Any] = {
+            legacy_source_context: dict[str, Any] = {
                 "source_key": source.source_key if source is not None else "unknown",
                 "provider": source.provider if source is not None else "unknown",
                 "terms_reference": source.terms_reference if source is not None else "",
@@ -100,23 +100,57 @@ class NewsIntelligenceService:
                 raise ValueError("stored news content is not valid JSON") from exc
             if not isinstance(content, dict):
                 raise ValueError("stored news content must be an object")
-            try:
-                article_content = NewsArticleContent.model_validate(content)
-            except ValidationError as exc:
+            schema_version = content.get("schema_version", "1.0")
+            if schema_version == "1.0":
+                try:
+                    article_content = NewsArticleContent.model_validate(content)
+                except ValidationError as exc:
+                    raise ValueError(
+                        "stored news content does not match the supported schema version"
+                    ) from exc
+                if (
+                    article_content.article_key is not None
+                    and article_content.article_key != revision.article_key
+                ) or (
+                    article_content.revision_no is not None
+                    and article_content.revision_no != revision.revision_no
+                ):
+                    raise ValueError("stored news content identity does not match article revision")
+                title = article_content.title
+                summary = article_content.summary
+                stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
+                source_context = legacy_source_context
+            elif schema_version == "2.0":
+                try:
+                    article_content_v2 = NewsArticleContentV2.model_validate(content)
+                except ValidationError as exc:
+                    raise ValueError(
+                        "stored news content does not match the supported schema version"
+                    ) from exc
+                if (
+                    article_content_v2.article_key != revision.article_key
+                    or article_content_v2.revision_no != revision.revision_no
+                ):
+                    raise ValueError("stored news content identity does not match article revision")
+                if (
+                    article_content_v2.url != revision.url
+                    or article_content_v2.language != revision.language
+                    or article_content_v2.published_at_utc != _utc(revision.published_at_utc)
+                ):
+                    raise ValueError("stored news metadata does not match article revision")
+                if (
+                    article_content_v2.source_context.source_key
+                    != revision.article_key.split(":", maxsplit=1)[0]
+                ):
+                    raise ValueError("stored news source context does not match article identity")
+                title = article_content_v2.title
+                summary = article_content_v2.summary
+                stored_content_hash = article_content_v2.content_sha256
+                source_context = article_content_v2.source_context.model_dump(mode="json")
+            else:
                 raise ValueError(
                     "stored news content does not match the supported schema version"
-                ) from exc
-            if (
-                article_content.article_key is not None
-                and article_content.article_key != revision.article_key
-            ) or (
-                article_content.revision_no is not None
-                and article_content.revision_no != revision.revision_no
-            ):
-                raise ValueError("stored news content identity does not match article revision")
-            title = article_content.title
-            summary = article_content.summary
-            stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
+                )
             if stored_content_hash != revision.content_hash:
                 raise ValueError("stored news content hash does not match article revision")
 

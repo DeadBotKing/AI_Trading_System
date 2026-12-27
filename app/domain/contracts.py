@@ -1,7 +1,10 @@
 """Immutable, versioned contracts shared by agents."""
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from urllib.parse import urlsplit
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -51,6 +54,80 @@ class NewsArticleContent(ContractModel):
     summary: str
     provider: str = Field(default="unknown", min_length=1, max_length=128)
     source_kind: str = Field(default="news", min_length=1, max_length=64)
+
+
+class NewsSourceProvenance(ContractModel):
+    """Immutable source terms/trust metadata captured with one article revision."""
+
+    source_key: str = Field(min_length=1, max_length=128)
+    provider: str = Field(min_length=1, max_length=128)
+    terms_reference: str = Field(min_length=1, max_length=2048)
+    source_kind: str = Field(min_length=1, max_length=64)
+    access_mode: str = Field(min_length=1, max_length=64)
+    trust_basis: str = Field(min_length=1, max_length=64)
+    reliability_calibration: str = Field(default="uncalibrated", min_length=1, max_length=64)
+
+    @field_validator("terms_reference")
+    @classmethod
+    def terms_reference_must_be_https(cls, value: str) -> str:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() != "https"
+            or parsed.hostname is None
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise ValueError("terms_reference must be an absolute HTTPS URL without credentials")
+        return value
+
+
+class NewsArticleContentV2(ContractModel):
+    """Agent 3 → Agent 4 article and source-provenance snapshot."""
+
+    schema_version: Literal["2.0"] = "2.0"
+    article_key: str = Field(min_length=1, max_length=256)
+    revision_no: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=1024)
+    summary: str = Field(max_length=20000)
+    url: str | None = Field(default=None, max_length=4096)
+    language: str | None = Field(default=None, max_length=32)
+    published_at_utc: datetime
+    source_context: NewsSourceProvenance
+
+    @field_validator("published_at_utc")
+    @classmethod
+    def published_time_must_be_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(value):
+            raise ValueError("published_at_utc must be UTC-aware")
+        return value
+
+    @field_validator("url")
+    @classmethod
+    def article_url_must_be_absolute_https(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() != "https"
+            or parsed.hostname is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.fragment
+        ):
+            raise ValueError("article URL must be canonical absolute HTTPS without credentials or fragment")
+        return value
+
+    @property
+    def content_sha256(self) -> str:
+        """Hash article text, public metadata and the immutable source context."""
+        payload = self.model_dump(mode="json", exclude={"article_key", "revision_no"})
+        encoded = json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
 
 
 class MarketQuote(ContractModel):

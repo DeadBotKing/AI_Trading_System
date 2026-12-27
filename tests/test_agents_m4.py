@@ -171,8 +171,65 @@ def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
     )[0]
 
     assert article.summary == "Policy rate remains unchanged."
-    expected = hashlib.sha256(f"{article.title}\n{article.summary}".encode()).hexdigest()
+    from app.domain.contracts import NewsArticleContentV2
+
+    expected = NewsArticleContentV2(
+        article_key=article.article_key,
+        revision_no=1,
+        title=article.title,
+        summary=article.summary,
+        url=article.url,
+        language=article.language,
+        published_at_utc=article.published_at_utc,
+        source_context=article.source_context,
+    ).content_sha256
     assert article.content_hash == expected
+
+
+
+def test_agent_03_metadata_only_article_correction_creates_new_revision() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    first_ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    second_ingested = first_ingested + timedelta(minutes=1)
+    first_payload = _rss()
+    second_payload = first_payload.replace(
+        b"https://news.example.test/story/1",
+        b"https://news.example.test/story/2",
+    ).replace(b"10:00:00", b"10:01:00")
+
+    with Session(engine) as session:
+        first = ingest_feed(
+            session,
+            _news_config(),
+            first_payload,
+            ingested_at_utc=first_ingested,
+        )
+        session.commit()
+        second = ingest_feed(
+            session,
+            _news_config(),
+            second_payload,
+            ingested_at_utc=second_ingested,
+        )
+        session.commit()
+
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert first.inserted == 1
+        assert second.inserted == 0
+        assert second.revisions == 1
+        assert [row.revision_no for row in revisions] == [1, 2]
+        assert revisions[0].content_hash != revisions[1].content_hash
+        first_payload_data = json.loads(revisions[0].content_reference)
+        second_payload_data = json.loads(revisions[1].content_reference)
+        assert first_payload_data["title"] == second_payload_data["title"]
+        assert first_payload_data["summary"] == second_payload_data["summary"]
+        assert first_payload_data["url"] != second_payload_data["url"]
+        assert first_payload_data["published_at_utc"] != second_payload_data["published_at_utc"]
+
+    engine.dispose()
 
 
 def test_agent_3_uses_stable_rss_guid_when_headline_changes() -> None:
@@ -1029,10 +1086,11 @@ def test_agent_1_ingestion_flows_into_agent_2_point_in_time_analysis() -> None:
     engine.dispose()
 
 
-def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_source_metadata_cache(
+def test_agent_3_to_agent_4_uses_immutable_source_metadata_per_revision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import json
+    from dataclasses import replace
     from typing import Any
 
     from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
@@ -1079,6 +1137,7 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     ingested_at = datetime(2026, 12, 24, 10, 5, tzinfo=UTC)
+    revised_at = ingested_at + timedelta(minutes=5)
 
     with Session(engine) as session:
         ingestion = ingest_feed(
@@ -1128,19 +1187,49 @@ def test_agent_3_to_agent_4_persists_local_model_assessment_and_invalidates_sour
         }
         session.commit()
 
+        # Mutating the current source row cannot rewrite the provenance already
+        # frozen into revision 1, so its assessment remains cacheable.
         refreshed = service.analyze_available(as_of_utc=ingested_at)
         session.commit()
-
-        assessments = session.scalars(select(NewsAssessment).order_by(NewsAssessment.id)).all()
         assert len(refreshed) == 1
-        assert refreshed[0].reused_existing is False
-        assert refreshed[0].assessment.source_trust_basis == "primary_official"
+        assert refreshed[0].reused_existing is True
+        assert refreshed[0].assessment.source_trust_basis == "unrated"
+        assert calls == 1
+
+        updated_config = replace(
+            _news_config(),
+            trust_basis="primary_official",
+            terms_reference="https://news.example.test/terms/primary",
+        )
+        revised_ingestion = ingest_feed(
+            session,
+            updated_config,
+            _rss(),
+            ingested_at_utc=revised_at,
+        )
+        session.commit()
+        assert revised_ingestion.inserted == 0
+        assert revised_ingestion.revisions == 1
+
+        revised = service.analyze_available(as_of_utc=revised_at)
+        session.commit()
+        assessments = session.scalars(select(NewsAssessment).order_by(NewsAssessment.id)).all()
+        revisions = session.scalars(
+            select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
+        ).all()
+        assert len(revised) == 1
+        assert revised[0].assessment.source_trust_basis == "primary_official"
+        assert revised[0].reused_existing is False
+        assert len(revisions) == 2
         assert len(assessments) == 2
-        assert assessments[-1].assessment["source_trust_basis"] == "primary_official"
         assert calls == 2
 
-    engine.dispose()
+        original_payload = json.loads(revisions[0].content_reference)
+        revised_payload = json.loads(revisions[1].content_reference)
+        assert original_payload["source_context"]["trust_basis"] == "unrated"
+        assert revised_payload["source_context"]["trust_basis"] == "primary_official"
 
+    engine.dispose()
 
 def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     class Provider:
@@ -1575,11 +1664,11 @@ def test_agent_4_retries_transient_model_unavailability_instead_of_caching_abste
 def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import hashlib
     import json
 
     from app.agents.agent_03_news_collector.service import persist_articles
     from app.data.repositories import DuplicateRecord, NewsRepository
+    from app.domain.contracts import NewsArticleContentV2
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -1611,9 +1700,17 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
             if not competing_inserted:
                 competing_inserted = True
                 competing_summary = "Concurrent correction from another worker."
-                competing_hash = hashlib.sha256(
-                    f"{corrected_articles[0].title}\n{competing_summary}".encode()
-                ).hexdigest()
+                competing_content = NewsArticleContentV2(
+                    article_key=corrected_articles[0].article_key,
+                    revision_no=2,
+                    title=corrected_articles[0].title,
+                    summary=competing_summary,
+                    url=corrected_articles[0].url,
+                    language=corrected_articles[0].language,
+                    published_at_utc=corrected_articles[0].published_at_utc,
+                    source_context=corrected_articles[0].source_context,
+                )
+                competing_hash = competing_content.content_sha256
                 competing = NewsArticleRevision(
                     article_key=corrected_articles[0].article_key,
                     revision_no=2,
@@ -1626,12 +1723,7 @@ def test_agent_3_concurrent_distinct_revision_is_not_misclassified_unchanged(
                     content_hash=competing_hash,
                     status="active",
                     content_reference=json.dumps(
-                        {
-                            "title": corrected_articles[0].title,
-                            "summary": competing_summary,
-                            "provider": corrected_articles[0].provider,
-                            "source_kind": "news",
-                        },
+                        competing_content.model_dump(mode="json"),
                         ensure_ascii=False,
                         sort_keys=True,
                         separators=(",", ":"),
@@ -2038,11 +2130,16 @@ def test_agent_03_persists_versioned_article_content_contract() -> None:
         assert revision is not None
         assert revision.content_reference is not None
         payload = json.loads(revision.content_reference)
-        assert payload["schema_version"] == "1.0"
+        assert payload["schema_version"] == "2.0"
         assert payload["article_key"] == revision.article_key
         assert payload["revision_no"] == revision.revision_no
         assert payload["title"] == "Central bank statement"
         assert payload["summary"] == "Policy rate remains unchanged."
+        assert payload["source_context"]["source_key"] == "fixture"
+        assert payload["source_context"]["trust_basis"] == "unrated"
+        from app.domain.contracts import NewsArticleContentV2
+
+        assert NewsArticleContentV2.model_validate(payload).content_sha256 == revision.content_hash
 
     engine.dispose()
 
@@ -2050,7 +2147,7 @@ def test_agent_03_persists_versioned_article_content_contract() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("schema_version", "2.0", "supported schema version"),
+        ("schema_version", "3.0", "supported schema version"),
         ("article_key", "fixture:wrong-article", "identity does not match"),
         ("revision_no", 2, "identity does not match"),
     ],

@@ -154,14 +154,16 @@ The model-generated numeric source-reliability estimate is not trusted as calibr
 
 ## 14. Versioned Agent 3 → Agent 4 article-content contract
 
-Agent 3 persists each immutable article revision with a validated `NewsArticleContent` Pydantic contract. Contract v1 contains:
-- `schema_version = "1.0"`;
-- `article_key` and `revision_no`, which bind the JSON payload to the immutable `NewsArticleRevision` row;
-- `title`, `summary`, `provider` and `source_kind`.
+Agent 3 now writes immutable article revisions with `NewsArticleContentV2`:
+- `schema_version = "2.0"`, plus the exact `article_key` and `revision_no`;
+- normalized `title` and `summary`, canonical HTTPS `url`, `language` and `published_at_utc`;
+- a frozen `source_context` containing source key, provider, terms reference, source kind, access mode, trust basis and reliability-calibration status.
 
-Agent 4 validates the payload against the supported v1 schema and checks any embedded article identity/revision against the database row. It then recomputes SHA-256 from the canonical title/newline/summary pair and compares it with the immutable row's `content_hash`. All of these checks happen before the assessment cache is consulted. Unsupported schema versions, mismatched article identity/revision, malformed payloads and hash mismatches fail closed; a cached assessment cannot conceal tampered source content.
+The v2 `content_hash` is SHA-256 over canonical JSON of the article text, article metadata and frozen source context (excluding only the row identity fields). Therefore a metadata-only correction—such as a changed article URL/publication timestamp or source terms/trust configuration—creates a new immutable revision even when title and summary are unchanged. Ingestion time is intentionally excluded so repeated polling of unchanged content remains idempotent.
 
-Backward compatibility is deliberate: legacy JSON payloads containing only title and summary (and no explicit schema/identity metadata) are interpreted as legacy v1 with default provider/source-kind metadata. New Agent 3 writes always include the explicit version and revision identity. `NewsIntelligence` assessment output also carries schema version v1; unsupported model output versions are rejected by the structured Pydantic contract. Model version and source-metadata hash remain separate cache dimensions.
+Agent 4 validates the v2 contract, checks its article identity and metadata against the immutable `NewsArticleRevision` row, recomputes the full canonical hash, and uses the frozen source context for analysis/cache identity. Changes to the mutable current `NewsSource` row cannot rewrite the trust/terms context of an older v2 revision. All integrity checks happen before cache lookup. Unsupported versions, mismatched identity/metadata and hash mismatches fail closed.
+
+Backward compatibility is deliberate: explicit v1 payloads and legacy JSON payloads containing only title and summary remain readable with the historical title/newline/summary hash and current-source metadata fallback. Their original source-provenance history cannot be reconstructed retroactively. New Agent 3 writes always use v2. `NewsIntelligence` assessment output remains schema version v1; unsupported model output versions are rejected. Model version and per-revision source-metadata hash remain separate cache dimensions.
 
 Automated acceptance covers new v1 serialization, unsupported-version rejection, mismatched identity/revision rejection, legacy-v1 reads, hash integrity, successful analysis/cache reuse, transient-model restart recovery and point-in-time article corrections. CI run [52074157753](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52074157753) passed with 402 tests on each supported Windows Python version and a successful PostgreSQL integration job. This is code-level validation; it does not replace target local-model or MT5 commissioning.
 

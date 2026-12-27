@@ -8,7 +8,11 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlparse
+from urllib.parse import urlsplit, urlunsplit
+
+from pydantic import ValidationError
+
+from app.domain.contracts import NewsArticleContentV2, NewsSourceProvenance
 
 
 class NewsFeedError(ValueError):
@@ -40,12 +44,47 @@ class CollectedNewsArticle:
     published_at_utc: datetime
     ingested_at_utc: datetime
     content_hash: str
+    source_context: NewsSourceProvenance
 
 
 def _utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise NewsFeedError("publication timestamp must include a timezone")
     return value.astimezone(UTC)
+
+
+def _normalize_https_url(value: str) -> str:
+    parsed = urlsplit(value.strip())
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise NewsFeedError("URL contains an invalid port") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or parsed.hostname is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or (port is not None and port != 443)
+    ):
+        raise NewsFeedError("URL must be absolute HTTPS without credentials or fragment")
+    try:
+        hostname = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    except UnicodeError as exc:
+        raise NewsFeedError("URL host is invalid") from exc
+    if not hostname:
+        raise NewsFeedError("URL host is invalid")
+    return urlunsplit(("https", hostname, parsed.path or "/", parsed.query, ""))
+
+
+def _normalize_host(value: str) -> str:
+    try:
+        host = value.strip().encode("idna").decode("ascii").lower().rstrip(".")
+    except UnicodeError as exc:
+        raise NewsFeedError("allowlisted host is invalid") from exc
+    if not host or any(character in host for character in "/:@?#"):
+        raise NewsFeedError("allowlisted host is invalid")
+    return host
 
 
 def _text(element: ET.Element, *names: str) -> str:
@@ -82,14 +121,25 @@ def parse_feed(
         raise NewsFeedError("source is not approved for automated RSS ingestion")
     if not config.source_key.strip() or not config.provider.strip():
         raise NewsFeedError("source identity and provider are required")
-    parsed_url = urlparse(config.feed_url)
-    allowed = {host.lower() for host in config.allowed_hosts}
-    if parsed_url.scheme != "https" or not parsed_url.hostname:
-        raise NewsFeedError("news feeds must use HTTPS")
-    if parsed_url.hostname.lower() not in allowed:
+    canonical_feed_url = _normalize_https_url(config.feed_url)
+    parsed_url = urlsplit(canonical_feed_url)
+    allowed = {_normalize_host(host) for host in config.allowed_hosts}
+    if parsed_url.hostname is None or parsed_url.hostname not in allowed:
         raise NewsFeedError("feed host is not allowlisted")
     if not config.terms_reference.strip():
         raise NewsFeedError("source terms reference is required")
+    try:
+        source_context = NewsSourceProvenance(
+            source_key=config.source_key,
+            provider=config.provider,
+            terms_reference=config.terms_reference,
+            source_kind=config.source_kind,
+            access_mode=config.access_mode,
+            trust_basis=config.trust_basis,
+            reliability_calibration="uncalibrated",
+        )
+    except ValidationError as exc:
+        raise NewsFeedError("source provenance does not match the supported contract") from exc
     try:
         root = ET.fromstring(payload)
     except ET.ParseError as exc:
@@ -100,8 +150,10 @@ def parse_feed(
     entries = root.findall("{*}entry") if atom else root.findall("./channel/item")
     articles: list[CollectedNewsArticle] = []
     for item in entries:
-        title = _text(item, "{*}title", "title")
-        summary = _text(item, "{*}summary", "{*}description", "description")
+        title = re.sub(r"\s+", " ", _text(item, "{*}title", "title")).strip()
+        summary = re.sub(
+            r"\s+", " ", _text(item, "{*}summary", "{*}description", "description")
+        ).strip()
         published = _text(item, "{*}published", "{*}updated", "pubDate", "date")
         published_at = _publication_time(published)
         if published_at > ingested:
@@ -112,32 +164,43 @@ def parse_feed(
             raw_url = link_node.attrib.get("href") or link_node.text or ""
             url = raw_url.strip() or None
         if url:
-            article_url = urlparse(url)
-            if article_url.scheme != "https" or article_url.hostname is None:
-                raise NewsFeedError("article links must use an absolute HTTPS URL")
+            url = _normalize_https_url(url)
         language = item.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
+        language = language.strip() if language and language.strip() else None
         stable_identity = _text(item, "{*}id", "id", "guid")
+        if stable_identity.lower().startswith("https://"):
+            stable_identity = _normalize_https_url(stable_identity)
         identity = (stable_identity or url or title).strip()
         if not identity or not title:
             raise NewsFeedError("feed item requires a title and stable identity")
-        # Persist and hash the exact same normalized summary. Agent 4 verifies
-        # the immutable stored title/summary pair before analysis or cache reuse.
-        normalized_summary = re.sub(r"\s+", " ", summary)
-        digest = hashlib.sha256((title + "\n" + normalized_summary).encode("utf-8")).hexdigest()
         key_digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         key = f"{config.source_key}:{key_digest}"
+        try:
+            article_contract = NewsArticleContentV2(
+                article_key=key,
+                revision_no=1,
+                title=title,
+                summary=summary,
+                url=url,
+                language=language,
+                published_at_utc=published_at,
+                source_context=source_context,
+            )
+        except ValidationError as exc:
+            raise NewsFeedError("article does not match the supported v2 contract") from exc
         articles.append(
             CollectedNewsArticle(
                 article_key=key,
                 source_key=config.source_key,
                 provider=config.provider,
                 title=title,
-                summary=normalized_summary,
+                summary=summary,
                 url=url,
                 language=language,
                 published_at_utc=published_at,
                 ingested_at_utc=ingested,
-                content_hash=digest,
+                content_hash=article_contract.content_sha256,
+                source_context=source_context,
             )
         )
     return tuple(articles)
