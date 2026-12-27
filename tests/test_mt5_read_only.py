@@ -978,6 +978,7 @@ def test_history_persistence_rejects_bar_identity_mismatch_before_database_write
 
     engine.dispose()
 
+
 def test_contract_spec_revisions_are_idempotent_and_point_in_time() -> None:
     from dataclasses import replace
 
@@ -1012,12 +1013,8 @@ def test_contract_spec_revisions_are_idempotent_and_point_in_time() -> None:
         before_first = get_instrument_contract_as_of(
             session, "EURUSD", as_of_utc=first_seen - timedelta(seconds=1)
         )
-        at_original = get_instrument_contract_as_of(
-            session, "EURUSD", as_of_utc=repeated_seen
-        )
-        at_changed = get_instrument_contract_as_of(
-            session, "EURUSD", as_of_utc=changed_seen
-        )
+        at_original = get_instrument_contract_as_of(session, "EURUSD", as_of_utc=repeated_seen)
+        at_changed = get_instrument_contract_as_of(session, "EURUSD", as_of_utc=changed_seen)
         assert before_first is None
         assert at_original is not None and at_original.revision_no == 1
         assert at_changed is not None and at_changed.revision_no == 2

@@ -48,9 +48,7 @@ class Instrument(Base):
 class InstrumentContractRevision(Base):
     __tablename__ = "instrument_contract_revisions"
     __table_args__ = (
-        UniqueConstraint(
-            "instrument_id", "revision_no", name="uq_instrument_contract_revision"
-        ),
+        UniqueConstraint("instrument_id", "revision_no", name="uq_instrument_contract_revision"),
         UniqueConstraint(
             "instrument_id", "observed_at_utc", name="uq_instrument_contract_observed_at"
         ),

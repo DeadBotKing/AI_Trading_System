@@ -120,9 +120,7 @@ def test_postgres_instrument_contract_revisions_are_append_only() -> None:
         original_hash = revision.contract_sha256
         with pytest.raises(DBAPIError):
             session.execute(
-                text(
-                    "UPDATE instrument_contract_revisions SET source='mutated' WHERE id=:id"
-                ),
+                text("UPDATE instrument_contract_revisions SET source='mutated' WHERE id=:id"),
                 {"id": revision.id},
             )
             session.commit()
