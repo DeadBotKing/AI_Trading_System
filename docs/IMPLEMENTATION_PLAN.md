@@ -1815,3 +1815,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The code and regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.63 Agent 03 runner test Ruff cleanup — 2026-12-27
+
+**Scope:** resolve the lint findings revealed after the dedicated runner test module was added to CI's explicit Ruff scope.
+
+### Finding and correction
+- The first CI run with the expanded Ruff scope correctly identified unsorted imports and an unnecessary default UTF-8 encode call in the runner test fixture.
+- Reordered imports to the repository's Ruff/isort convention and expressed the XML fixture directly as bytes literals.
+- No production behavior changed in this cleanup.
+
+### Validation status
+- Ruff findings are corrected on main. A complete CI run against the current head is pending.
