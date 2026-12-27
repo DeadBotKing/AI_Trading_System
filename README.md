@@ -23,30 +23,27 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 
 ## Documents
 
-0. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md) — mandatory first-day instructions and handoff boundary.
-0. [Developer build manual and handoff guide](docs/DEVELOPER_BUILD_MANUAL.md) — architecture, safety and implementation workflow.
-0. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived agent service entry points and test map.
-0. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md) — current dashboard, Supervisor and AG-UI route inventory.
-0. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md) — ORM tables, persistence boundaries and migration rules.
-0. [Operations runbook](docs/OPERATIONS_RUNBOOK.md) — verified setup and existing operator commands.
-0. [Test and acceptance matrix](docs/TEST_AND_ACCEPTANCE_MATRIX.md) — requirement-to-source/test/target evidence traceability.
-0. [Known issues and decisions](docs/KNOWN_ISSUES_AND_DECISIONS.md) — explicit blockers and binding decisions.
-0. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived agent service entry points and test map.
-0. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md) — current dashboard, Supervisor and AG-UI route inventory.
-0. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md) — ORM tables, persistence boundaries and migration rules.
-1. [Master specification](docs/MASTER_SPECIFICATION.md)
-2. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
-3. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
-4. [Data and database design](docs/DATA_AND_DATABASE.md)
-5. [Local AI infrastructure](docs/LOCAL_AI_INFRASTRUCTURE.md)
-6. [Trading, execution and risk](docs/TRADING_AND_RISK.md)
-7. [Backtesting protocol](docs/BACKTESTING_PROTOCOL.md)
-8. [Web dashboard](docs/WEB_DASHBOARD.md)
-9. [Windows deployment](docs/WINDOWS_DEPLOYMENT.md)
-10. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
-11. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
-12. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
-13. [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+1. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md)
+2. [Developer build manual](docs/DEVELOPER_BUILD_MANUAL.md)
+3. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md)
+4. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md)
+5. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md)
+6. [Operations runbook](docs/OPERATIONS_RUNBOOK.md)
+7. [Test and acceptance matrix](docs/TEST_AND_ACCEPTANCE_MATRIX.md)
+8. [Known issues and decisions](docs/KNOWN_ISSUES_AND_DECISIONS.md)
+9. [Master specification](docs/MASTER_SPECIFICATION.md)
+10. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
+11. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
+12. [Data and database design](docs/DATA_AND_DATABASE.md)
+13. [Local AI infrastructure](docs/LOCAL_AI_INFRASTRUCTURE.md)
+14. [Trading, execution and risk](docs/TRADING_AND_RISK.md)
+15. [Backtesting protocol](docs/BACKTESTING_PROTOCOL.md)
+16. [Web dashboard](docs/WEB_DASHBOARD.md)
+17. [Windows deployment](docs/WINDOWS_DEPLOYMENT.md)
+18. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
+19. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
+20. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
+21. [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 
 ## Engineering principles
 
@@ -67,7 +64,7 @@ Create and activate a virtual environment, then install the project with develop
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,workspace]"
 ```
 
 Run quality checks:
@@ -101,19 +98,19 @@ PostgreSQL is mandatory for v1; Redis and TimescaleDB are not required. Configur
 
 ## MT5 read-only bridge (M3)
 
-Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install MetaTrader5`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password there.
+Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install -e ".[mt5]"`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password there.
 
 Run the connection and symbol check:
 
 ```powershell
 python -m scripts.mt5_readonly_doctor
-python -m scripts.mt5_readonly_doctor --symbol EURUSD --timeframe H1 --max-bars 2000000
+python -m scripts.mt5_readonly_doctor --symbol EURUSD_i --timeframe H1 --max-bars 2000000
 ```
 
 Before history synchronization, configure PostgreSQL and apply migrations with `alembic upgrade head`. Then import the maximum history currently exposed by MT5 for the configured symbols/timeframes:
 
 ```powershell
-python -m scripts.mt5_history_sync --symbols EURUSD,XAUUSD,BTCUSD --timeframes M1,M5,M15,M30,H1,H4,D1,W1 --max-bars 2000000
+python -m scripts.mt5_history_sync --symbols EURUSD_i,XAUUSD_i --timeframes M5,M15,H1 --max-bars 2000000
 ```
 
 The command records a latest quote snapshot per symbol, then reports returned/inserted/duplicate/rejected bars, oldest/newest timestamps, quality-flagged bars, gap candidates and whether a terminal/request limit was reached. Gap candidates can represent weekends or broker trading sessions; they are not automatically classified as missing data. If the limit is reached, raise the terminal's **Max. bars in chart** setting and rerun. The adapter never fabricates history or silently supplements another data provider.
@@ -127,4 +124,4 @@ Export previously ingested bars to CSV without reconnecting to MT5:
 python -m scripts.mt5_history_export --symbol EURUSD --timeframe M5 --output exports\eurusd_m5.csv
 ```
 
-The exporter streams rows from PostgreSQL, preserves UTC timestamps, real/tick volume, spread and quality flags, and refuses to overwrite an existing file unless `--overwrite` is supplied.
+The exporter streams rows from PostgreSQL, preserves UTC timestamps, real/tick volume, spread and quality flags, and refuses to overwrite an existing file unless `--overwrite` is supplied. Use the exact broker symbol discovered by MT5, including suffixes.
