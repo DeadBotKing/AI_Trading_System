@@ -156,6 +156,9 @@ def parse_feed(
         raise NewsFeedError("feed payload exceeds configured size limit")
     if not 1 <= max_articles <= 50_000:
         raise NewsFeedError("feed article limit is invalid")
+    # Reject UTF-16/32, whose interleaved NUL bytes can bypass the byte-level DTD scan.
+    if b"\\x00" in payload:
+        raise NewsFeedError("feed XML encoding is not supported")
     if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", payload, flags=re.IGNORECASE):
         raise NewsFeedError("DTD and entity declarations are not supported")
     if not config.source_key.strip() or not config.provider.strip():
