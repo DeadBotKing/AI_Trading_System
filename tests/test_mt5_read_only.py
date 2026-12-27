@@ -11,6 +11,7 @@ from app.adapters.mt5.client import (
     Mt5Bar,
     Mt5ReadError,
     Mt5ReadOnlyClient,
+    Mt5Unavailable,
 )
 from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.core.safety import DemoOnlyConfig, SafetyViolation
