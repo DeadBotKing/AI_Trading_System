@@ -1028,8 +1028,7 @@ def test_postgres_news_feed_audit_survives_caller_rollback(close_session: bool) 
             is None
         )
         source_health = {
-            item.source_key: item
-            for item in load_news_source_health(verification, limit=5)
+            item.source_key: item for item in load_news_source_health(verification, limit=5)
         }
         assert source_health[source_key].status == "rolled_back"
     engine.dispose()
