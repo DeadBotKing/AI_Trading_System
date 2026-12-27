@@ -1873,3 +1873,32 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The formatter correction is committed on main. A complete CI run against the current head is pending.
+
+
+---
+
+## B.67 Agent 03 code-level audit reconciliation — 2026-12-27
+
+**Scope:** reconcile the Agent 03 News Collector implementation, regression coverage, PostgreSQL acceptance and current CI evidence after the B.57–B.66 hardening work.
+
+### Verified code-level outcome
+- Atom article URL selection now follows alternate-link semantics and prefers HTML/XHTML over machine-readable alternate representations; self and enclosure links are not misclassified.
+- The parser rejects UTF-16/32 payloads before its byte-level DTD/entity scan, while retaining UTF-8 and other ASCII-compatible XML encodings.
+- Per-host minimum intervals use the strictest configured interval across enabled feeds sharing that host within one runner instance.
+- Retry-After values are never shortened. Delays over the 60-second inline-wait budget are deferred to a later scheduled invocation, and the current retry loop exits immediately after recording the deferral.
+- The dedicated Agent 03 runner regression module is included in both Ruff lint and Ruff format CI scopes.
+- Existing revision identity, content-hash, point-in-time correction, append-only PostgreSQL, restart idempotency, durable audit and health-projection behavior remain covered.
+
+### Final automated evidence
+- CI run [52124787867](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52124787867), code head bf15962c3bf5cb502d59bf52a048ddcb8295ecec.
+- Windows Python 3.11, 3.12 and 3.13: **467 passed, 15 skipped** on each version.
+- PostgreSQL migrations/integration: **15 passed**.
+- Ruff lint and format passed; strict mypy reported no issues in 65 source files; dashboard JavaScript syntax validation passed.
+- All four CI jobs completed successfully.
+
+### Remaining external/runtime gates
+- Operator approval of the enabled news-source allowlist and each provider's current terms/rate limits is still required before production collection.
+- Rate limiting is runner-instance scoped, not distributed across multiple collector processes.
+- Provider-specific API adapters are not included because the current V1 registry uses official RSS/Atom feeds; adding non-RSS APIs requires a separately reviewed adapter and source-terms decision.
+
+**Status:** Agent 03 code-level audit is VERIFIED COMPLETE. The production source-approval gate remains BLOCKED pending operator approval. This does not close the full M4 milestone or authorize M5.
