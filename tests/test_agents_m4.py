@@ -3668,3 +3668,60 @@ def test_agent_03_rejects_utf16_xml_before_dtd_declaration_scan() -> None:
 
     with pytest.raises(NewsFeedError, match="encoding"):
         parse_feed(_news_config(), payload)
+
+
+def test_agent_4_does_not_reuse_cached_assessment_without_valid_evidence() -> None:
+    class Provider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.4",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "1",
+                "uncertainty": "0.3",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="cache-evidence-v1")  # type: ignore[arg-type]
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+
+    with Session(engine) as session:
+        ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(first) == 1 and first[0].reused_existing is False
+        assert provider.calls == 1
+
+        cached = session.scalar(select(NewsAssessment))
+        assert cached is not None
+        cached.assessment = {**cached.assessment, "evidence_spans": []}
+        session.commit()
+
+        second = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(second) == 1 and second[0].reused_existing is False
+        assert second[0].assessment.evidence_spans == ("Policy rate remains unchanged.",)
+        assert provider.calls == 2
+        assessments = session.scalars(select(NewsAssessment).order_by(NewsAssessment.id)).all()
+        assert len(assessments) == 2
+
+    engine.dispose()
