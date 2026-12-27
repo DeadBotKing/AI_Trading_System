@@ -3066,7 +3066,7 @@ def test_agent_03_reuses_audit_listeners_across_session_transactions(monkeypatch
             assert session.info.get("agent_03_news_audit_listener_attached") is True
             assert session.info.get("agent_03_news_audit_pending_outcomes") == []
 
-        assert registrations == 2
+        assert registrations == 3
 
     with audit_factory() as audit_session:
         for run_id in run_ids:
@@ -3142,6 +3142,50 @@ def test_agent_03_staged_audit_failure_records_failure_and_caller_outcome(monkey
             "news.feed.failed",
             "news.feed.committed",
         ]
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_03_session_close_records_implicit_rollback() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+    session = Session(caller_engine)
+    batch = NewsCollectorRunner(
+        session,
+        NewsSourceRegistry((_news_config(),)),
+        audit_session_factory=audit_factory,
+    ).collect_all(
+        fetcher=lambda url, timeout, limit, hosts: _rss(),
+        retry_attempts=0,
+    )
+
+    # Closing an uncommitted SQLAlchemy Session implicitly rolls back its outer
+    # transaction; the durable feed audit must not remain indefinitely staged.
+    session.close()
+
+    with audit_factory() as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == batch.run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.staged",
+            "news.feed.rolled_back",
+        ]
+
+    with Session(caller_engine) as verification:
+        assert verification.scalars(select(NewsArticleRevision)).all() == []
 
     caller_engine.dispose()
     audit_engine.dispose()
