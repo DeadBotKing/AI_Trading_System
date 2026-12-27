@@ -532,8 +532,9 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         latest_reuse = service.analyze_available(as_of_utc=as_of)
         session.commit()
         assert len(latest_reuse) == 1 and latest_reuse[0].reused_existing is True
-        assert provider.calls == 2
-        assert len(session.scalars(select(NewsAssessment)).all()) == 2
+        assert latest_reuse[0].assessment.source_trust_basis == "unrated"
+        assert provider.calls == 1
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
     engine.dispose()
 
 
