@@ -1590,7 +1590,7 @@ def test_agent_03_to_agent_04_pipeline_recovers_after_transient_model_outage() -
     Base.metadata.create_all(engine)
     ingested_at = datetime(2026, 12, 27, 10, 5, tzinfo=UTC)
     provider = RecoveringProvider()
-    analyzer = NewsIntelligenceAnalyzer(provider, model_version="m4-recovery-test-v1")
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="m4-recovery-test-v1")  # type: ignore[arg-type]
     registry = NewsSourceRegistry((_news_config(),))
     fetch_calls = 0
 
