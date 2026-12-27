@@ -1,7 +1,7 @@
 """Agent 1 orchestration over the existing read-only MT5 adapter."""
 
-import logging
 from collections.abc import Sequence
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from time import perf_counter

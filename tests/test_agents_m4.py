@@ -1178,8 +1178,8 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
 def test_agent_1_fetch_failure_prevents_partial_database_persistence(caplog) -> None:
     import logging
 
-    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
     import app.agents.agent_01_market_data.collector as collector_module
+    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
 
     caplog.set_level(logging.INFO, logger=collector_module.__name__)
 
