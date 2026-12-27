@@ -4005,6 +4005,4 @@ def test_agent_4_model_output_schema_excludes_persisted_provenance_fields() -> N
         "source_metadata_sha256",
         "confidence",
     }.isdisjoint(output_properties)
-    assert {"article_key", "model_version", "assessed_at_utc"}.issubset(
-        persisted_properties
-    )
+    assert {"article_key", "model_version", "assessed_at_utc"}.issubset(persisted_properties)
