@@ -73,7 +73,9 @@ class NewsSourceRegistry:
             or parsed.fragment
             or (feed_port is not None and feed_port != 443)
         ):
-            raise ValueError(f"enabled source {source.source_key} requires a credential-free HTTPS feed URL")
+            raise ValueError(
+                f"enabled source {source.source_key} requires a credential-free HTTPS feed URL"
+            )
         if not source.allowed_hosts:
             raise ValueError(f"enabled source {source.source_key} requires allowed_hosts")
         try:
@@ -83,7 +85,9 @@ class NewsSourceRegistry:
                 for host in source.allowed_hosts
             }
         except UnicodeError as exc:
-            raise ValueError(f"enabled source {source.source_key} has an invalid host allowlist") from exc
+            raise ValueError(
+                f"enabled source {source.source_key} has an invalid host allowlist"
+            ) from exc
         if not feed_host or feed_host not in allowed:
             raise ValueError(f"enabled source {source.source_key} feed host is not allowlisted")
 

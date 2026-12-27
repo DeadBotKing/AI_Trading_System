@@ -162,10 +162,8 @@ def parse_feed(
     ingested = _utc(ingested_at_utc or datetime.now(UTC))
     root_name = root.tag.rsplit("}", maxsplit=1)[-1].lower()
     if root_name == "feed":
-        atom = True
         entries = root.findall("{*}entry")
     elif root_name == "rss":
-        atom = False
         entries = root.findall("./channel/item")
     else:
         raise NewsFeedError("unsupported feed root element")
