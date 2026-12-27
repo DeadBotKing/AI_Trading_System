@@ -1912,7 +1912,7 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Finding and correction
 - The initial PostgreSQL migration created the news_assessments table but did not attach the shared immutable-row trigger to it. News article revisions were protected, while assessments could still be updated or deleted by direct SQL.
-- Added migration 0009_news_assessments_append_only, which attaches the existing reject_immutable_row_mutation() trigger to news_assessments for both UPDATE and DELETE.
+- Added migration 0010_news_assessments_append_only, which attaches the existing reject_immutable_row_mutation() trigger to news_assessments for both UPDATE and DELETE.
 - Added a PostgreSQL integration regression that inserts a unique assessment, attempts both UPDATE and DELETE, and verifies that the original model version and assessment payload remain intact.
 - The migration is additive; no historical rows are rewritten, and the shared trigger function is reused.
 
@@ -1938,7 +1938,7 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ## B.70 Agent 04 migration/test formatter cleanup — 2026-12-27
 
-**Scope:** apply the two exact Ruff format adjustments reported for migration 0009 and its PostgreSQL regression.
+**Scope:** apply the two exact Ruff format adjustments reported for migration 0010 and its PostgreSQL regression.
 
 ### Finding and correction
 - Ruff lint passed. Ruff format identified a compact one-line downgrade statement and a compact one-line SQL text wrapper as the expected canonical formatting.
@@ -1956,7 +1956,7 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Finding and correction
 - The initial descriptive revision identifier exceeded Alembic's default 32-character version_num width.
-- Renamed the migration file to 0009_news_assessment_immutable.py and shortened its revision identifier to 0009_news_assessment_immutable (30 characters), retaining 0008_instrument_contract_history as its parent.
+- Renamed the migration file to 0010_news_assessment_immutable.py and shortened its revision identifier to 0010_news_assessment_immutable (30 characters), retaining 0008_instrument_contract_history as its parent.
 - Updated both explicit Ruff CI path lists to reference the final filename. The migration body and trigger semantics are unchanged.
 
 ### Validation status
@@ -1971,7 +1971,7 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Finding and correction
 - The cache lookup filters by article_revision_id and model_version, then orders by created_at_utc and id descending with LIMIT 1. The original news_assessments table had no supporting composite index.
-- Added ix_news_assessment_revision_model_created over article_revision_id, model_version, created_at_utc and id to the SQLAlchemy model and migration 0009.
+- Added ix_news_assessment_revision_model_created over article_revision_id, model_version, created_at_utc and id to the SQLAlchemy model and migration 0010.
 - Added a PostgreSQL schema assertion verifying that the migration creates the index. The index is removed by the migration downgrade.
 
 ### Validation status
@@ -2007,3 +2007,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Service and regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.75 Agent 04 migration chain reconciliation — 2026-12-27
+
+**Scope:** attach the news-assessment immutability migration to the repository's existing Alembic head.
+
+### Finding and correction
+- Repository inspection found an existing migration 0009_audit_append_only, also descending from 0008_instrument_contract_history. The first Agent 04 migration was therefore a parallel head, which caused alembic upgrade head to fail with multiple heads.
+- Replaced the parallel migration with 0010_news_assessment_immutable (revision identifier length 30), whose down_revision is 0009_audit_append_only.
+- Updated both Ruff CI path lists and reconciled checklist/implementation-plan references. The existing 0009 migration is preserved unchanged.
+
+### Validation status
+- The Alembic graph now has one intended linear chain: 0008 → 0009_audit_append_only → 0010_news_assessment_immutable. PostgreSQL upgrade and full CI validation are pending.
