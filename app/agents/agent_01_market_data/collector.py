@@ -8,7 +8,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from sqlalchemy import event
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
 from app.adapters.mt5.client import Mt5ReadOnlyClient
 from app.data.models import AuditEvent
@@ -22,6 +22,8 @@ from app.services.mt5_data_bridge import (
 logger = logging.getLogger(__name__)
 
 _AUDIT_ACTOR = "agent_01_market_data"
+_AUDIT_PENDING_KEY = "agent_01_market_data_audit_pending_outcomes"
+_AUDIT_LISTENER_KEY = "agent_01_market_data_audit_listener_attached"
 
 
 def _append_audit_event(
@@ -80,39 +82,40 @@ def _watch_caller_transaction(
     *,
     run_id: str,
 ) -> None:
-    """Append the final caller-owned transaction outcome without changing it."""
-    finished = False
+    """Append caller-owned transaction outcomes, including implicit close rollback."""
+    pending = session.info.setdefault(_AUDIT_PENDING_KEY, [])
+    pending.append((factory, run_id))
+    if session.info.get(_AUDIT_LISTENER_KEY):
+        return
 
     def finalize(event_type: str) -> None:
-        nonlocal finished
-        # A caller may use savepoints after collection. They are not the
-        # transaction boundary that determines whether the staged batch commits.
-        if finished or session.in_nested_transaction():
+        # A savepoint is not the transaction boundary for staged market data.
+        if session.in_nested_transaction():
             return
-        finished = True
-        # Keep the one-shot listeners attached to this Session. Removing a
-        # listener from inside SQLAlchemy's event dispatch mutates its deque.
-        # The finished guard makes subsequent notifications harmless; the
-        # Session owns the listener lifetime and is short-lived per collection.
-        try:
-            _append_audit_event(
-                factory,
-                event_type=event_type,
-                run_id=run_id,
-                payload={"collection_run_id": run_id},
-            )
-        except Exception as exc:
-            # The caller's commit/rollback has already happened. An audit outage
-            # must never turn a successful data commit into a reported failure.
-            logger.warning(
-                "Market-data transaction outcome audit could not be persisted",
-                extra={
-                    "event": "market_data_collection_audit_outcome_failed",
-                    "collection_run_id": run_id,
-                    "outcome_event_type": event_type,
-                    "error_type": type(exc).__name__,
-                },
-            )
+        queued = session.info.get(_AUDIT_PENDING_KEY, [])
+        if not queued:
+            return
+        session.info[_AUDIT_PENDING_KEY] = []
+        for pending_factory, pending_run_id in queued:
+            try:
+                _append_audit_event(
+                    pending_factory,
+                    event_type=event_type,
+                    run_id=pending_run_id,
+                    payload={"collection_run_id": pending_run_id},
+                )
+            except Exception as exc:
+                # The caller's transaction outcome has already happened. An
+                # audit outage must not reverse or misreport that outcome.
+                logger.warning(
+                    "Market-data transaction outcome audit could not be persisted",
+                    extra={
+                        "event": "market_data_collection_audit_outcome_failed",
+                        "collection_run_id": pending_run_id,
+                        "outcome_event_type": event_type,
+                        "error_type": type(exc).__name__,
+                    },
+                )
 
     def on_commit(target: Session) -> None:
         finalize("market_data.collection.committed")
@@ -120,8 +123,16 @@ def _watch_caller_transaction(
     def on_rollback(target: Session) -> None:
         finalize("market_data.collection.rolled_back")
 
+    def on_transaction_end(target: Session, transaction: SessionTransaction) -> None:
+        # Session.close() implicitly rolls back an open outer transaction but
+        # does not emit after_rollback; an undrained outer end is a rollback.
+        if transaction.parent is None:
+            finalize("market_data.collection.rolled_back")
+
     event.listen(session, "after_commit", on_commit)
     event.listen(session, "after_rollback", on_rollback)
+    event.listen(session, "after_transaction_end", on_transaction_end)
+    session.info[_AUDIT_LISTENER_KEY] = True
 
 
 class MarketDataCollector:
