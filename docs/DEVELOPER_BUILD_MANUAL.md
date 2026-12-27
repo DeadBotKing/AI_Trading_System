@@ -3,7 +3,7 @@
 **Document type:** Developer handoff and implementation manual  
 **Repository:** DeadBotKing/AI_Trading_System  
 **Canonical branch:** main (single active development branch)  
-**Baseline inspected:** dd2f529af24c9a85f2f012bf21c759b9cfdce190  
+**Source baseline refreshed:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
 **Last repository inspection:** 2026-12-27  
 **Status:** Initial source-reconciled handoff manual; this is not a declaration that the product is complete.
 
@@ -17,17 +17,18 @@
 
 Before changing code, read:
 
-1. This manual.
-2. README.md — scope, current summary and setup.
-3. MASTER_SPECIFICATION.md — approved product behavior and constraints.
-4. SYSTEM_ARCHITECTURE.md — layers and component boundaries.
-5. AGENTS_SPECIFICATION.md — ten-agent responsibilities and contracts.
-6. DATA_AND_DATABASE.md — persistence, transactions and point-in-time rules.
-7. TRADING_AND_RISK.md — risk and demo-execution rules.
-8. BACKTESTING_PROTOCOL.md — sequential reveal and leakage prevention.
-9. LOCAL_AI_INFRASTRUCTURE.md — local inference requirements.
-10. ROADMAP_AND_ACCEPTANCE.md and PROJECT_COMPLETION_CHECKLIST.md — delivery gates and evidence.
-11. The focused document and source/tests for the component being changed.
+1. [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) — first-day instructions and handoff status.
+2. This manual.
+3. README.md — scope, current summary and setup.
+4. MASTER_SPECIFICATION.md — approved product behavior and constraints.
+5. SYSTEM_ARCHITECTURE.md — layers and component boundaries.
+6. AGENTS_SPECIFICATION.md — ten-agent responsibilities and contracts.
+7. DATA_AND_DATABASE.md — persistence, transactions and point-in-time rules.
+8. TRADING_AND_RISK.md — risk and demo-execution rules.
+9. BACKTESTING_PROTOCOL.md — sequential reveal and leakage prevention.
+10. LOCAL_AI_INFRASTRUCTURE.md — local inference requirements.
+11. ROADMAP_AND_ACCEPTANCE.md and PROJECT_COMPLETION_CHECKLIST.md — delivery gates and evidence.
+12. The focused document and source/tests for the component being changed.
 
 IMPLEMENTATION_PLAN.md contains historical review notes and later decisions. Do not treat every early statement as current. Read its revision notes and latest implementation sections, then compare them with source and the checklist.
 
@@ -100,7 +101,7 @@ Before touching execution, risk, account state, credentials or deployment, rerea
 
 ## 2. Repository map — actual paths at the baseline commit
 
-The inspected Git tree contained 188 tracked files. This map reflects actual paths, not a proposed future layout.
+The source tree and documentation inventory were refreshed against main at the source baseline above. This map reflects actual paths, not a proposed future layout.
 
 ### 2.1 Application layers
 
@@ -593,7 +594,17 @@ If any step requires undocumented tribal knowledge, the handoff package is not c
 
 ---
 
-## 13. Related specifications
+## 13. Mandatory handoff references
+
+- [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) — entry point for a new programmer.
+- [AGENT_IMPLEMENTATION_REFERENCE.md](AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived public entry points and tests.
+- [API_AND_EVENT_CONTRACTS.md](API_AND_EVENT_CONTRACTS.md) — routes, authentication and event boundary.
+- [DATABASE_SCHEMA_REFERENCE.md](DATABASE_SCHEMA_REFERENCE.md) — ORM table inventory and migration workflow.
+- [OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md) — verified install/run/diagnostic commands and limitations.
+- [TEST_AND_ACCEPTANCE_MATRIX.md](TEST_AND_ACCEPTANCE_MATRIX.md) — requirement-to-evidence map.
+- [KNOWN_ISSUES_AND_DECISIONS.md](KNOWN_ISSUES_AND_DECISIONS.md) — open blockers and binding decisions.
+
+## 14. Related specifications
 
 - README.md
 - MASTER_SPECIFICATION.md
