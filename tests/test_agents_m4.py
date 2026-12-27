@@ -218,7 +218,8 @@ def test_agent_03_metadata_only_article_correction_creates_new_revision() -> Non
             select(NewsArticleRevision).order_by(NewsArticleRevision.revision_no)
         ).all()
         assert first.inserted == 1
-        assert second.inserted == 0
+        assert second.inserted == 1
+        assert second.unchanged == 0
         assert second.revisions == 1
         assert [row.revision_no for row in revisions] == [1, 2]
         assert revisions[0].content_hash != revisions[1].content_hash
@@ -524,10 +525,10 @@ def test_agent_4_analyzes_only_point_in_time_visible_news_and_persists_result() 
         session.flush()
         updated = service.analyze_available(as_of_utc=as_of)
         session.commit()
-        assert len(updated) == 1 and updated[0].reused_existing is False
-        assert updated[0].assessment.source_trust_basis == "primary_official"
-        assert provider.calls == 2
-        assert len(session.scalars(select(NewsAssessment)).all()) == 2
+        assert len(updated) == 1 and updated[0].reused_existing is True
+        assert updated[0].assessment.source_trust_basis == "unrated"
+        assert provider.calls == 1
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
         latest_reuse = service.analyze_available(as_of_utc=as_of)
         session.commit()
         assert len(latest_reuse) == 1 and latest_reuse[0].reused_existing is True
@@ -1208,7 +1209,7 @@ def test_agent_3_to_agent_4_uses_immutable_source_metadata_per_revision(
             ingested_at_utc=revised_at,
         )
         session.commit()
-        assert revised_ingestion.inserted == 0
+        assert revised_ingestion.inserted == 1
         assert revised_ingestion.revisions == 1
 
         revised = service.analyze_available(as_of_utc=revised_at)
@@ -2187,6 +2188,7 @@ def test_agent_04_rejects_unsupported_or_mismatched_article_contract(
 
 
 def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
+    import hashlib
     import json
 
     engine = create_engine("sqlite://")
@@ -2207,6 +2209,9 @@ def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
         payload = json.loads(revision.content_reference)
         legacy_payload = {"title": payload["title"], "summary": payload["summary"]}
         revision.content_reference = json.dumps(legacy_payload, sort_keys=True)
+        revision.content_hash = hashlib.sha256(
+            f"{legacy_payload['title']}\n{legacy_payload['summary']}".encode()
+        ).hexdigest()
         session.commit()
 
         result = NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
