@@ -17,6 +17,9 @@ from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnaly
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
     Base,
+    Instrument,
+    InstrumentContractRevision,
+    MarketRecord,
     NewsArticleRevision,
     NewsAssessment,
     NewsSource,
@@ -1188,7 +1191,6 @@ def test_agent_1_persistence_failure_rolls_back_all_pair_writes(
         HistoryBatch,
         Mt5ReadOnlyClient,
     )
-    from app.agents.agent_01_market_data.collector import MarketDataCollector
     from app.services.mt5_data_bridge import (
         HistoryIngestionReport,
         persist_history_batch,
