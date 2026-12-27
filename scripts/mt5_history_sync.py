@@ -60,7 +60,7 @@ def main() -> int:
     reports: list[dict[str, Any]] = []
     try:
         client.connect()
-        collector = MarketDataCollector(client)
+        collector = MarketDataCollector(client, audit_session_factory=sessions)
         available_symbols = set(client.symbols())
         for symbol in symbols:
             if symbol not in available_symbols:

@@ -14,6 +14,7 @@ from app.adapters.mt5.client import BrokerSymbolMetadata, Mt5Bar
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
+    AuditEvent,
     DatasetSnapshot,
     FeatureSet,
     Forecast,
@@ -809,3 +810,30 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
             assert verification.get(FeatureSet, first_feature_set_id) is not None
     finally:
         engine.dispose()
+
+
+
+def test_postgres_audit_events_are_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with Session(engine) as session:
+        row = AuditEvent(
+            actor="agent_01_market_data",
+            event_type="market_data.collection.started",
+            correlation_id=f"audit-ci-{uuid4().hex}",
+            occurred_at_utc=datetime.now(UTC),
+            payload={"collection_run_id": uuid4().hex},
+        )
+        session.add(row)
+        session.commit()
+        original_type = row.event_type
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("UPDATE audit_events SET event_type='MUTATED' WHERE id=:id"),
+                {"id": row.id},
+            )
+            session.commit()
+        session.rollback()
+        stored = session.get(AuditEvent, row.id)
+        assert stored is not None
+        assert stored.event_type == original_type
+    engine.dispose()

@@ -2079,3 +2079,191 @@ def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
         assert len(session.scalars(select(NewsAssessment)).all()) == 1
 
     engine.dispose()
+
+
+
+def test_agent_1_collection_audit_survives_caller_commit_and_rollback(monkeypatch) -> None:
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
+    from app.data.models import AuditEvent
+    from app.services.mt5_data_bridge import HistoryIngestionReport
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    metadata = BrokerSymbolMetadata(
+        symbol="EURUSD",
+        description=None,
+        base_currency=None,
+        profit_currency=None,
+        margin_currency=None,
+        contract_size=None,
+        point=None,
+        digits=None,
+        tick_size=None,
+        tick_value=None,
+        volume_min=None,
+        volume_max=None,
+        volume_step=None,
+        stops_level_points=None,
+        freeze_level_points=None,
+        trade_mode=None,
+    )
+
+    def fake_fetch(client, symbol, timeframe, *, max_bars):
+        return metadata, HistoryBatch(
+            instrument=symbol,
+            timeframe=timeframe,
+            bars=(),
+            requested_max_bars=max_bars,
+            terminal_max_bars=1000,
+            limit_reached=False,
+        )
+
+    def fake_persist(session, symbol, timeframe, metadata_arg, batch):
+        return HistoryIngestionReport(
+            instrument=symbol,
+            timeframe=timeframe,
+            requested_max_bars=batch.requested_max_bars,
+            terminal_max_bars=batch.terminal_max_bars,
+            returned_bars=0,
+            inserted_bars=0,
+            revised_bars=0,
+            duplicate_bars=0,
+            rejected_bars=0,
+            oldest_open_time_utc=None,
+            newest_open_time_utc=None,
+            limit_reached=False,
+            quality_flagged_bars=0,
+            gap_candidates=(),
+        )
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    monkeypatch.setattr(collector_module, "persist_history_batch", fake_persist)
+    collector = MarketDataCollector(client=object(), audit_session_factory=audit_factory)  # type: ignore[arg-type]
+
+    with Session(caller_engine) as session:
+        committed_report = collector.collect(
+            session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
+        )[0]
+        committed_run = committed_report.collection_run_id
+        assert committed_run is not None
+        with Session(audit_engine) as audit_session:
+            before_commit = audit_session.scalars(
+                select(AuditEvent).where(AuditEvent.correlation_id == committed_run)
+            ).all()
+            assert [row.event_type for row in before_commit] == [
+                "market_data.collection.started",
+                "market_data.collection.staged",
+            ]
+        session.commit()
+
+    with Session(audit_engine) as audit_session:
+        committed_events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == committed_run)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in committed_events] == [
+            "market_data.collection.started",
+            "market_data.collection.staged",
+            "market_data.collection.committed",
+        ]
+
+    with Session(caller_engine) as session:
+        rolled_back_report = collector.collect(
+            session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
+        )[0]
+        rolled_back_run = rolled_back_report.collection_run_id
+        assert rolled_back_run is not None
+        session.rollback()
+
+    with Session(audit_engine) as audit_session:
+        rolled_back_events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == rolled_back_run)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in rolled_back_events] == [
+            "market_data.collection.started",
+            "market_data.collection.staged",
+            "market_data.collection.rolled_back",
+        ]
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_1_collection_does_not_fetch_when_start_audit_fails(monkeypatch) -> None:
+    import app.agents.agent_01_market_data.collector as collector_module
+
+    fetch_called = False
+
+    def fail_audit_factory():
+        raise RuntimeError("audit database unavailable")
+
+    def fake_fetch(*args, **kwargs):
+        nonlocal fetch_called
+        fetch_called = True
+        raise AssertionError("broker fetch must not start")
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    collector = MarketDataCollector(
+        client=object(),  # type: ignore[arg-type]
+        audit_session_factory=fail_audit_factory,  # type: ignore[arg-type]
+    )
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        with pytest.raises(RuntimeError, match="audit database unavailable"):
+            collector.collect(
+                session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
+            )
+    assert fetch_called is False
+    engine.dispose()
+
+
+def test_agent_1_fetch_failure_is_persisted_as_safe_audit_event(monkeypatch) -> None:
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    def fail_fetch(*args, **kwargs):
+        raise ConnectionError("sensitive broker response must not be copied to audit payload")
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fail_fetch)
+    collector = MarketDataCollector(client=object(), audit_session_factory=audit_factory)  # type: ignore[arg-type]
+    with Session(caller_engine) as session:
+        with pytest.raises(ConnectionError):
+            collector.collect(
+                session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
+            )
+
+    with Session(audit_engine) as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent).order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "market_data.collection.started",
+            "market_data.collection.failed",
+        ]
+        assert events[-1].payload == {
+            "collection_run_id": events[-1].correlation_id,
+            "phase": "fetch",
+            "error_type": "ConnectionError",
+            "completed_fetch_pairs": 0,
+        }
+        assert "sensitive broker response" not in str(events[-1].payload)
+
+    caller_engine.dispose()
+    audit_engine.dispose()
