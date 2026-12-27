@@ -65,6 +65,49 @@ def test_agent_2_calculates_features_from_chronological_closed_bars() -> None:
     assert "ichimoku_senkou_span_b_visible" in result.warnings[0]
     assert result.values["ichimoku_senkou_span_a_visible"] is None
     assert result.values["ichimoku_senkou_span_b_visible"] is None
+    assert result.values["support_window"] == Decimal(139)
+    assert result.values["resistance_window"] == Decimal(161)
+    assert result.values["bar_gap_count"] == Decimal(0)
+    assert result.values["data_quality_status"] == "clean"
+
+
+def test_agent_2_classifies_downtrend_and_range_regimes() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    downtrend_bars = tuple(
+        PriceBar(
+            open_time_utc=start + timedelta(minutes=5 * index),
+            open=Decimal(200 - index),
+            high=Decimal(202 - index),
+            low=Decimal(199 - index),
+            close=Decimal(201 - index),
+        )
+        for index in range(60)
+    )
+    downtrend = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=downtrend_bars,
+        as_of_utc=downtrend_bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert downtrend.values["market_regime"] == "downtrend"
+
+    range_bars = tuple(
+        PriceBar(
+            open_time_utc=start + timedelta(minutes=5 * index),
+            open=Decimal(100),
+            high=Decimal(101),
+            low=Decimal(99),
+            close=Decimal(100),
+        )
+        for index in range(60)
+    )
+    range_result = calculate_features(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        bars=range_bars,
+        as_of_utc=range_bars[-1].open_time_utc + timedelta(minutes=5),
+    )
+    assert range_result.values["market_regime"] == "range_or_transition"
 
 
 def test_agent_2_rejects_non_chronological_bars() -> None:
