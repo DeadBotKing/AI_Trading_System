@@ -23,7 +23,14 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 
 ## Documents
 
-0. [Developer build manual and handoff guide](docs/DEVELOPER_BUILD_MANUAL.md) — mandatory entry point for a new developer.
+0. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md) — mandatory first-day instructions and handoff boundary.
+0. [Developer build manual and handoff guide](docs/DEVELOPER_BUILD_MANUAL.md) — architecture, safety and implementation workflow.
+0. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived agent service entry points and test map.
+0. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md) — current dashboard, Supervisor and AG-UI route inventory.
+0. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md) — ORM tables, persistence boundaries and migration rules.
+0. [Operations runbook](docs/OPERATIONS_RUNBOOK.md) — verified setup and existing operator commands.
+0. [Test and acceptance matrix](docs/TEST_AND_ACCEPTANCE_MATRIX.md) — requirement-to-source/test/target evidence traceability.
+0. [Known issues and decisions](docs/KNOWN_ISSUES_AND_DECISIONS.md) — explicit blockers and binding decisions.
 0. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md) — source-derived agent service entry points and test map.
 0. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md) — current dashboard, Supervisor and AG-UI route inventory.
 0. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md) — ORM tables, persistence boundaries and migration rules.
