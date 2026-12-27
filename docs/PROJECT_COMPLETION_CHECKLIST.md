@@ -110,7 +110,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [!] Finalize approved news-source allowlist and each provider's terms/rate limits. **BLOCKED:** the repository contains a reviewed starter list of official feeds, but operator approval of each provider's current terms, rate limits and production use has not yet been recorded.
 - [~] Implement/verify provider adapters behind a common interface. The shared HTTPS fetch boundary and injectable fetcher exist; confirm whether provider-specific adapters are required before calling this complete.
 - [~] Audit RSS/Atom parsing and malformed-feed isolation.
-- [~] Audit canonical article identity and duplicate detection. Title-only fallback is being removed; missing stable IDs/links and duplicate identities now fail closed.
+- [~] Audit canonical article identity and duplicate detection. Title-only fallback is rejected; missing stable IDs/links and duplicate identities fail closed.
 - [~] Audit article revision/correction sequencing and content hashes.
 - [~] Audit publication time, retrieval time, timezone and provenance.
 - [~] Audit URL normalization and safe scheme/host validation.
