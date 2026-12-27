@@ -736,7 +736,7 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
             "instrument": symbol,
             "timeframe": Timeframe.M5.value,
             "availability_mode": "observed",
-            "replay_delay_seconds": 2.0,
+            "replay_delay_seconds": 0.0,
             "support_resistance_window": 20,
             "feature_version": FEATURE_VERSION,
         }

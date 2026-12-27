@@ -205,7 +205,7 @@ class QuantAnalysisService:
             "replay_delay_seconds": (
                 replay_delay.total_seconds()
                 if availability_mode == "bar_close_replay"
-                else None
+                else 0.0
             ),
             "support_resistance_window": support_resistance_window,
             "feature_version": FEATURE_VERSION,
