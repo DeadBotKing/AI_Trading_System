@@ -713,7 +713,7 @@ def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch, ca
     complete_event = next(
         record
         for record in caplog.records
-        if getattr(record, "event", None) == "market_data_collection_completed"
+        if getattr(record, "event", None) == "market_data_collection_staged"
     )
     assert start_event.collection_run_id == run_id
     assert complete_event.collection_run_id == run_id

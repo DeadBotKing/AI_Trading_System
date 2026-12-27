@@ -134,10 +134,11 @@ class MarketDataCollector:
             for report in reports
         )
         logger.info(
-            "Market-data collection completed",
+            "Market-data collection staged in caller transaction",
             extra={
-                "event": "market_data_collection_completed",
+                "event": "market_data_collection_staged",
                 "completed_at_utc": finished_at_utc.isoformat(),
+                "persistence_status": "staged_in_caller_transaction",
                 "duration_ms": duration_ms,
                 "inserted_bars": sum(report.inserted_bars for report in reports),
                 "revised_bars": sum(report.revised_bars for report in reports),
