@@ -1,6 +1,6 @@
 # Database Schema and Persistence Reference
 
-**Source baseline:** dd2f529af24c9a85f2f012bf21c759b9cfdce190  
+**Source baseline refreshed:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
 **ORM source:** app/data/models.py  
 **Migrations:** migrations/versions/  
 **Database:** PostgreSQL is mandatory for v1.
