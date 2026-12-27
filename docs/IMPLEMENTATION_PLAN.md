@@ -1797,3 +1797,21 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The correction is committed on main. A complete CI run against the corrected head is pending.
+
+
+---
+
+## B.62 Agent 03 XML encoding and DTD guard hardening — 2026-12-27
+
+**Scope:** close an encoding-based bypass of the RSS/Atom parser's DTD/entity declaration rejection.
+
+### Finding and correction
+- The original DTD/entity scan searched raw bytes for ASCII-compatible declaration tokens. UTF-16/UTF-32 XML can interleave NUL bytes in markup and bypass that scan.
+- The parser now rejects payloads containing NUL bytes before running the DTD/entity declaration scan. UTF-8 and other ASCII-compatible XML encodings remain supported; UTF-16/UTF-32 are explicitly rejected.
+- This keeps the existing bounded payload and article-count protections and ensures a DTD declaration cannot evade the current byte-level guard merely by changing XML encoding.
+
+### Regression coverage
+- Added a UTF-16 encoded document containing a DTD and entity declaration; parsing must fail with an explicit unsupported-encoding error before XML expansion.
+
+### Validation status
+- The code and regression are committed on main. Full CI validation is pending.
