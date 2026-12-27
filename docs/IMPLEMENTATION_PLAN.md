@@ -1748,3 +1748,22 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Implementation and regression test are committed on main. Full CI validation is pending. Agent 03 remains in progress pending the complete audit and operator approval of source terms/rate limits.
+
+
+---
+
+## B.59 Agent 03 Retry-After compliance and bounded inline waiting — 2026-12-27
+
+**Scope:** avoid retrying a provider before its requested Retry-After time while preventing one long wait from blocking the complete collection batch.
+
+### Finding and correction
+- The previous runner capped every computed retry delay at 60 seconds. That could shorten a provider-supplied Retry-After value and send another request too early.
+- Retry/backoff delays up to 60 seconds are now honored in full.
+- If the required delay exceeds the 60-second inline-wait budget, the source is recorded as failed with phase retry_deferred for this invocation; the runner does not retry it early and proceeds to other feeds. A later scheduled invocation can try again.
+- The 60-second value is an execution policy, not a provider rate-limit override. No source request is made before the provider's requested delay.
+
+### Regression coverage
+- A source requesting a 90-second Retry-After is attempted exactly once, is not slept for only 60 seconds, and does not prevent a subsequent healthy source from being collected.
+
+### Validation status
+- Implementation and focused test are committed on main. Full CI validation is pending.
