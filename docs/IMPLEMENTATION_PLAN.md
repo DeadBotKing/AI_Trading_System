@@ -1512,3 +1512,19 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 ### Validation status
 - The change and regression test are committed on the active M4 branch. Full CI validation remains pending; no passing result is claimed until the latest workflow completes.
 - M4 remains open; no M5 or later milestone is authorized.
+
+## B.48 Agent 3 content-hash formatting and CI revalidation — 2026-12-27
+
+**Scope:** records the formatting-only correction following the Agent 3 normalized-summary hash fix. No runtime behavior or test assertions were weakened.
+
+### CI evidence and correction
+- Workflow run [52065147769](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52065147769) executed against commit `7e1d3765bb8101eb0bc4b4c7c0ed1f5a951b7159`.
+- Windows Python 3.11, 3.12 and 3.13 each completed the unit suite with **394 passed, 9 skipped, 1 warning**.
+- Ruff lint and dashboard JavaScript syntax validation passed on all three Windows jobs.
+- PostgreSQL migrations and append-only/integration checks passed: **9 passed**.
+- Ruff format identified two layout-only differences in `app/agents/agent_03_news_collector/rss.py` and `tests/test_agents_m4.py`. Strict mypy was skipped because the format gate failed first.
+- Both lines were reformatted without changing the hash algorithm or regression expectations in commit [7b67eb3](https://github.com/DeadBotKing/AI_Trading_System/commit/7b67eb3978a3f874fdc0d53e3c3c08ef4ae3bb5a).
+
+### Validation status
+- A complete CI run against the formatting correction is still required. Do not treat M4 as validated from run 52065147769 because its quality jobs failed at Ruff format.
+- Target-Windows MT5 commissioning, local-model runtime/quality validation, RSS source/terms approval and final Agent 1–4 acceptance reconciliation remain open.
