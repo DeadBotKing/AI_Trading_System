@@ -780,9 +780,7 @@ def test_agent_3_runner_respects_retry_after_header_delay() -> None:
     calls = 0
     delays: list[float] = []
 
-    def retry_after_fetcher(
-        url: str, timeout: float, limit: int, hosts: tuple[str, ...]
-    ) -> bytes:
+    def retry_after_fetcher(url: str, timeout: float, limit: int, hosts: tuple[str, ...]) -> bytes:
         nonlocal calls
         calls += 1
         if calls == 1:
