@@ -307,3 +307,45 @@ def test_runner_rejects_preexisting_transaction_before_network_io() -> None:
         assert fetch_calls == 0
 
     engine.dispose()
+
+
+def test_runner_uses_strictest_interval_for_feeds_sharing_a_host() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    registry = NewsSourceRegistry(
+        (
+            NewsSourceConfig(
+                **{
+                    **_config("slow_policy", "shared.example.test").__dict__,
+                    "min_interval_seconds": 5.0,
+                }
+            ),
+            NewsSourceConfig(
+                **{
+                    **_config("fast_policy", "shared.example.test").__dict__,
+                    "min_interval_seconds": 1.0,
+                }
+            ),
+        )
+    )
+    clock = [0.0]
+    delays: list[float] = []
+
+    def sleep(delay: float) -> None:
+        delays.append(delay)
+        clock[0] += delay
+
+    with Session(engine) as session:
+        report = NewsCollectorRunner(session, registry).collect_all(
+            ingested_at_utc=datetime(2026, 12, 24, 0, 5, tzinfo=UTC),
+            fetcher=lambda url, timeout, limit, hosts: _rss(),
+            retry_attempts=0,
+            sleep_fn=sleep,
+            monotonic_fn=lambda: clock[0],
+        )
+        session.commit()
+
+        assert report.succeeded == 2
+        assert delays == [5.0]
+
+    engine.dispose()
