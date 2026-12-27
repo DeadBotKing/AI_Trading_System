@@ -169,6 +169,7 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
         snapshot = session.get(DatasetSnapshot, first.snapshot_id)
         feature_set = session.get(FeatureSet, first.feature_set_id)
         assert snapshot is not None and SnapshotService.verify(snapshot)
+        assert snapshot.query_spec["manifest_version"] == "market-member-v1"
         assert feature_set is not None
         assert feature_set.source_snapshot_id == snapshot.id
         assert feature_set.feature_values["sample_size"] == 2

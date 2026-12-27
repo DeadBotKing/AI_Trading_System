@@ -199,6 +199,7 @@ class QuantAnalysisService:
         )
         query_spec: dict[str, Any] = {
             "agent": "agent_02_quant_analysis",
+            "manifest_version": "market-member-v1",
             "instrument": instrument,
             "timeframe": timeframe.value,
             "availability_mode": availability_mode,

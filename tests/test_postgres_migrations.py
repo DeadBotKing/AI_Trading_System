@@ -733,6 +733,7 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         second_as_of = as_of + timedelta(minutes=5)
         query_spec = {
             "agent": "agent_02_quant_analysis",
+            "manifest_version": "market-member-v1",
             "instrument": symbol,
             "timeframe": Timeframe.M5.value,
             "availability_mode": "observed",
