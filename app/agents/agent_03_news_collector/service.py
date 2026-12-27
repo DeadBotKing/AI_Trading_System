@@ -20,6 +20,7 @@ from app.agents.agent_03_news_collector.rss import (
     parse_feed,
 )
 from app.data.models import NewsArticleRevision, NewsSource
+from app.domain.contracts import NewsArticleContent
 from app.data.repositories import DuplicateRecord, NewsRepository
 
 
@@ -213,13 +214,16 @@ def persist_articles(
                         "out-of-order news revision arrived after a newer revision was persisted"
                     )
             revision_no = 1 if latest is None else latest.revision_no + 1
+            content_payload = NewsArticleContent(
+                article_key=article.article_key,
+                revision_no=revision_no,
+                title=article.title,
+                summary=article.summary,
+                provider=article.provider,
+                source_kind=config.source_kind,
+            ).model_dump(mode="json")
             content = json.dumps(
-                {
-                    "title": article.title,
-                    "summary": article.summary,
-                    "provider": article.provider,
-                    "source_kind": config.source_kind,
-                },
+                content_payload,
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),

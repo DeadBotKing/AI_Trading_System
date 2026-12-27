@@ -1788,3 +1788,112 @@ def test_agent_03_to_agent_04_pipeline_keeps_article_corrections_point_in_time()
         assert fetch_calls == 2
 
     engine.dispose()
+
+def test_agent_03_persists_versioned_article_content_contract() -> None:
+    import json
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 27, 11, 0, tzinfo=UTC)
+
+    with Session(engine) as session:
+        report = ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        revision = session.scalar(select(NewsArticleRevision))
+        assert report.inserted == 1
+        assert revision is not None
+        assert revision.content_reference is not None
+        payload = json.loads(revision.content_reference)
+        assert payload["schema_version"] == "1.0"
+        assert payload["article_key"] == revision.article_key
+        assert payload["revision_no"] == revision.revision_no
+        assert payload["title"] == "Central bank statement"
+        assert payload["summary"] == "Policy rate remains unchanged."
+
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("schema_version", "2.0", "supported schema version"),
+        ("article_key", "fixture:wrong-article", "identity does not match"),
+        ("revision_no", 2, "identity does not match"),
+    ],
+)
+def test_agent_04_rejects_unsupported_or_mismatched_article_contract(
+    field: str,
+    value: object,
+    message: str,
+) -> None:
+    import json
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 27, 11, 5, tzinfo=UTC)
+    analyzer = NewsIntelligenceAnalyzer(None, model_version="article-contract-test-v1")
+
+    with Session(engine) as session:
+        ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        revision = session.scalar(select(NewsArticleRevision))
+        assert revision is not None and revision.content_reference is not None
+        payload = json.loads(revision.content_reference)
+        payload[field] = value
+        revision.content_reference = json.dumps(payload, sort_keys=True)
+        session.commit()
+
+        with pytest.raises(ValueError, match=message):
+            NewsIntelligenceService(session, analyzer).analyze_available(
+                as_of_utc=ingested_at
+            )
+        assert len(session.scalars(select(NewsAssessment)).all()) == 0
+
+    engine.dispose()
+
+
+def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
+    import json
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 27, 11, 10, tzinfo=UTC)
+    analyzer = NewsIntelligenceAnalyzer(None, model_version="legacy-article-contract-v1")
+
+    with Session(engine) as session:
+        ingest_feed(
+            session,
+            _news_config(),
+            _rss(),
+            ingested_at_utc=ingested_at,
+        )
+        session.commit()
+        revision = session.scalar(select(NewsArticleRevision))
+        assert revision is not None and revision.content_reference is not None
+        payload = json.loads(revision.content_reference)
+        legacy_payload = {"title": payload["title"], "summary": payload["summary"]}
+        revision.content_reference = json.dumps(legacy_payload, sort_keys=True)
+        session.commit()
+
+        result = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=ingested_at
+        )
+        session.commit()
+
+        assert len(result) == 1
+        assert result[0].assessment.schema_version == "1.0"
+        assert result[0].assessment.analysis_status == "abstained"
+        assert result[0].assessment.abstention_reason == "llm_disabled"
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+
+    engine.dispose()

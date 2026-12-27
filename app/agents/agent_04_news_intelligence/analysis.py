@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError, field_validator
 
@@ -29,6 +29,7 @@ def source_metadata_sha256(context: Mapping[str, Any] | None) -> str:
 
 
 class NewsIntelligence(ContractModel):
+    schema_version: Literal["1.0"] = "1.0"
     article_key: str = Field(min_length=1, max_length=256)
     entities: tuple[str, ...] = ()
     instruments: tuple[str, ...] = ()

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from app.agents.agent_04_news_intelligence.analysis import (
 )
 from app.data.models import NewsArticleRevision, NewsAssessment, NewsSource
 from app.data.point_in_time import PointInTimeDataService
+from app.domain.contracts import NewsArticleContent
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,13 +100,23 @@ class NewsIntelligenceService:
                 raise ValueError("stored news content is not valid JSON") from exc
             if not isinstance(content, dict):
                 raise ValueError("stored news content must be an object")
-            title = content.get("title")
-            summary = content.get("summary")
-            if not isinstance(title, str) or not isinstance(summary, str):
-                raise ValueError("stored news content requires title and summary")
-            stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
-            if stored_content_hash != revision.content_hash:
-                raise ValueError("stored news content hash does not match article revision")
+            try:
+                article_content = NewsArticleContent.model_validate(content)
+            except ValidationError as exc:
+                raise ValueError(
+                    "stored news content does not match the supported schema version"
+                ) from exc
+            if (
+                article_content.article_key is not None
+                and article_content.article_key != revision.article_key
+            ) or (
+                article_content.revision_no is not None
+                and article_content.revision_no != revision.revision_no
+            ):
+                raise ValueError("stored news content identity does not match article revision")
+            title = article_content.title
+            summary = article_content.summary
+            stored_content_hash = hashlib.sha256(f"{title}\\n{summary}".encode()).hexdigest()
 
             metadata_hash = source_metadata_sha256(source_context)
             existing = self._session.scalar(

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -39,6 +39,18 @@ class AgentEnvelope(ContractModel):
         if value is not None and value.utcoffset() != UTC.utcoffset(value):
             raise ValueError("timestamps must be UTC-aware")
         return value
+
+
+class NewsArticleContent(ContractModel):
+    """Versioned Agent 3 → Agent 4 article payload stored with each immutable revision."""
+
+    schema_version: Literal["1.0"] = "1.0"
+    article_key: str | None = Field(default=None, min_length=1, max_length=256)
+    revision_no: int | None = Field(default=None, ge=1)
+    title: str = Field(min_length=1)
+    summary: str
+    provider: str = Field(default="unknown", min_length=1, max_length=128)
+    source_kind: str = Field(default="news", min_length=1, max_length=64)
 
 
 class MarketQuote(ContractModel):
