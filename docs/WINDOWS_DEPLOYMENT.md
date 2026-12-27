@@ -18,7 +18,7 @@ The setup script should:
 3. Check Python version and create a virtual environment.
 4. Check MT5 terminal installation and Python package compatibility.
 5. Check PostgreSQL availability and offer documented installation options. TimescaleDB is optional and must not be required for initial setup.
-6. Check Ollama availability and model resource requirements.
+6. Check Unsloth Desktop/Studio local API availability and model resource requirements.
 7. Create local config from `.env.example`.
 8. Apply database migrations.
 9. Run dependency, connectivity and safety diagnostics.
@@ -45,7 +45,7 @@ Commit only `.env.example`. Ignore `.env`, database files, model weights, logs, 
 
 ## 6. Diagnostics
 
-The doctor command reports CPU/RAM/GPU/storage, Python/dependency status, PostgreSQL health, Ollama/model health, MT5 terminal/account mode, symbol availability and execution safety status. Never print passwords or tokens.
+The doctor command reports CPU/RAM/GPU/storage, Python/dependency status, PostgreSQL health, Unsloth local-model health, MT5 terminal/account mode, symbol availability and execution safety status. Never print passwords or tokens.
 
 ## 7. Backup and recovery
 
