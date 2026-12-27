@@ -315,16 +315,20 @@ def test_runner_uses_strictest_interval_for_feeds_sharing_a_host() -> None:
     registry = NewsSourceRegistry(
         (
             NewsSourceConfig(
-                **{
-                    **_config("slow_policy", "shared.example.test").__dict__,
-                    "min_interval_seconds": 5.0,
-                }
+                source_key="slow_policy",
+                provider="slow_policy",
+                feed_url="https://shared.example.test/rss.xml",
+                allowed_hosts=("shared.example.test",),
+                terms_reference="https://shared.example.test/terms",
+                min_interval_seconds=5.0,
             ),
             NewsSourceConfig(
-                **{
-                    **_config("fast_policy", "shared.example.test").__dict__,
-                    "min_interval_seconds": 1.0,
-                }
+                source_key="fast_policy",
+                provider="fast_policy",
+                feed_url="https://shared.example.test/other.xml",
+                allowed_hosts=("shared.example.test",),
+                terms_reference="https://shared.example.test/terms",
+                min_interval_seconds=1.0,
             ),
         )
     )
