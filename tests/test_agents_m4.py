@@ -3023,3 +3023,127 @@ def test_agent_2_snapshot_hash_rejects_changed_manifest_and_tampering() -> None:
                 members=members,
             )
     engine.dispose()
+
+
+def test_agent_03_reuses_audit_listeners_across_session_transactions(monkeypatch) -> None:
+    import app.agents.agent_03_news_collector.runner as runner_module
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+    registrations = 0
+
+    with Session(caller_engine) as session:
+        real_listen = runner_module.event.listen
+
+        def count_listeners(target, identifier, fn, *args, **kwargs):
+            nonlocal registrations
+            if target is session and identifier in {"after_commit", "after_rollback"}:
+                registrations += 1
+            return real_listen(target, identifier, fn, *args, **kwargs)
+
+        monkeypatch.setattr(runner_module.event, "listen", count_listeners)
+        runner = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        )
+        run_ids = []
+        for _ in range(3):
+            batch = runner.collect_all(
+                fetcher=lambda url, timeout, limit, hosts: _rss(),
+                retry_attempts=0,
+                sleep_fn=lambda delay: None,
+            )
+            run_ids.append(batch.run_id)
+            session.commit()
+            assert session.info.get("agent_03_news_audit_listener_attached") is True
+            assert session.info.get("agent_03_news_audit_pending_outcomes") == []
+
+        assert registrations == 2
+
+    with audit_factory() as audit_session:
+        for run_id in run_ids:
+            events = audit_session.scalars(
+                select(AuditEvent)
+                .where(AuditEvent.correlation_id == run_id)
+                .order_by(AuditEvent.id)
+            ).all()
+            assert [row.event_type for row in events] == [
+                "news.feed.started",
+                "news.feed.staged",
+                "news.feed.committed",
+            ]
+
+    caller_engine.dispose()
+    audit_engine.dispose()
+
+
+def test_agent_03_staged_audit_failure_records_failure_and_caller_outcome(monkeypatch) -> None:
+    import app.agents.agent_03_news_collector.runner as runner_module
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+    real_append = runner_module._append_audit_event
+
+    def fail_staged(factory, *, event_type, run_id, payload):
+        if event_type == "news.feed.staged":
+            raise RuntimeError("staged audit storage unavailable")
+        real_append(factory, event_type=event_type, run_id=run_id, payload=payload)
+
+    monkeypatch.setattr(runner_module, "_append_audit_event", fail_staged)
+    with Session(caller_engine) as session:
+        runner = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        )
+        with pytest.raises(RuntimeError, match="staged audit storage unavailable"):
+            runner.collect_all(
+                fetcher=lambda url, timeout, limit, hosts: _rss(),
+                retry_attempts=0,
+            )
+        with audit_factory() as audit_session:
+            started = audit_session.scalar(
+                select(AuditEvent).where(AuditEvent.event_type == "news.feed.started")
+            )
+            assert started is not None
+            run_id = started.correlation_id
+            failed = audit_session.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.correlation_id == run_id,
+                    AuditEvent.event_type == "news.feed.failed",
+                )
+            )
+            assert failed is not None
+            assert failed.payload["phase"] == "audit_staged"
+            assert failed.payload["error_type"] == "RuntimeError"
+        session.commit()
+
+    with audit_factory() as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.failed",
+            "news.feed.committed",
+        ]
+
+    caller_engine.dispose()
+    audit_engine.dispose()
