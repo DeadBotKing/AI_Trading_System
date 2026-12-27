@@ -644,8 +644,8 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
     from threading import Barrier
 
     from app.agents.agent_02_quant_analysis.indicators import FEATURE_VERSION
-    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService, _record_manifest
-    from app.data.snapshots import SnapshotService, canonical_sha256
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+    from app.data.snapshots import SnapshotService, canonical_sha256, market_record_snapshot_member
 
     engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
     symbol = f"QCI{uuid4().hex[:10]}"
@@ -755,7 +755,7 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
                 snapshot_key=f"quant:{snapshot_identity}",
                 as_of_utc=second_as_of,
                 query_spec=query_spec,
-                members=[_record_manifest(record) for record in records],
+                members=[market_record_snapshot_member(record) for record in records],
             )
             prepared_snapshot_id = prepared_snapshot.id
             snapshot_session.commit()

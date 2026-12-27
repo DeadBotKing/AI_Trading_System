@@ -7,7 +7,8 @@ import pytest
 from app.agents.agent_02_quant_analysis.indicators import PriceBar
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.models import Base, DatasetSnapshot, FeatureSet, MarketRecord
-from app.data.snapshots import SnapshotService
+from app.data.point_in_time import PointInTimeDataService
+from app.data.snapshots import SnapshotService, market_record_snapshot_member
 from app.domain.enums import Timeframe
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -155,9 +156,15 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
         second = service.analyze_and_persist(
             instrument="EURUSD", timeframe=Timeframe.M5, as_of_utc=as_of
         )
+        third = service.analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+            replay_delay=timedelta(days=1),
+        )
         session.commit()
-        assert first.snapshot_id == second.snapshot_id
-        assert first.feature_set_id == second.feature_set_id
+        assert first.snapshot_id == second.snapshot_id == third.snapshot_id
+        assert first.feature_set_id == second.feature_set_id == third.feature_set_id
         assert first.features.sample_size == 2
         snapshot = session.get(DatasetSnapshot, first.snapshot_id)
         feature_set = session.get(FeatureSet, first.feature_set_id)
@@ -166,6 +173,16 @@ def test_quant_service_persists_idempotent_features_with_verified_source_snapsho
         assert feature_set.source_snapshot_id == snapshot.id
         assert feature_set.feature_values["sample_size"] == 2
         assert len(snapshot.member_manifest) == 2
+        visible_records = PointInTimeDataService(session).market_records(
+            as_of_utc=as_of,
+            instrument="EURUSD",
+            timeframe=Timeframe.M5.value,
+            availability_mode="observed",
+        )
+        assert snapshot.member_manifest == [
+            market_record_snapshot_member(record) for record in visible_records
+        ]
+        assert all("#r" in member["record_id"] for member in snapshot.member_manifest)
         assert session.query(DatasetSnapshot).count() == 1
         assert session.query(FeatureSet).count() == 1
     engine.dispose()
@@ -318,6 +335,107 @@ def test_quant_features_reject_current_forming_bar() -> None:
         assert "forming bars" in str(exc)
     else:
         raise AssertionError("forming candles must not enter point-in-time features")
+
+
+def test_quant_service_ignores_forming_quality_flagged_bar_before_quality_validation() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key="valid-closed-bar",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=10),
+                    available_at_utc=as_of - timedelta(minutes=5),
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close="1.1005",
+                    source="fixture",
+                    quality_flags=[],
+                    source_metadata={"bar_status": "closed"},
+                ),
+                MarketRecord(
+                    record_key="forming-flagged-bar",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=2),
+                    available_at_utc=as_of,
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close="1.1005",
+                    source="legacy-import",
+                    quality_flags=["OHLC_NON_POSITIVE"],
+                    source_metadata={"bar_status": "closed"},
+                ),
+            ]
+        )
+        session.commit()
+
+        bars = QuantAnalysisService(session).load_closed_bars(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+
+    assert len(bars) == 1
+    assert bars[0].open_time_utc == as_of - timedelta(minutes=10)
+    engine.dispose()
+
+
+def test_quant_service_snapshot_manifest_uses_shared_market_member_contract() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        session.add_all(
+            [
+                MarketRecord(
+                    record_key=f"manifest-bar-{index}",
+                    revision_no=1,
+                    record_kind="bar",
+                    instrument="EURUSD",
+                    timeframe=Timeframe.M5.value,
+                    event_time_utc=as_of - timedelta(minutes=10 - 5 * index),
+                    available_at_utc=as_of - timedelta(minutes=5 - 5 * index),
+                    open="1.1000",
+                    high="1.1010",
+                    low="1.0990",
+                    close=f"1.100{index}",
+                    source="fixture",
+                    quality_flags=[],
+                    source_metadata={"bar_status": "closed"},
+                )
+                for index in range(2)
+            ]
+        )
+        session.commit()
+        result = QuantAnalysisService(session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        session.commit()
+        snapshot = session.get(DatasetSnapshot, result.snapshot_id)
+        assert snapshot is not None
+        visible_records = PointInTimeDataService(session).market_records(
+            as_of_utc=as_of,
+            instrument="EURUSD",
+            timeframe=Timeframe.M5.value,
+            availability_mode="observed",
+        )
+        assert snapshot.member_manifest == [
+            market_record_snapshot_member(record) for record in visible_records
+        ]
+    engine.dispose()
 
 
 def test_quant_service_rejects_quality_flagged_closed_bar() -> None:

@@ -17,7 +17,11 @@ from app.agents.agent_02_quant_analysis.indicators import (
 )
 from app.data.models import FeatureSet, MarketRecord
 from app.data.point_in_time import MarketAvailabilityMode, PointInTimeDataService
-from app.data.snapshots import SnapshotService, canonical_sha256
+from app.data.snapshots import (
+    SnapshotService,
+    canonical_sha256,
+    market_record_snapshot_member,
+)
 from app.domain.enums import Timeframe
 
 _TIMEFRAME_LENGTHS = {
@@ -46,33 +50,6 @@ def _database_timestamp_to_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
-
-
-def _record_manifest(record: MarketRecord) -> dict[str, Any]:
-    content = {
-        "record_key": record.record_key,
-        "revision_no": record.revision_no,
-        "record_kind": record.record_kind,
-        "instrument": record.instrument,
-        "timeframe": record.timeframe,
-        "event_time_utc": _database_timestamp_to_utc(record.event_time_utc).isoformat(),
-        "available_at_utc": _database_timestamp_to_utc(record.available_at_utc).isoformat(),
-        "open": str(record.open) if record.open is not None else None,
-        "high": str(record.high) if record.high is not None else None,
-        "low": str(record.low) if record.low is not None else None,
-        "close": str(record.close) if record.close is not None else None,
-        "volume": str(record.volume) if record.volume is not None else None,
-        "tick_volume": record.tick_volume,
-        "spread_points": record.spread_points,
-        "source": record.source,
-        "quality_flags": record.quality_flags,
-        "source_metadata": record.source_metadata,
-    }
-    return {
-        "domain": "market",
-        "record_id": f"{record.record_key}:{record.revision_no}",
-        "content_hash": canonical_sha256(content),
-    }
 
 
 def _json_feature_values(features: QuantFeatureSet) -> dict[str, Any]:
@@ -119,14 +96,14 @@ class QuantAnalysisService:
         for record in records:
             if record.record_kind != "bar":
                 continue
+            open_time = _database_timestamp_to_utc(record.event_time_utc)
+            if open_time + interval > as_of_utc:
+                continue
             if record.quality_flags:
                 flags = ", ".join(str(flag) for flag in record.quality_flags)
                 raise ValueError(
                     f"bar {record.record_key!r} has quality flags and is not eligible: {flags}"
                 )
-            open_time = _database_timestamp_to_utc(record.event_time_utc)
-            if open_time + interval > as_of_utc:
-                continue
             open_price = record.open
             high = record.high
             low = record.low
@@ -225,7 +202,11 @@ class QuantAnalysisService:
             "instrument": instrument,
             "timeframe": timeframe.value,
             "availability_mode": availability_mode,
-            "replay_delay_seconds": replay_delay.total_seconds(),
+            "replay_delay_seconds": (
+                replay_delay.total_seconds()
+                if availability_mode == "bar_close_replay"
+                else None
+            ),
             "support_resistance_window": support_resistance_window,
             "feature_version": FEATURE_VERSION,
         }
@@ -236,7 +217,7 @@ class QuantAnalysisService:
             snapshot_key=f"quant:{snapshot_identity}",
             as_of_utc=as_of_utc,
             query_spec=query_spec,
-            members=[_record_manifest(record) for record in records],
+            members=[market_record_snapshot_member(record) for record in records],
         )
         feature_values = _json_feature_values(features)
         existing = self._session.scalar(
