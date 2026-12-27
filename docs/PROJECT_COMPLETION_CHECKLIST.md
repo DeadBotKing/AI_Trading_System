@@ -123,7 +123,7 @@ Do not change a task to complete merely because its heading or design is documen
 **Current audit evidence:** `app/agents/agent_03_news_collector/{rss.py,service.py,runner.py,health.py,registry.py}`, `config/news_sources.toml`, `tests/test_agents_m4.py`, `tests/test_agent_03_runner_fault_isolation.py` and the Agent 03 PostgreSQL revision-contention test in `tests/test_postgres_migrations.py`. Recent hardening also covers Session reuse, staged-audit failure, implicit rollback on Session close, stable article identity and safe auditing of unexpected fetch/parse failures. See Implementation Plan B.56. Do not mark code-level tasks complete until the current CI run passes; operator approval remains a separate external gate.
 
 ### 1.4 Agent 04 — News Intelligence
-- [ ] Finalize the model-provider interface and local inference contract.
+- [~] Finalize the model-provider interface and local inference contract. The provider-neutral loopback adapter, strict response-size bound and configuration validation are implemented and CI-verified; target-runtime health, quality and latency validation remain open.
 - [ ] Audit persisted article content integrity before any cache reuse.
 - [ ] Audit evidence extraction and traceability to source revisions.
 - [ ] Audit sentiment, event type, affected instruments and impact direction.
@@ -135,6 +135,14 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Audit deterministic caching, model/version provenance and audit records.
 - [ ] Audit concurrent assessment serialization and idempotency.
 - [ ] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests.
+
+**Verified/partial evidence — 2026-12-27 (commit `50633c3186a54eae339217656d892784a553cdfa`, CI run [52109799008](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52109799008)):**
+- Agent 4's OpenAI-compatible provider now reads no more than `LOCAL_LLM_MAX_RESPONSE_BYTES + 1` bytes before parsing. The default cap is 2,000,000 bytes; configuration accepts only integer values from 1 through 10,000,000.
+- Oversized responses fail with `LocalModelError`; no cloud fallback is introduced. Agent 4 retains its explicit abstention path for unavailable or invalid model output.
+- Added provider tests for bounded reads, oversized responses and invalid limits; added settings tests for default, configured and invalid values; added a factory test proving the configured limit reaches the HTTP adapter.
+- CI run [52109799008](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52109799008): Windows Python 3.11, 3.12 and 3.13 each completed **462 passed, 15 skipped**; Ruff lint/format, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration completed **15 passed**.
+
+**Still open in 1.4:** target-Windows local model runtime/health validation, model quality and latency benchmarking, and the remaining persisted lifecycle, evidence-traceability, retry/cache and concurrency audit items. This change hardens transport resource bounds; it does not certify the selected model's analytical quality.
 
 ### 1.5 Cross-agent M4 acceptance
 - [x] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
