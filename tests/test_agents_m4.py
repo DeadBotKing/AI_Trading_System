@@ -1644,9 +1644,7 @@ def test_agent_03_to_agent_04_pipeline_collects_analyzes_and_reuses_assessment()
 
         assert len(first_assessments) == 1
         assert first_assessments[0].assessment.analysis_status == "analyzed"
-        assert first_assessments[0].assessment.evidence_spans == (
-            "Policy rate remains unchanged.",
-        )
+        assert first_assessments[0].assessment.evidence_spans == ("Policy rate remains unchanged.",)
         assert first_assessments[0].reused_existing is False
         assert provider.received_contexts[0]["provider"] == "Fixture Wire"
         assert provider.received_contexts[0]["source_key"] == "fixture"
