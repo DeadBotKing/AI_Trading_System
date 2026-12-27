@@ -13,6 +13,7 @@ from app.adapters.llm.openai_compatible import LocalModelError, OpenAICompatible
 class _FakeResponse:
     def __init__(self, payload: bytes) -> None:
         self._payload = payload
+        self.read_size: int | None = None
 
     def __enter__(self) -> _FakeResponse:
         return self
@@ -20,7 +21,8 @@ class _FakeResponse:
     def __exit__(self, *args: object) -> None:
         return None
 
-    def read(self) -> bytes:
+    def read(self, size: int = -1) -> bytes:
+        self.read_size = size
         return self._payload
 
 
@@ -33,11 +35,13 @@ def test_provider_posts_to_local_chat_completions_and_parses_json(
         captured["url"] = request.full_url
         captured["timeout"] = timeout
         captured["payload"] = json.loads(request.data.decode("utf-8"))
-        return _FakeResponse(
+        response = _FakeResponse(
             json.dumps({"choices": [{"message": {"content": '{"direction":"bullish"}'}}]}).encode(
                 "utf-8"
             )
         )
+        captured["response"] = response
+        return response
 
     monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
     provider = OpenAICompatibleNewsProvider(
@@ -56,6 +60,7 @@ def test_provider_posts_to_local_chat_completions_and_parses_json(
     assert result == {"direction": "bullish"}
     assert captured["url"] == "http://127.0.0.1:8888/v1/chat/completions"
     assert captured["timeout"] == 12
+    assert captured["response"].read_size == 2_000_001
     assert captured["payload"]["model"] == "local-test"
     assert captured["payload"]["temperature"] == 0
     prompt = captured["payload"]["messages"][1]["content"]
@@ -114,3 +119,37 @@ def test_provider_reports_unavailable_local_endpoint_without_fallback(
 
     with pytest.raises(LocalModelError, match="endpoint is unavailable"):
         provider.analyze(title="Headline", text="Article body.", schema={})
+
+
+
+@pytest.mark.parametrize("max_response_bytes", [0, -1, 10_000_001, True, 1.5])
+def test_provider_rejects_invalid_response_size_limit(max_response_bytes: object) -> None:
+    with pytest.raises(ValueError, match="max_response_bytes"):
+        OpenAICompatibleNewsProvider(
+            base_url="http://127.0.0.1:8888/v1",
+            model="local-test",
+            max_response_bytes=max_response_bytes,  # type: ignore[arg-type]
+        )
+
+
+def test_provider_rejects_response_larger_than_configured_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = _FakeResponse(
+        json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode("utf-8")
+    )
+
+    def fake_urlopen(request: Any, timeout: float) -> _FakeResponse:
+        return response
+
+    monkeypatch.setattr("app.adapters.llm.openai_compatible.urlopen", fake_urlopen)
+    provider = OpenAICompatibleNewsProvider(
+        base_url="http://127.0.0.1:8888/v1",
+        model="local-test",
+        max_response_bytes=8,
+    )
+
+    with pytest.raises(LocalModelError, match="exceeds configured size limit"):
+        provider.analyze(title="Title", text="Body", schema={})
+
+    assert response.read_size == 9
