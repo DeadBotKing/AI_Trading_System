@@ -3189,3 +3189,83 @@ def test_agent_03_session_close_records_implicit_rollback() -> None:
 
     caller_engine.dispose()
     audit_engine.dispose()
+
+
+def test_agent_03_rejects_article_without_stable_id_or_link() -> None:
+    payload = _rss().replace(b"<guid>fixture-central-bank-1</guid>", b"").replace(
+        b"<link>https://news.example.test/story/1</link>",
+        b"",
+    )
+    with pytest.raises(NewsFeedError, match="stable id or absolute HTTPS link"):
+        parse_feed(
+            _news_config(),
+            payload,
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+        )
+
+
+def test_agent_03_rejects_duplicate_article_identity_within_one_feed() -> None:
+    payload = _rss()
+    item_start = payload.index(b"<item>")
+    item_end = payload.index(b"</item>") + len(b"</item>")
+    duplicate_item = payload[item_start:item_end]
+    duplicated = payload.replace(b"</channel>", duplicate_item + b"</channel>")
+    with pytest.raises(NewsFeedError, match="duplicate article identity"):
+        parse_feed(
+            _news_config(),
+            duplicated,
+            ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+        )
+
+
+@pytest.mark.parametrize(
+    ("failure_target", "expected_phase"),
+    [("fetch_feed_payload", "fetch"), ("parse_feed", "parse")],
+)
+def test_agent_03_audits_unexpected_fetch_and_parse_failures(
+    monkeypatch,
+    failure_target: str,
+    expected_phase: str,
+) -> None:
+    import app.agents.agent_03_news_collector.runner as runner_module
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+
+    def unexpected_failure(*args, **kwargs):
+        raise RuntimeError("sensitive internal exception detail")
+
+    monkeypatch.setattr(runner_module, failure_target, unexpected_failure)
+    with Session(caller_engine) as session:
+        runner = NewsCollectorRunner(
+            session,
+            NewsSourceRegistry((_news_config(),)),
+            audit_session_factory=audit_factory,
+        )
+        with pytest.raises(RuntimeError, match="sensitive internal exception detail"):
+            runner.collect_all(
+                fetcher=lambda url, timeout, limit, hosts: _rss(),
+                retry_attempts=0,
+            )
+
+    with audit_factory() as audit_session:
+        events = audit_session.scalars(
+            select(AuditEvent).order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "news.feed.started",
+            "news.feed.failed",
+        ]
+        assert events[-1].payload["phase"] == expected_phase
+        assert events[-1].payload["error_type"] == "RuntimeError"
+        assert "sensitive internal exception detail" not in str(events[-1].payload)
+
+    caller_engine.dispose()
+    audit_engine.dispose()
