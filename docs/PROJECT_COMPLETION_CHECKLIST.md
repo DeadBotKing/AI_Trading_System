@@ -124,7 +124,7 @@ Do not change a task to complete merely because its heading or design is documen
 
 ### 1.4 Agent 04 — News Intelligence
 - [~] Finalize the model-provider interface and local inference contract. The provider-neutral loopback adapter, strict response-size bound and configuration validation are implemented and CI-verified; target-runtime health, quality and latency validation remain open.
-- [~] Enforce database-level append-only protection for news_assessments. Migration 0009 and PostgreSQL UPDATE/DELETE regressions are added; the new migration is also included in both Ruff lint and format scopes. CI validation is pending.
+- [~] Enforce database-level append-only protection for news_assessments. Migration 0009 and PostgreSQL UPDATE/DELETE regressions are added; the new migration is also included in both Ruff lint and format scopes. The first run identified two formatter-only line-wrap differences in the migration and PostgreSQL test; both are corrected. CI validation is pending.
 - [ ] Audit persisted article content integrity before any cache reuse.
 - [ ] Audit evidence extraction and traceability to source revisions.
 - [ ] Audit sentiment, event type, affected instruments and impact direction.
