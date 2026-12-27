@@ -171,6 +171,7 @@ def parse_feed(
     if len(entries) > max_articles:
         raise NewsFeedError("feed exceeds configured article count limit")
     articles: list[CollectedNewsArticle] = []
+    seen_article_keys: set[str] = set()
     for item in entries:
         title = re.sub(r"\s+", " ", _text(item, "{*}title", "title")).strip()
         summary = re.sub(
@@ -192,11 +193,16 @@ def parse_feed(
         stable_identity = _text(item, "{*}id", "id", "guid")
         if stable_identity.lower().startswith("https://"):
             stable_identity = _normalize_https_url(stable_identity)
-        identity = (stable_identity or url or title).strip()
+        identity = (stable_identity or url or "").strip()
         if not identity or not title:
-            raise NewsFeedError("feed item requires a title and stable identity")
+            raise NewsFeedError(
+                "feed item requires a title and stable id or absolute HTTPS link"
+            )
         key_digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         key = f"{config.source_key}:{key_digest}"
+        if key in seen_article_keys:
+            raise NewsFeedError("feed contains duplicate article identity")
+        seen_article_keys.add(key)
         try:
             article_contract = NewsArticleContentV2(
                 article_key=key,
