@@ -48,7 +48,7 @@ Each agent is a bounded component with typed inputs/outputs, deterministic error
 
 **Purpose:** Assess news relevance and potential market impact.
 
-**Output fields:** entities/instruments, event category, sentiment/direction, impact magnitude, expected horizon, source reliability, freshness, uncertainty, evidence spans and model version.
+**Output fields:** entities and ticker-safe instrument symbols, controlled event category, sentiment/direction, relevance, materiality, impact magnitude, confidence derived as 1 - uncertainty, expected horizon (immediate/intraday/short/medium/long/unknown), source reliability, freshness, uncertainty, evidence spans, schema version and model version. Relevance/materiality/confidence semantics are uncalibrated until historical calibration and acceptance thresholds are established.
 
 Use local LLM inference for semantic extraction if useful. Store the original article reference and timestamps. Distinguish factual extraction from inference. Do not turn sentiment into an order by itself.
 
