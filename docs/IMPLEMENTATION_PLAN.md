@@ -1991,3 +1991,19 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Analyzer and regression are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.74 Agent 04 evidence-aware assessment cache validation — 2026-12-27
+
+**Scope:** prevent legacy or corrupted cached assessments from bypassing the analyzer's mandatory evidence-span rule.
+
+### Finding and correction
+- The analyzer now abstains when a fresh model response contains no evidence spans. However, the service's cache path previously reused any prior assessment marked analyzed, without rechecking that its evidence spans were non-empty and present in the exact stored article summary.
+- Cache reuse now requires an analyzed assessment to contain at least one nonblank evidence span and every span must be an exact substring of the stored summary.
+- Explicit llm_disabled abstentions remain cacheable; invalid-output and unavailable-model abstentions remain retryable.
+- Added a regression that simulates a legacy/corrupted cached analyzed assessment with an empty evidence list and verifies that Agent 4 calls the provider again and appends a new evidence-backed assessment.
+
+### Validation status
+- Service and regression are committed on main. Full CI validation is pending.
