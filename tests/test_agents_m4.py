@@ -3914,3 +3914,67 @@ def test_agent_4_rejects_unrecognized_event_category() -> None:
     assert result.analysis_status == "abstained"
     assert result.abstention_reason == "invalid_model_output"
     assert result.event_category == "unclassified"
+
+
+def test_agent_4_reanalyzes_legacy_schema_1_assessment() -> None:
+    class Provider:
+        calls = 0
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD_i"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "relevance": "0.8",
+                "materiality": "0.6",
+                "impact_magnitude": "0.4",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.9",
+                "freshness": "1",
+                "uncertainty": "0.3",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="legacy-cache-v1")
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+
+    with Session(engine) as session:
+        ingest_feed(session, _news_config(), _rss(), ingested_at_utc=as_of)
+        service = NewsIntelligenceService(session, analyzer)
+        first = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(first) == 1 and first[0].reused_existing is False
+        assert provider.calls == 1
+
+        cached = session.scalar(select(NewsAssessment))
+        assert cached is not None
+        legacy_payload = {
+            key: value
+            for key, value in cached.assessment.items()
+            if key not in {"relevance", "materiality", "confidence", "semantic_scores_calibrated"}
+        }
+        legacy_payload["schema_version"] = "1.0"
+        cached.assessment = legacy_payload
+        session.commit()
+
+        second = service.analyze_available(as_of_utc=as_of)
+        session.commit()
+        assert len(second) == 1 and second[0].reused_existing is False
+        assert second[0].assessment.schema_version == "1.1"
+        assert second[0].assessment.relevance == Decimal("0.8")
+        assert provider.calls == 2
+
+    engine.dispose()
