@@ -3537,3 +3537,28 @@ def test_agent_03_source_health_limit_is_applied_per_source() -> None:
     assert by_source["quiet_source"].status == "healthy"
     assert by_source["quiet_source"].last_success_at_utc is not None
     engine.dispose()
+
+
+def test_agent_03_parses_atom_feed_and_normalizes_entry_metadata() -> None:
+    payload = (
+        b'<?xml version="1.0"?>'
+        b'<feed xmlns="http://www.w3.org/2005/Atom">'
+        b"<entry>"
+        b"<id>tag:publisher.example.test,2026:article-1</id>"
+        b"<title>Central bank statement</title>"
+        b"<summary>Policy rate remains unchanged.</summary>"
+        b"<updated>2026-12-21T10:00:00Z</updated>"
+        b'<link rel="alternate" href="https://publisher.example.test/story/1"/>'
+        b"</entry>"
+        b"</feed>"
+    )
+    ingested_at = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    articles = parse_feed(_news_config(), payload, ingested_at_utc=ingested_at)
+
+    assert len(articles) == 1
+    assert articles[0].title == "Central bank statement"
+    assert articles[0].summary == "Policy rate remains unchanged."
+    assert articles[0].url == "https://publisher.example.test/story/1"
+    assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+    assert articles[0].ingested_at_utc == ingested_at
+    assert articles[0].article_key.startswith("fixture:")
