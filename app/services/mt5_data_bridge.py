@@ -59,6 +59,10 @@ class HistoryIngestionReport:
     limit_reached: bool
     quality_flagged_bars: int
     gap_candidates: tuple[BarGapCandidate, ...]
+    collection_run_id: str | None = None
+    collection_started_at_utc: datetime | None = None
+    collection_finished_at_utc: datetime | None = None
+    collection_duration_ms: int | None = None
 
 
 _TIMEFRAME_INTERVALS = {

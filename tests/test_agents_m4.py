@@ -623,14 +623,30 @@ def test_agent_3_runner_does_not_retry_invalid_feed_payloads() -> None:
     engine.dispose()
 
 
-def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch) -> None:
-    from typing import cast
+def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch, caplog) -> None:
+    import logging
 
     import app.agents.agent_01_market_data.collector as collector_module
     from app.services.mt5_data_bridge import HistoryIngestionReport
 
+    caplog.set_level(logging.INFO, logger=collector_module.__name__)
     events: list[tuple[str, str, Timeframe]] = []
-    sentinel = cast(HistoryIngestionReport, object())
+    sentinel = HistoryIngestionReport(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        requested_max_bars=1234,
+        terminal_max_bars=None,
+        returned_bars=0,
+        inserted_bars=0,
+        revised_bars=0,
+        duplicate_bars=0,
+        rejected_bars=0,
+        oldest_open_time_utc=None,
+        newest_open_time_utc=None,
+        limit_reached=False,
+        quality_flagged_bars=0,
+        gap_candidates=(),
+    )
     metadata = object()
     batch = object()
 
@@ -680,7 +696,29 @@ def test_agent_1_fetches_all_pairs_before_persisting_any_history(monkeypatch) ->
         *(("fetch", symbol, timeframe) for symbol, timeframe in expected_pairs),
         *(("persist", symbol, timeframe) for symbol, timeframe in expected_pairs),
     ]
-    assert reports == (sentinel, sentinel, sentinel, sentinel)
+    assert len(reports) == 4
+    run_ids = {report.collection_run_id for report in reports}
+    assert len(run_ids) == 1
+    run_id = next(iter(run_ids))
+    assert run_id is not None
+    assert all(report.collection_started_at_utc is not None for report in reports)
+    assert all(report.collection_finished_at_utc is not None for report in reports)
+    assert all(report.collection_duration_ms is not None for report in reports)
+
+    start_event = next(
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "market_data_collection_started"
+    )
+    complete_event = next(
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "market_data_collection_completed"
+    )
+    assert start_event.collection_run_id == run_id
+    assert complete_event.collection_run_id == run_id
+    assert complete_event.inserted_bars == 0
+    assert complete_event.pair_count == 4
 
 
 @pytest.mark.parametrize(
@@ -1137,8 +1175,13 @@ def test_agent_4_assessment_rollback_is_retried_after_process_restart() -> None:
     engine.dispose()
 
 
-def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
+def test_agent_1_fetch_failure_prevents_partial_database_persistence(caplog) -> None:
+    import logging
+
     from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
+    import app.agents.agent_01_market_data.collector as collector_module
+
+    caplog.set_level(logging.INFO, logger=collector_module.__name__)
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -1205,6 +1248,14 @@ def test_agent_1_fetch_failure_prevents_partial_database_persistence() -> None:
         assert session.scalar(select(Instrument).limit(1)) is None
         assert session.scalar(select(MarketRecord).limit(1)) is None
 
+    failure_event = next(
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "market_data_collection_failed"
+    )
+    assert failure_event.phase == "fetch"
+    assert failure_event.completed_fetch_pairs == 1
+    assert failure_event.collection_run_id
     engine.dispose()
 
 
