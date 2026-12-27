@@ -90,14 +90,10 @@ def _watch_caller_transaction(
         if finished or session.in_nested_transaction():
             return
         finished = True
-        for name, listener in (
-            ("after_commit", on_commit),
-            ("after_rollback", on_rollback),
-        ):
-            try:
-                event.remove(session, name, listener)
-            except Exception:
-                pass
+        # Keep the one-shot listeners attached to this Session. Removing a
+        # listener from inside SQLAlchemy's event dispatch mutates its deque.
+        # The finished guard makes subsequent notifications harmless; the
+        # Session owns the listener lifetime and is short-lived per collection.
         try:
             _append_audit_event(
                 factory,
