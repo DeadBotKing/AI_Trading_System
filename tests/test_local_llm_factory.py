@@ -109,6 +109,8 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
             "sentiment": "neutral",
             "direction": "unknown",
             "impact_magnitude": "0.2",
+            "relevance": "0.8",
+            "materiality": "0.6",
             "expected_horizon": "intraday",
             "source_reliability": "0.9",
             "freshness": "1",
