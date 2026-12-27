@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import time
-from urllib.parse import urlsplit
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
