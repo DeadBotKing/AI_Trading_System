@@ -28,6 +28,7 @@ class OpenAICompatibleNewsProvider:
         model: str,
         api_key: str | None = None,
         timeout_seconds: float = 60.0,
+        max_response_bytes: int = 2_000_000,
         system_prompt: str = (
             "You are a cautious financial-news analyst. Follow the requested JSON schema."
         ),
@@ -45,10 +46,17 @@ class OpenAICompatibleNewsProvider:
             raise ValueError("model must not be empty")
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if (
+            isinstance(max_response_bytes, bool)
+            or not isinstance(max_response_bytes, int)
+            or not 1 <= max_response_bytes <= 10_000_000
+        ):
+            raise ValueError("max_response_bytes must be between 1 and 10000000")
         self._endpoint = f"{normalized_url}/chat/completions"
         self._model = model.strip()
         self._api_key = api_key.strip() if api_key and api_key.strip() else None
         self._timeout_seconds = timeout_seconds
+        self._max_response_bytes = max_response_bytes
         if not system_prompt.strip():
             raise ValueError("system_prompt must not be empty")
         self._system_prompt = system_prompt.strip()
@@ -98,11 +106,14 @@ class OpenAICompatibleNewsProvider:
         request = Request(self._endpoint, data=payload, headers=headers, method="POST")
         try:
             with urlopen(request, timeout=self._timeout_seconds) as response:
-                raw_response = response.read()
+                raw_response = response.read(self._max_response_bytes + 1)
         except HTTPError as exc:
             raise LocalModelError(f"local model returned HTTP {exc.code}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise LocalModelError("local model endpoint is unavailable") from exc
+
+        if len(raw_response) > self._max_response_bytes:
+            raise LocalModelError("local model response exceeds configured size limit")
 
         try:
             envelope = json.loads(raw_response)
