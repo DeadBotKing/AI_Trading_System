@@ -1844,3 +1844,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - The final import-order correction is committed on main. A new complete CI run is pending.
+
+
+---
+
+## B.65 Agent 03 runner test import grouping follow-up — 2026-12-27
+
+**Scope:** match the repository's configured Ruff/isort grouping for pytest and application imports.
+
+### Finding and correction
+- The second CI run showed that the remaining import-order issue was the blank-line grouping between pytest and app imports, not the lexical order of the app modules.
+- Removed the extra group separator to match the repository's configured import classification. No runtime behavior changed.
+
+### Validation status
+- The correction is committed on main. A complete CI run against the current head is pending.
