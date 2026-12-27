@@ -3799,6 +3799,10 @@ def test_agent_4_normalizes_taxonomy_symbols_and_derives_confidence() -> None:
     assert result.materiality == Decimal("0.65")
     assert result.confidence == Decimal("0.75")
     assert result.semantic_scores_calibrated is False
+    from app.agents.agent_04_news_intelligence.analysis import NewsIntelligence
+
+    schema = NewsIntelligence.model_json_schema()
+    assert {"relevance", "materiality"}.issubset(set(schema["required"]))
 
 
 def test_agent_4_abstains_when_semantic_scores_are_missing() -> None:
@@ -3873,3 +3877,40 @@ def test_agent_4_rejects_unrecognized_impact_horizon() -> None:
     assert result.analysis_status == "abstained"
     assert result.abstention_reason == "invalid_model_output"
     assert result.expected_horizon == "unknown"
+
+
+def test_agent_4_rejects_unrecognized_event_category() -> None:
+    class Provider:
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            return {
+                "event_category": "unmapped_event",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "relevance": "0.8",
+                "materiality": "0.6",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.5",
+                "freshness": "0.9",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    analyzer = NewsIntelligenceAnalyzer(Provider(), model_version="invalid-category-v1")  # type: ignore[arg-type]
+    result = analyzer.analyze(
+        article_key="wire:invalid-category",
+        title="Policy decision",
+        text="Policy rate remains unchanged.",
+        assessed_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert result.analysis_status == "abstained"
+    assert result.abstention_reason == "invalid_model_output"
+    assert result.event_category == "unclassified"
