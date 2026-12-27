@@ -936,7 +936,6 @@ def test_agent_01_audit_session_is_independent_of_postgres_caller_rollback(
     engine.dispose()
 
 
-
 def test_postgres_dataset_snapshots_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     now = datetime.now(UTC)

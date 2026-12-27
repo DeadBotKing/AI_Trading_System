@@ -2481,7 +2481,6 @@ def test_quant_report_explains_ichimoku_structure_and_data_quality() -> None:
     assert "ابر ایچیموکو" in report
 
 
-
 def test_agent_2_snapshot_hash_rejects_changed_manifest_and_tampering() -> None:
     from app.data.models import DatasetSnapshot
     from app.data.snapshots import SnapshotService
