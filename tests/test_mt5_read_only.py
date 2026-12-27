@@ -207,6 +207,54 @@ def config() -> DemoOnlyConfig:
     )
 
 
+def test_client_initialize_false_attempts_shutdown_and_keeps_retryable_cleanup() -> None:
+    class InitializeFalseAndFlakyShutdown(FakeMt5):
+        def initialize(self, **kwargs: object) -> bool:
+            self.initialize_calls += 1
+            return False
+
+        def shutdown(self) -> None:
+            self.shutdown_calls += 1
+            if self.shutdown_calls == 1:
+                raise RuntimeError("cleanup after failed initialize")
+            self.shutdown_called = True
+
+    module = InitializeFalseAndFlakyShutdown()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+
+    with pytest.raises(Mt5ReadError, match="initialize failed"):
+        client.connect()
+    with pytest.raises(Mt5Unavailable, match="not connected"):
+        client.account_snapshot()
+
+    client.close()
+    assert module.shutdown_calls == 2
+    assert module.shutdown_called
+
+
+def test_context_manager_preserves_primary_error_when_shutdown_fails() -> None:
+    class FlakyShutdown(FakeMt5):
+        def shutdown(self) -> None:
+            self.shutdown_calls += 1
+            if self.shutdown_calls == 1:
+                raise RuntimeError("temporary shutdown failure")
+            self.shutdown_called = True
+
+    module = FlakyShutdown()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+
+    with pytest.raises(ValueError, match="primary operation failed") as captured:
+        with client:
+            raise ValueError("primary operation failed")
+
+    assert any("cleanup also failed" in note for note in captured.value.__notes__)
+    with pytest.raises(Mt5Unavailable, match="not connected"):
+        client.account_snapshot()
+    client.close()
+    assert module.shutdown_calls == 2
+    assert module.shutdown_called
+
+
 def test_client_connect_is_idempotent_without_reinitializing_terminal() -> None:
     module = FakeMt5()
     client = Mt5ReadOnlyClient(config(), mt5_module=module)

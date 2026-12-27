@@ -312,6 +312,11 @@ class Mt5ReadOnlyClient:
             raise self._fail("initialize") from exc
         if not initialized:
             self._connected = False
+            try:
+                module.shutdown()
+            except Exception as shutdown_error:
+                self._initialized = True
+                raise self._fail("initialize") from shutdown_error
             self._initialized = False
             raise self._fail("initialize")
 
@@ -347,7 +352,13 @@ class Mt5ReadOnlyClient:
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        self.close()
+        if exc is None:
+            self.close()
+            return
+        try:
+            self.close()
+        except Exception as cleanup_error:
+            exc.add_note(f"MT5 cleanup also failed: {cleanup_error!r}")
 
     def _require_connected(self) -> AccountSnapshot:
         if not self._connected:
