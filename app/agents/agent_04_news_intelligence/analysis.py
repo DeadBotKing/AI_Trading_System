@@ -166,9 +166,18 @@ class NewsIntelligence(ContractModel):
         return aliases.get(normalized, normalized)
 
     @model_validator(mode="after")
-    def derive_confidence(self) -> NewsIntelligence:
+    def validate_derived_and_uncalibrated_scores(self) -> NewsIntelligence:
+        expected_confidence = Decimal("1") - self.uncertainty
         if self.confidence is None:
-            object.__setattr__(self, "confidence", Decimal("1") - self.uncertainty)
+            object.__setattr__(self, "confidence", expected_confidence)
+        elif self.confidence != expected_confidence:
+            raise ValueError("confidence must equal 1 - uncertainty")
+        if self.schema_version == "1.1" and (
+            self.source_reliability != Decimal("0.5")
+            or self.source_reliability_calibrated
+            or self.semantic_scores_calibrated
+        ):
+            raise ValueError("schema 1.1 semantic and source scores are not calibrated")
         return self
 
     @field_validator("assessed_at_utc")
