@@ -195,9 +195,7 @@ def parse_feed(
             stable_identity = _normalize_https_url(stable_identity)
         identity = (stable_identity or url or "").strip()
         if not identity or not title:
-            raise NewsFeedError(
-                "feed item requires a title and stable id or absolute HTTPS link"
-            )
+            raise NewsFeedError("feed item requires a title and stable id or absolute HTTPS link")
         key_digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         key = f"{config.source_key}:{key_digest}"
         if key in seen_article_keys:
