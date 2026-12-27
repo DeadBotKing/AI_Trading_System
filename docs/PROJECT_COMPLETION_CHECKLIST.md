@@ -512,3 +512,22 @@ This is the initial evidence snapshot, not a declaration that all tasks in a sec
 - [x] Add `docs/DATABASE_SCHEMA_REFERENCE.md` with ORM table inventory, persistence invariants and migration workflow.
 - [ ] Verify every public signature and API response schema against source during implementation changes; these references are baseline snapshots, not generated contracts.
 - [ ] Complete the full test-to-requirement traceability matrix and target-machine acceptance evidence.
+
+
+## Developer handoff package — refreshed 2026-12-27
+
+The following documentation artifacts are present on `main` and linked from `README.md`:
+
+- [x] `docs/DEVELOPER_HANDOFF.md` — first-day start page and mandatory reading order.
+- [x] `docs/DEVELOPER_BUILD_MANUAL.md` — product scope, source map, safety rules, workflow and definition of done.
+- [x] `docs/AGENT_IMPLEMENTATION_REFERENCE.md` — inspected public agent entry points and test map.
+- [x] `docs/API_AND_EVENT_CONTRACTS.md` — current dashboard, Supervisor and AG-UI route inventory.
+- [x] `docs/DATABASE_SCHEMA_REFERENCE.md` — ORM table inventory, persistence invariants and migration workflow.
+- [x] `docs/OPERATIONS_RUNBOOK.md` — commands verified against current script source; absent installer/updater functionality explicitly identified.
+- [x] `docs/TEST_AND_ACCEPTANCE_MATRIX.md` — major requirement-to-source/test/CI/target evidence traceability.
+- [x] `docs/KNOWN_ISSUES_AND_DECISIONS.md` — binding decisions and unresolved blockers.
+- [x] README.md links the handoff package and distinguishes current implementation from product completion.
+
+**Important status boundary:** these checkboxes mean the documentation files were created and linked. They do not mean the underlying product requirements are complete or target-machine accepted. The main completion checklist above remains the authoritative product-status ledger; its older item-by-item evidence still requires reconciliation.
+
+**Latest documentation baseline before this checklist update:** source tree inspected at `03d2a91d820ea564d2007c60d8bc42ab6168e0de`. The current CI run must be checked against the final commit after all documentation writes. The prior run [52139175204](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52139175204) passed all four configured jobs at its commit.
