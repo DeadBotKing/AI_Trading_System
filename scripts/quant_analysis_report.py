@@ -35,7 +35,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
         notes.append("برای تعیین وضعیت روند، داده کافی در دسترس نیست.")
 
     rsi = values.get("rsi_14")
-    if rsi is not None and not isinstance(rsi, str):
+    if isinstance(rsi, Decimal):
         if rsi >= 70:
             notes.append("RSI در محدوده اشباع خرید است؛ احتمال اصلاح قیمت باید بررسی شود.")
         elif rsi >= 65:
@@ -49,17 +49,90 @@ def _interpret(values: dict[str, object]) -> list[str]:
 
     macd = values.get("macd")
     signal = values.get("macd_signal")
-    if macd is not None and signal is not None:
-        if not isinstance(macd, str) and not isinstance(signal, str):
-            if macd > signal:
-                notes.append("MACD بالاتر از خط سیگنال قرار دارد؛ مومنتوم کوتاه‌مدت مثبت‌تر است.")
-            elif macd < signal:
-                notes.append("MACD پایین‌تر از خط سیگنال قرار دارد؛ مومنتوم کوتاه‌مدت ضعیف‌تر است.")
-            else:
-                notes.append("MACD با خط سیگنال برابر است.")
+    if isinstance(macd, Decimal) and isinstance(signal, Decimal):
+        if macd > signal:
+            notes.append("MACD بالاتر از خط سیگنال قرار دارد؛ مومنتوم کوتاه‌مدت مثبت‌تر است.")
+        elif macd < signal:
+            notes.append("MACD پایین‌تر از خط سیگنال قرار دارد؛ مومنتوم کوتاه‌مدت ضعیف‌تر است.")
+        else:
+            notes.append("MACD با خط سیگنال برابر است.")
+
+    price_vs_cloud = values.get("ichimoku_price_vs_cloud")
+    cloud_bias = values.get("ichimoku_cloud_bias")
+    if price_vs_cloud == "above":
+        if cloud_bias == "bullish":
+            notes.append("قیمت بالای ابر ایچیموکو قرار دارد و ابر نیز صعودی است؛ ساختار این دو مؤلفه هم‌جهت است.")
+        else:
+            notes.append("قیمت بالای ابر ایچیموکو است، اما جهت ابر صعودی نیست؛ تأیید صعودی کامل وجود ندارد.")
+    elif price_vs_cloud == "below":
+        if cloud_bias == "bearish":
+            notes.append("قیمت زیر ابر ایچیموکو قرار دارد و ابر نیز نزولی است؛ ساختار این دو مؤلفه هم‌جهت است.")
+        else:
+            notes.append("قیمت زیر ابر ایچیموکو است، اما جهت ابر نزولی نیست؛ تأیید نزولی کامل وجود ندارد.")
+    elif price_vs_cloud == "inside":
+        notes.append("قیمت داخل ابر ایچیموکو قرار دارد؛ بازار در این مؤلفه وضعیت خنثی یا فشرده دارد.")
+    else:
+        notes.append("موقعیت قیمت نسبت به ابر ایچیموکو به‌دلیل warm-up یا کمبود داده قابل محاسبه نیست.")
+
+    tk_state = values.get("ichimoku_tk_state")
+    if tk_state == "bullish":
+        notes.append("تنکان‌سن بالاتر از کیجون‌سن است؛ تقاطع/چیدمان کوتاه‌مدت ایچیموکو صعودی است.")
+    elif tk_state == "bearish":
+        notes.append("تنکان‌سن پایین‌تر از کیجون‌سن است؛ چیدمان کوتاه‌مدت ایچیموکو نزولی است.")
+    elif tk_state == "neutral":
+        notes.append("تنکان‌سن و کیجون‌سن برابرند؛ برتری کوتاه‌مدت مشخص نیست.")
+
+    chikou_state = values.get("ichimoku_chikou_state")
+    if chikou_state == "bullish":
+        notes.append("چیکو بالاتر از دامنه سقف کندل ۲۶ دوره قبل قرار دارد.")
+    elif chikou_state == "bearish":
+        notes.append("چیکو پایین‌تر از دامنه کف کندل ۲۶ دوره قبل قرار دارد.")
+    elif chikou_state == "neutral":
+        notes.append("چیکو داخل دامنه کندل ۲۶ دوره قبل قرار دارد و تأیید مستقل جهت نمی‌دهد.")
+
+    structure = values.get("market_structure")
+    if structure == "bullish":
+        notes.append("پیوت‌های تأییدشده، توالی سقف بالاتر و کف بالاتر را نشان می‌دهند.")
+    elif structure == "bearish":
+        notes.append("پیوت‌های تأییدشده، توالی سقف پایین‌تر و کف پایین‌تر را نشان می‌دهند.")
+    elif structure == "expanding":
+        notes.append("ساختار پیوت‌ها در حال گسترش است؛ سقف بالاتر همراه با کف پایین‌تر ثبت شده است.")
+    elif structure == "contracting":
+        notes.append("دامنه پیوت‌ها در حال انقباض است؛ سقف پایین‌تر همراه با کف بالاتر ثبت شده است.")
+    elif structure == "mixed":
+        notes.append("پیوت‌های اخیر ساختار ترکیبی دارند و جهت غالب بازار را تأیید نمی‌کنند.")
+    elif structure is None:
+        notes.append("برای طبقه‌بندی ساختار بازار، هنوز پیوت‌های تأییدشده کافی وجود ندارد.")
+
+    breakout = values.get("breakout_state")
+    if breakout == "bullish_breakout":
+        notes.append("آخرین کندل یک کاندید شکست صعودیِ سقف تأییدشده را نشان می‌دهد؛ تثبیت قیمت هنوز باید بررسی شود.")
+    elif breakout == "bearish_breakout":
+        notes.append("آخرین کندل یک کاندید شکست نزولیِ کف تأییدشده را نشان می‌دهد؛ تثبیت قیمت هنوز باید بررسی شود.")
+    elif breakout == "bullish_fakeout_candidate":
+        notes.append("نفوذ صعودی به سقف با بسته‌شدن زیر آن همراه بوده؛ کاندید شکست ناموفق است، نه سیگنال قطعی.")
+    elif breakout == "bearish_fakeout_candidate":
+        notes.append("نفوذ نزولی به کف با بسته‌شدن بالای آن همراه بوده؛ کاندید شکست ناموفق است، نه سیگنال قطعی.")
+    elif breakout == "insufficient_history":
+        notes.append("برای ارزیابی شکست و بازگشت، تاریخچه پیوت کافی وجود ندارد.")
+
+    adx = values.get("adx_14")
+    if isinstance(adx, Decimal):
+        if adx >= 25:
+            notes.append("ADX بالاتر از آستانه متداول ۲۵ است؛ قدرت حرکت روندی بیشتر است، اما جهت را به‌تنهایی تعیین نمی‌کند.")
+        elif adx < 20:
+            notes.append("ADX پایین‌تر از ۲۰ است؛ قدرت روند ضعیف‌تر است و احتمال وضعیت خنثی بیشتر می‌شود.")
+
+    quality = values.get("data_quality_status")
+    if isinstance(quality, str) and quality != "clean":
+        if "stale_candidate" in quality:
+            notes.append("هشدار کیفیت داده: آخرین کندل بسته‌شده ممکن است قدیمی باشد؛ خروجی جهت‌دار باید متوقف بماند.")
+        if "irregular_cadence_candidate" in quality:
+            notes.append("هشدار کیفیت داده: فاصله زمانی کندل‌ها نامنظم است؛ خروجی جهت‌دار باید متوقف بماند.")
+        if "gap_candidate" in quality:
+            notes.append("هشدار کیفیت داده: فاصله کندلی مشاهده شده است؛ بدون تقویم معتبر بازار، علت آن قطعی نیست.")
 
     return notes
-
 
 def _build_report(
     results: list[tuple[str, Timeframe, QuantFeatureSet | Exception]], generated_at: datetime

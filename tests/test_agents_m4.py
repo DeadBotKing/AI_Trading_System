@@ -2436,3 +2436,47 @@ def test_agent_1_persistence_failure_is_persisted_as_safe_audit_event(monkeypatc
 
     caller_engine.dispose()
     audit_engine.dispose()
+
+
+
+def test_quant_report_explains_ichimoku_structure_and_data_quality() -> None:
+    from scripts.quant_analysis_report import _build_report, _interpret
+    from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
+
+    as_of = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    values = {
+        "market_regime": "uptrend",
+        "rsi_14": Decimal("62"),
+        "macd": Decimal("0.0012"),
+        "macd_signal": Decimal("0.0008"),
+        "ichimoku_price_vs_cloud": "above",
+        "ichimoku_cloud_bias": "bullish",
+        "ichimoku_tk_state": "bullish",
+        "ichimoku_chikou_state": "bullish",
+        "market_structure": "bullish",
+        "breakout_state": "bullish_breakout",
+        "adx_14": Decimal("28"),
+        "data_quality_status": "gap_candidate",
+    }
+    notes = _interpret(values)
+    joined_notes = " ".join(notes)
+    assert "ابر ایچیموکو" in joined_notes
+    assert "تنکان‌سن" in joined_notes
+    assert "چیکو" in joined_notes
+    assert "سقف بالاتر و کف بالاتر" in joined_notes
+    assert "کاندید شکست صعودی" in joined_notes
+    assert "فاصله کندلی" in joined_notes
+
+    features = QuantFeatureSet(
+        instrument="EURUSD",
+        timeframe=Timeframe.M5,
+        as_of_utc=as_of,
+        feature_version="quant-v5",
+        sample_size=100,
+        values=values,
+        warnings=(),
+    )
+    report = _build_report([("EURUSD", Timeframe.M5, features)], as_of)
+    assert "- نسخه ویژگی‌ها: quant-v5" in report
+    assert "تفسیر شاخص‌ها" in report
+    assert "ابر ایچیموکو" in report
