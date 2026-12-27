@@ -117,6 +117,8 @@ class NewsIntelligenceService:
             title = article_content.title
             summary = article_content.summary
             stored_content_hash = hashlib.sha256(f"{title}\n{summary}".encode()).hexdigest()
+            if stored_content_hash != revision.content_hash:
+                raise ValueError("stored news content hash does not match article revision")
 
             metadata_hash = source_metadata_sha256(source_context)
             existing = self._session.scalar(
