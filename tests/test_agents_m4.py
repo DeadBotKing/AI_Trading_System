@@ -2242,9 +2242,7 @@ def test_agent_1_fetch_failure_is_persisted_as_safe_audit_event(monkeypatch) -> 
     collector = MarketDataCollector(client=object(), audit_session_factory=audit_factory)  # type: ignore[arg-type]
     with Session(caller_engine) as session:
         with pytest.raises(ConnectionError):
-            collector.collect(
-                session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10
-            )
+            collector.collect(session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10)
 
     with Session(audit_engine) as audit_session:
         events = audit_session.scalars(select(AuditEvent).order_by(AuditEvent.id)).all()
