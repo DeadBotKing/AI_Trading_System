@@ -2438,7 +2438,6 @@ def test_agent_1_persistence_failure_is_persisted_as_safe_audit_event(monkeypatc
     audit_engine.dispose()
 
 
-
 def test_quant_report_explains_ichimoku_structure_and_data_quality() -> None:
     from app.agents.agent_02_quant_analysis.indicators import QuantFeatureSet
     from scripts.quant_analysis_report import _build_report, _interpret
