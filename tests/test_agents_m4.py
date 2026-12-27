@@ -1855,9 +1855,7 @@ def test_agent_04_rejects_unsupported_or_mismatched_article_contract(
         session.commit()
 
         with pytest.raises(ValueError, match=message):
-            NewsIntelligenceService(session, analyzer).analyze_available(
-                as_of_utc=ingested_at
-            )
+            NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
         assert len(session.scalars(select(NewsAssessment)).all()) == 0
 
     engine.dispose()
@@ -1886,9 +1884,7 @@ def test_agent_04_accepts_legacy_article_payload_as_schema_v1() -> None:
         revision.content_reference = json.dumps(legacy_payload, sort_keys=True)
         session.commit()
 
-        result = NewsIntelligenceService(session, analyzer).analyze_available(
-            as_of_utc=ingested_at
-        )
+        result = NewsIntelligenceService(session, analyzer).analyze_available(as_of_utc=ingested_at)
         session.commit()
 
         assert len(result) == 1
