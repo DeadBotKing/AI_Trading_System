@@ -53,11 +53,15 @@ class FakeMt5:
         self.trade_mode = trade_mode
         self.trade_allowed = trade_allowed
         self.shutdown_called = False
+        self.initialize_calls = 0
+        self.shutdown_calls = 0
 
     def initialize(self, **kwargs: object) -> bool:
+        self.initialize_calls += 1
         return True
 
     def shutdown(self) -> None:
+        self.shutdown_calls += 1
         self.shutdown_called = True
 
     def terminal_info(self) -> object:
@@ -200,6 +204,63 @@ def config() -> DemoOnlyConfig:
         expected_demo_login=123456,
         expected_demo_server="Broker-Demo",
     )
+
+
+def test_client_connect_is_idempotent_without_reinitializing_terminal() -> None:
+    module = FakeMt5()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+
+    first = client.connect()
+    second = client.connect()
+
+    assert first == second
+    assert module.initialize_calls == 1
+    assert module.shutdown_calls == 0
+    client.close()
+    assert module.shutdown_calls == 1
+
+
+def test_client_close_clears_connected_state_and_retries_failed_shutdown() -> None:
+    class FlakyShutdown(FakeMt5):
+        def shutdown(self) -> None:
+            self.shutdown_calls += 1
+            if self.shutdown_calls == 1:
+                raise RuntimeError("temporary shutdown failure")
+            self.shutdown_called = True
+
+    module = FlakyShutdown()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+    client.connect()
+
+    with pytest.raises(Mt5ReadError, match="shutdown failed"):
+        client.close()
+    with pytest.raises(Mt5Unavailable, match="not connected"):
+        client.account_snapshot()
+
+    client.close()
+    assert module.shutdown_calls == 2
+    assert module.shutdown_called
+
+
+def test_client_preserves_demo_guard_error_when_cleanup_shutdown_fails() -> None:
+    class FlakyShutdown(FakeMt5):
+        def shutdown(self) -> None:
+            self.shutdown_calls += 1
+            if self.shutdown_calls == 1:
+                raise RuntimeError("temporary shutdown failure")
+            self.shutdown_called = True
+
+    module = FlakyShutdown(login=999999)
+    client = Mt5ReadOnlyClient(config(), mt5_module=module)
+
+    with pytest.raises(SafetyViolation, match="login"):
+        client.connect()
+
+    with pytest.raises(Mt5Unavailable, match="not connected"):
+        client.account_snapshot()
+    client.close()
+    assert module.shutdown_calls == 2
+    assert module.shutdown_called
 
 
 def test_client_connects_only_to_exact_demo_account() -> None:

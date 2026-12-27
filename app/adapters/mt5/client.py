@@ -230,6 +230,7 @@ class Mt5ReadOnlyClient:
         self._terminal_path = terminal_path
         self._broker_timezone = broker_timezone
         self._connected = False
+        self._initialized = False
 
     def _module(self) -> Any:
         if self._mt5 is None:
@@ -287,7 +288,12 @@ class Mt5ReadOnlyClient:
         return snapshot
 
     def connect(self) -> AccountSnapshot:
-        """Initialize and verify the configured demo account."""
+        """Initialize once and verify the configured demo account on every connect call."""
+        if self._connected:
+            return self._require_connected()
+        if self._initialized:
+            self.close()
+
         module = self._module()
         try:
             initialized = (
@@ -296,21 +302,45 @@ class Mt5ReadOnlyClient:
                 else module.initialize()
             )
         except Exception as exc:
+            self._connected = False
+            try:
+                module.shutdown()
+            except Exception as shutdown_error:
+                self._initialized = True
+                raise self._fail("initialize") from shutdown_error
+            self._initialized = False
             raise self._fail("initialize") from exc
         if not initialized:
+            self._connected = False
+            self._initialized = False
             raise self._fail("initialize")
+
+        self._initialized = True
         try:
             snapshot = self._read_account_snapshot()
-        except Exception:
-            module.shutdown()
+        except Exception as primary_error:
+            self._connected = False
+            try:
+                module.shutdown()
+            except Exception as shutdown_error:
+                self._initialized = True
+                raise primary_error from shutdown_error
+            self._initialized = False
             raise
+
         self._connected = True
         return snapshot
 
     def close(self) -> None:
-        if self._connected:
+        self._connected = False
+        if not self._initialized:
+            return
+        try:
             self._module().shutdown()
-            self._connected = False
+        except Exception as exc:
+            # Keep _initialized=True so a later close() can retry cleanup.
+            raise self._fail("shutdown") from exc
+        self._initialized = False
 
     def __enter__(self) -> Mt5ReadOnlyClient:
         self.connect()
@@ -319,15 +349,18 @@ class Mt5ReadOnlyClient:
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
 
-    def _require_connected(self) -> None:
+    def _require_connected(self) -> AccountSnapshot:
         if not self._connected:
             raise Mt5Unavailable("MT5 client is not connected")
         # Re-check identity on every public read so a terminal account switch fails closed.
-        self._read_account_snapshot()
+        try:
+            return self._read_account_snapshot()
+        except Exception:
+            self._connected = False
+            raise
 
     def account_snapshot(self) -> AccountSnapshot:
-        self._require_connected()
-        return self._read_account_snapshot()
+        return self._require_connected()
 
     def account_metrics(self) -> Mt5AccountMetrics:
         """Return current balance/equity/margin metrics from the verified account."""
