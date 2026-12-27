@@ -164,8 +164,11 @@ class NewsIntelligenceService:
             )
             if existing is not None and isinstance(existing.assessment, dict):
                 assessment = NewsIntelligence.model_validate(existing.assessment)
+                evidence_is_valid = bool(assessment.evidence_spans) and all(
+                    span.strip() and span in summary for span in assessment.evidence_spans
+                )
                 cacheable = (
-                    assessment.analysis_status == "analyzed"
+                    (assessment.analysis_status == "analyzed" and evidence_is_valid)
                     or assessment.abstention_reason == "llm_disabled"
                 )
                 if cacheable and assessment.source_metadata_sha256 == metadata_hash:
