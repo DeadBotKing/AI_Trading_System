@@ -3578,3 +3578,47 @@ def test_agent_03_parses_atom_feed_and_normalizes_entry_metadata() -> None:
     assert articles[0].published_at_utc == datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
     assert articles[0].ingested_at_utc == ingested_at
     assert articles[0].article_key.startswith("fixture:")
+
+
+def test_agent_03_atom_prefers_html_alternate_over_self_and_enclosure_links() -> None:
+    payload = (
+        b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+        b"<id>tag:publisher.example.test,2026:article-2</id>"
+        b"<title>Central bank statement</title>"
+        b"<updated>2026-12-21T10:00:00Z</updated>"
+        b'<link rel="self" href="https://publisher.example.test/feed/entry/2"/>'
+        b'<link rel="alternate" type="application/atom+xml" '
+        b'href="https://publisher.example.test/entry/2.atom"/>'
+        b'<link rel="enclosure" type="audio/mpeg" '
+        b'href="https://publisher.example.test/audio/2.mp3"/>'
+        b'<link rel="alternate" type="text/html; charset=utf-8" '
+        b'href="https://publisher.example.test/story/2"/>'
+        b"</entry></feed>"
+    )
+    articles = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert len(articles) == 1
+    assert articles[0].url == "https://publisher.example.test/story/2"
+
+
+def test_agent_03_atom_self_link_is_not_misclassified_as_article_url() -> None:
+    payload = (
+        b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+        b"<id>tag:publisher.example.test,2026:article-3</id>"
+        b"<title>Central bank statement</title>"
+        b"<updated>2026-12-21T10:00:00Z</updated>"
+        b'<link rel="self" href="https://publisher.example.test/feed/entry/3"/>'
+        b"</entry></feed>"
+    )
+    articles = parse_feed(
+        _news_config(),
+        payload,
+        ingested_at_utc=datetime(2026, 12, 21, 10, 5, tzinfo=UTC),
+    )
+
+    assert len(articles) == 1
+    assert articles[0].url is None
