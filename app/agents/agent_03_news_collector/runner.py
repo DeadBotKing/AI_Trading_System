@@ -272,12 +272,18 @@ class NewsCollectorRunner:
                     if attempt < retry_attempts:
                         backoff = retry_backoff_seconds * (2**attempt)
                         delay = max(backoff, exc.retry_after_seconds or 0.0)
-                        sleep_fn(min(delay, 60.0))
-                        continue
+                        if delay <= 60.0:
+                            sleep_fn(delay)
+                            continue
+                        # Do not shorten a provider's Retry-After value. Defer
+                        # long waits to the next scheduled collector invocation.
+                        failure_phase = "retry_deferred"
+                    else:
+                        failure_phase = "fetch"
                     self._record_failure(
                         run_id,
                         audit_payload,
-                        phase="fetch",
+                        phase=failure_phase,
                         attempt_count=attempt_count,
                         started_monotonic=started_monotonic,
                         monotonic_fn=monotonic_fn,
