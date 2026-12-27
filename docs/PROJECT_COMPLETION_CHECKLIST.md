@@ -82,15 +82,15 @@ Do not change a task to complete merely because its heading or design is documen
 ### 1.2 Agent 02 — Quantitative Analysis
 - [x] Audit point-in-time input selection and closed-bar policy.
 - [x] Audit immutable dataset snapshots and content-hash verification.
-- [~] Audit feature calculations and their warm-up/missing-data behavior.
-- [~] Audit trend, volatility and market-regime classification.
-- [~] Audit support/resistance and price-structure features.
-- [~] Audit indicator calculations, parameters and numerical edge cases.
+- [x] Audit feature calculations and their warm-up/missing-data behavior.
+- [x] Audit trend, volatility and market-regime classification.
+- [x] Audit support/resistance and price-structure features.
+- [x] Audit indicator calculations, parameters and numerical edge cases.
 - [x] Audit feature schema/versioning and reproducibility.
 - [x] Audit idempotent persistence and uniqueness-race recovery.
 - [x] Audit rollback/restart behavior and append-only guarantees.
-- [~] Audit sample-size and data-quality gates.
-- [ ] Audit report generation and explainability of calculated outputs.
+- [x] Audit sample-size and data-quality gates.
+- [x] Audit report generation and explainability of calculated outputs.
 - [x] Run unit, point-in-time, PostgreSQL, rollback and concurrency tests.
 
 ### Verified evidence — 2026-12-27
@@ -100,9 +100,12 @@ Do not change a task to complete merely because its heading or design is documen
 - Agent 06 revalidation passes the snapshot's manifest version back into Agent 02. Pre-versioned Agent 02 snapshots retain a compatibility path that reproduces their old colon-delimited manifest and original replay-delay query spec; unsupported manifest versions fail closed.
 - Snapshot integrity tests detect query/member mutation and reject changed members for an existing identity. PostgreSQL coverage verifies append-only feature/snapshot behavior and concurrent Agent 02 feature persistence remains idempotent.
 - Tests cover point-in-time closed-bar selection, late revisions, explicit replay, forming quality-flagged bars, canonical manifest identity, legacy snapshot replay, rollback recovery and PostgreSQL concurrency.
-- CI run [52080895839](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52080895839), commit `e96144a4ad6f12d2ce8a428336c824eec2ecf53d`: each Windows Python version completed **425 passed, 12 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration passed.
+- Support/resistance and regime tests cover a rising series (uptrend), falling series (downtrend), flat series (range/transition), the 20-bar support/resistance window and clean/no-gap status. Indicator tests cover Wilder ATR/ADX, RSI, MACD/EMA warm-up, Ichimoku's exact 78-bar first visible cloud, Chikou prior-range comparison and future-data independence.
+- Forecast safety is downstream by design: Agent 05 requires at least 78 samples and fails closed on feature warnings; its local forecaster rejects warm-up, stale and irregular-cadence data. A gap-only candidate remains explicit model uncertainty because the system does not yet have an authoritative exchange-session calendar.
+- The quantitative report now uses `FEATURE_VERSION` dynamically and explains Ichimoku cloud/Tenkan-Kijun/Chikou alignment, confirmed swing structure, breakout/fakeout candidates, ADX strength and data-quality warnings.
+- CI run [52082340271](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52082340271), commit `4559ae202e3df6988910a3c82a2d9af6917610ec`: each Windows Python version completed **428 passed, 13 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migrations/integration completed **13 passed**.
 
-**Still open in 1.2:** complete review of indicator warm-up/missing-data and numerical edge cases; regime/trend/volatility classification; support/resistance and price-structure behavior; sample-size/data-quality thresholds; and the quant-analysis report's explanation/provenance output.
+**Status: VERIFIED COMPLETE — 2026-12-27.** Agent 02's point-in-time selection, feature math, snapshot integrity, persistence, downstream safety gates and report explainability are covered by unit and PostgreSQL CI. The 78-sample directional forecast threshold belongs to Agent 05; Agent 02 retains explicit warm-up warnings rather than silently fabricating missing indicators.
 ### 1.3 Agent 03 — News Collector
 - [ ] Finalize approved news-source allowlist and each provider's terms/rate limits.
 - [ ] Implement/verify provider adapters behind a common interface.
