@@ -1918,3 +1918,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Migration and PostgreSQL regression are committed on main. The complete CI run, including migration upgrade and the new live PostgreSQL test, is pending.
+
+
+---
+
+## B.69 Agent 04 migration quality-gate coverage — 2026-12-27
+
+**Scope:** ensure the new migration is covered by the repository's explicit Ruff lint and format paths.
+
+### Finding and correction
+- CI uses explicit file lists for Ruff rather than linting every migration automatically.
+- Added migrations/versions/0009_news_assessments_append_only.py to both Ruff lint and Ruff format scopes, alongside migrations 0007 and 0008.
+
+### Validation status
+- CI scope and checklist evidence are committed on main. Full CI validation is pending.
