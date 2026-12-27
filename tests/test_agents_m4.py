@@ -2260,3 +2260,68 @@ def test_agent_1_fetch_failure_is_persisted_as_safe_audit_event(monkeypatch) -> 
 
     caller_engine.dispose()
     audit_engine.dispose()
+
+
+
+def test_agent_1_persistence_failure_is_persisted_as_safe_audit_event(monkeypatch) -> None:
+    import app.agents.agent_01_market_data.collector as collector_module
+    from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch
+    from app.data.models import AuditEvent
+    from sqlalchemy.orm import sessionmaker
+
+    caller_engine = create_engine("sqlite://")
+    audit_engine = create_engine("sqlite://")
+    Base.metadata.create_all(caller_engine)
+    Base.metadata.create_all(audit_engine)
+    audit_factory = sessionmaker(bind=audit_engine, autoflush=False, expire_on_commit=False)
+    metadata = BrokerSymbolMetadata(
+        symbol="EURUSD",
+        description=None,
+        base_currency=None,
+        profit_currency=None,
+        margin_currency=None,
+        contract_size=None,
+        point=None,
+        digits=None,
+        tick_size=None,
+        tick_value=None,
+        volume_min=None,
+        volume_max=None,
+        volume_step=None,
+        stops_level_points=None,
+        freeze_level_points=None,
+        trade_mode=None,
+    )
+
+    def fake_fetch(client, symbol, timeframe, *, max_bars):
+        return metadata, HistoryBatch(
+            instrument=symbol,
+            timeframe=timeframe,
+            bars=(),
+            requested_max_bars=max_bars,
+            terminal_max_bars=1000,
+            limit_reached=False,
+        )
+
+    def fail_persist(*args, **kwargs):
+        raise ValueError("sensitive persistence detail must not enter audit payload")
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    monkeypatch.setattr(collector_module, "persist_history_batch", fail_persist)
+    collector = MarketDataCollector(client=object(), audit_session_factory=audit_factory)  # type: ignore[arg-type]
+    with Session(caller_engine) as session:
+        with pytest.raises(ValueError):
+            collector.collect(session, symbols=("EURUSD",), timeframes=(Timeframe.M5,), max_bars=10)
+
+    with Session(audit_engine) as audit_session:
+        events = audit_session.scalars(select(AuditEvent).order_by(AuditEvent.id)).all()
+        assert [row.event_type for row in events] == [
+            "market_data.collection.started",
+            "market_data.collection.failed",
+        ]
+        assert events[-1].payload["phase"] == "persist"
+        assert events[-1].payload["error_type"] == "ValueError"
+        assert "sensitive persistence detail" not in str(events[-1].payload)
+
+    caller_engine.dispose()
+    audit_engine.dispose()

@@ -10,7 +10,8 @@ from threading import Event, Lock
 from uuid import uuid4
 
 import pytest
-from app.adapters.mt5.client import BrokerSymbolMetadata, Mt5Bar
+from app.adapters.mt5.client import BrokerSymbolMetadata, HistoryBatch, Mt5Bar
+from app.agents.agent_01_market_data.collector import MarketDataCollector
 from app.agents.agent_04_news_intelligence.analysis import NewsIntelligenceAnalyzer
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.models import (
@@ -27,10 +28,15 @@ from app.data.models import (
 from app.data.point_in_time import PointInTimeDataService
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
-from app.services.mt5_data_bridge import persist_bars, persist_quote, persist_symbol_metadata
+from app.services.mt5_data_bridge import (
+    HistoryIngestionReport,
+    persist_bars,
+    persist_quote,
+    persist_symbol_metadata,
+)
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("DATABASE_URL"), reason="requires PostgreSQL DATABASE_URL"
@@ -835,4 +841,99 @@ def test_postgres_audit_events_are_append_only() -> None:
         stored = session.get(AuditEvent, row.id)
         assert stored is not None
         assert stored.event_type == original_type
+    engine.dispose()
+
+
+
+def test_agent_01_audit_session_is_independent_of_postgres_caller_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.agents.agent_01_market_data.collector as collector_module
+
+    engine = create_engine(os.environ["DATABASE_URL"], pool_size=5, max_overflow=5)
+    audit_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    symbol = f"AUDIT{uuid4().hex[:10]}"
+    metadata = BrokerSymbolMetadata(
+        symbol=symbol,
+        description=None,
+        base_currency=None,
+        profit_currency=None,
+        margin_currency=None,
+        contract_size=None,
+        point=None,
+        digits=None,
+        tick_size=None,
+        tick_value=None,
+        volume_min=None,
+        volume_max=None,
+        volume_step=None,
+        stops_level_points=None,
+        freeze_level_points=None,
+        trade_mode=None,
+    )
+
+    def fake_fetch(client, requested_symbol, timeframe, *, max_bars):
+        # The independently committed start event must be visible before broker I/O.
+        with audit_factory() as audit_session:
+            started = audit_session.scalar(
+                select(AuditEvent)
+                .where(AuditEvent.event_type == "market_data.collection.started")
+                .order_by(AuditEvent.id.desc())
+            )
+            assert started is not None
+            assert started.payload["symbols"] == [symbol]
+        return metadata, HistoryBatch(
+            instrument=requested_symbol,
+            timeframe=timeframe,
+            bars=(),
+            requested_max_bars=max_bars,
+            terminal_max_bars=1000,
+            limit_reached=False,
+        )
+
+    def fake_persist(session, requested_symbol, timeframe, metadata_arg, batch):
+        return HistoryIngestionReport(
+            instrument=requested_symbol,
+            timeframe=timeframe,
+            requested_max_bars=batch.requested_max_bars,
+            terminal_max_bars=batch.terminal_max_bars,
+            returned_bars=0,
+            inserted_bars=0,
+            revised_bars=0,
+            duplicate_bars=0,
+            rejected_bars=0,
+            oldest_open_time_utc=None,
+            newest_open_time_utc=None,
+            limit_reached=False,
+            quality_flagged_bars=0,
+            gap_candidates=(),
+        )
+
+    monkeypatch.setattr(collector_module, "fetch_available_history", fake_fetch)
+    monkeypatch.setattr(collector_module, "persist_history_batch", fake_persist)
+    collector = MarketDataCollector(client=object(), audit_session_factory=audit_factory)  # type: ignore[arg-type]
+
+    with Session(engine) as caller_session:
+        report = collector.collect(
+            caller_session,
+            symbols=(symbol,),
+            timeframes=(Timeframe.M5,),
+            max_bars=10,
+        )[0]
+        run_id = report.collection_run_id
+        assert run_id is not None
+        caller_session.rollback()
+
+    with Session(engine) as verification:
+        events = verification.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.correlation_id == run_id)
+            .order_by(AuditEvent.id)
+        ).all()
+        assert [row.event_type for row in events] == [
+            "market_data.collection.started",
+            "market_data.collection.staged",
+            "market_data.collection.rolled_back",
+        ]
+        assert events[1].payload["persistence_status"] == "staged_in_caller_transaction"
     engine.dispose()
