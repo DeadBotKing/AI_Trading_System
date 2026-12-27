@@ -188,6 +188,8 @@ def test_agent_3_hashes_the_normalized_summary_that_it_persists() -> None:
 
 
 def test_agent_03_metadata_only_article_correction_creates_new_revision() -> None:
+    import json
+
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     first_ingested = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
