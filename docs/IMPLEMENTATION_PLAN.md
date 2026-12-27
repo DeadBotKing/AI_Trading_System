@@ -1767,3 +1767,18 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 
 ### Validation status
 - Implementation and focused test are committed on main. Full CI validation is pending.
+
+
+---
+
+## B.60 Agent 03 runner regression lint/format coverage — 2026-12-27
+
+**Scope:** ensure the dedicated Agent 03 runner fault-isolation test module is covered by the repository's explicit Ruff quality gates.
+
+### Finding and correction
+- The repository CI runs the complete pytest suite, but Ruff lint and format commands use explicit path lists.
+- The new/expanded tests/test_agent_03_runner_fault_isolation.py module was not included in those explicit Ruff path lists.
+- Added the module to both Ruff lint and Ruff format scopes. This prevents a test module from passing pytest while remaining outside the configured style gates.
+
+### Validation status
+- CI configuration and checklist evidence are committed on main. The complete CI run for the current head is pending.
