@@ -3135,9 +3135,7 @@ def test_agent_03_staged_audit_failure_records_failure_and_caller_outcome(monkey
 
     with audit_factory() as audit_session:
         events = audit_session.scalars(
-            select(AuditEvent)
-            .where(AuditEvent.correlation_id == run_id)
-            .order_by(AuditEvent.id)
+            select(AuditEvent).where(AuditEvent.correlation_id == run_id).order_by(AuditEvent.id)
         ).all()
         assert [row.event_type for row in events] == [
             "news.feed.started",
