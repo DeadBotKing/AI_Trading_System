@@ -1552,6 +1552,28 @@ The operator explicitly authorized M3 implementation on 2026-12-21.
 - M4 remains open until the remaining Agent 01–04 audit items and target-environment/operator acceptance are reconciled. No M5 or later milestone is authorized by this record.
 
 
+## B.50 Agent 01 MT5 history-boundary validation — 2026-12-27
+
+**Scope:** harden the contract between the read-only MT5 adapter, Agent 01 and the persistence bridge before any market-data writes.
+
+### Implementation
+- Added `_validate_history_batch` in `app/services/mt5_data_bridge.py`.
+- Validate exact broker metadata symbol, history-batch instrument/timeframe, request limit, terminal limit, bar count, each bar's instrument/timeframe, UTC-aware event/availability timestamps, event-before-availability ordering, and strictly increasing unique bar open times.
+- Invoke the same validation after broker fetch and again at the public persistence boundary, so direct callers cannot bypass the checks.
+- Validation occurs before `persist_symbol_metadata` or `persist_bars`; malformed batches cannot create partial instrument/market rows.
+- Updated the Agent 01 fetch-failure fixture to use the typed `BrokerSymbolMetadata`/`HistoryBatch` contract rather than arbitrary objects.
+
+### Automated evidence
+- New tests in `tests/test_mt5_read_only.py`: broker metadata symbol mismatch, batch envelope identity mismatch, and bar identity mismatch with zero DB writes.
+- Existing tests cover closed-candle exclusion, terminal/request limits, duplicate timestamps, non-finite prices, OHLC quality flags, stale/future quotes, append-only closed-bar revisions, fetch-all-before-persist, broker I/O prohibition inside active DB transactions, and no partial persistence on fetch failure.
+- CI run [52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569), commit `a648cb00963e65111fae0ac7d5fd6a6ef91f6977`: **405 passed, 9 skipped** on Windows Python 3.11/3.12/3.13; Ruff lint/format, strict mypy and dashboard JavaScript passed; PostgreSQL migration/integration job passed.
+
+### Remaining Agent 01 gaps
+- Broker symbol contract specifications are still stored as a mutable current snapshot. The existing `Instrument.effective_to_utc` is not used by `persist_symbol_metadata`; historical contract-spec revisions need a separate design/migration before they can be used as point-in-time backtest inputs.
+- Real Alpari terminal behavior, actual broker timezone/DST semantics, all requested symbol/timeframe availability, terminal Max bars setting and any need for deeper paging must be commissioned on the target Windows PC.
+- Terminal reconnect/shutdown failure handling, out-of-order fault injection and collection-run observability remain open.
+
+
 ---
 
 ## Living project completion checklist

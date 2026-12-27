@@ -158,3 +158,26 @@ Agent 4 validates the payload against the supported v1 schema and checks any emb
 Backward compatibility is deliberate: legacy JSON payloads containing only title and summary (and no explicit schema/identity metadata) are interpreted as legacy v1 with default provider/source-kind metadata. New Agent 3 writes always include the explicit version and revision identity. `NewsIntelligence` assessment output also carries schema version v1; unsupported model output versions are rejected by the structured Pydantic contract. Model version and source-metadata hash remain separate cache dimensions.
 
 Automated acceptance covers new v1 serialization, unsupported-version rejection, mismatched identity/revision rejection, legacy-v1 reads, hash integrity, successful analysis/cache reuse, transient-model restart recovery and point-in-time article corrections. CI run [52074157753](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52074157753) passed with 402 tests on each supported Windows Python version and a successful PostgreSQL integration job. This is code-level validation; it does not replace target local-model or MT5 commissioning.
+
+
+## 15. MT5 history batch validation boundary
+
+The read-only MT5 adapter returns a bounded `HistoryBatch`; the persistence bridge does not trust only the adapter's type annotation. `_validate_history_batch` is called both immediately after the broker fetch and again immediately before persistence. It checks:
+- requested symbol equals broker metadata symbol and batch instrument;
+- requested timeframe equals batch timeframe and every bar timeframe;
+- the batch's requested/terminal limits are valid and returned bar count does not exceed the request;
+- each bar instrument matches the batch;
+- event/open and availability timestamps are UTC-aware and the open time is not later than its availability time;
+- bar rows are strictly chronological and have no duplicate open timestamps.
+
+A failure raises before symbol metadata or market bars are written. The collector still fetches every requested symbol/timeframe pair before beginning persistence, and the caller owns the transaction.
+
+### History-depth limitation
+
+Current history retrieval is bounded by both the caller's `max_bars` and the terminal's `maxbars` setting. `HistoryBatch.limit_reached` reports when either bound is reached; it does not claim that all broker-available history was fetched. There is not yet a multi-request paging loop that overrides or pages beyond the terminal's configured history window. The actual Alpari terminal's Max bars setting and historical coverage must be measured during target-Windows commissioning.
+
+### Contract-spec provenance limitation
+
+`persist_symbol_metadata` currently updates the current `Instrument.contract_spec` snapshot in place. Although `Instrument` has `effective_from_utc`/`effective_to_utc` fields, the current persistence path does not create append-only contract-spec revisions or use those effective bounds. Do not use the mutable current specification as a historical point-in-time contract specification in backtests until a versioned specification-history model and migration are implemented.
+
+CI evidence: [run 52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569), commit `a648cb00963e65111fae0ac7d5fd6a6ef91f6977`; 405 tests passed and 9 PostgreSQL-only tests skipped on each Windows Python version; the dedicated PostgreSQL integration job passed.

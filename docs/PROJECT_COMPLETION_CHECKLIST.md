@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `9ac1373`, CI run `52074157753`)  
+**Last reconciled against repository:** 2026-12-27 (commit `a648cb0`, CI run `52075033569`)  
 **Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -41,21 +41,30 @@ Do not change a task to complete merely because its heading or design is documen
 ## 1. Agents 01–04 — completion and acceptance
 
 ### 1.1 Agent 01 — Market Data Collector
-- [ ] Audit MT5 connection lifecycle and terminal discovery.
-- [ ] Audit account-mode and demo-identity verification.
-- [ ] Audit broker symbol discovery and contract metadata.
-- [ ] Audit Bid/Ask, ticks, OHLC bars, spread and available volume fields.
-- [ ] Audit supported timeframe coverage and broker availability handling.
-- [ ] Audit maximum available history retrieval and pagination/limits.
-- [ ] Audit source time, receive time, broker time and UTC provenance.
-- [ ] Audit duplicate, gap, stale, malformed and out-of-order data handling.
-- [ ] Audit append-only bar revisions and correction handling.
-- [ ] Audit fetch-all-before-persist behavior and no-partial-persistence guarantees.
-- [ ] Audit transaction boundaries; broker/network calls must not run inside caller-owned DB transactions.
+- [~] Audit MT5 connection lifecycle and terminal discovery.
+- [x] Audit account-mode and demo-identity verification.
+- [~] Audit broker symbol discovery and contract metadata.
+- [x] Audit Bid/Ask, ticks, OHLC bars, spread and available volume fields.
+- [~] Audit supported timeframe coverage and broker availability handling.
+- [~] Audit maximum available history retrieval and pagination/limits.
+- [x] Audit source time, receive time, broker time and UTC provenance.
+- [~] Audit duplicate, gap, stale, malformed and out-of-order data handling.
+- [x] Audit append-only bar revisions and correction handling.
+- [x] Audit fetch-all-before-persist behavior and no-partial-persistence guarantees.
+- [x] Audit transaction boundaries; broker/network calls must not run inside caller-owned DB transactions.
 - [ ] Audit reconnect, timeout, retry and terminal-shutdown behavior.
 - [ ] Audit metrics, structured logs and collection-run audit records.
-- [ ] Run unit, integration, failure/restart and concurrency acceptance tests.
+- [~] Run unit, integration, failure/restart and concurrency acceptance tests.
 
+
+**Verified/partial evidence — 2026-12-27 (commit `a648cb0`, CI run [52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569)):**
+- Verified demo identity/account-mode checks, read-only quote/OHLC contracts, tick-volume/spread fields, winter/summer broker-time normalization and DST gap/fold rejection.
+- Verified bounded terminal-history retrieval, live-candle exclusion, closed-bar append-only revisions, duplicate/gap/stale/malformed-data handling, and fetch-all-before-persist/transaction-boundary behavior.
+- Added `_validate_history_batch` at both fetch and persistence boundaries. It rejects mismatched broker symbol metadata, mismatched batch instrument/timeframe, mismatched bar identities, invalid limits, non-UTC timestamps, future-open-vs-availability timestamps, and non-chronological/duplicate rows before any DB write.
+- New tests: metadata-symbol mismatch, batch-envelope mismatch and bar-identity mismatch with zero database writes. Existing Agent 01 tests cover fetch failure/no partial persistence and pre-existing transaction fail-fast.
+- CI: each Windows Python version (3.11/3.12/3.13) completed **405 passed, 9 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. Dedicated PostgreSQL migrations/integration passed.
+
+**Still open in 1.1:** target-terminal discovery/reconnect/shutdown failure behavior; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; out-of-order-specific fault injection; collection-run metrics/audit logging; and historical contract-spec revisioning. In particular, `persist_symbol_metadata` currently updates the current `Instrument.contract_spec` in place; the existing `effective_to_utc` field is not yet used to preserve a temporal specification history. Do not treat this as complete for historical contract-sensitive backtests. CI uses mocked MT5 and does not commission the user's real terminal.
 ### 1.2 Agent 02 — Quantitative Analysis
 - [ ] Audit point-in-time input selection and closed-bar policy.
 - [ ] Audit immutable dataset snapshots and content-hash verification.
