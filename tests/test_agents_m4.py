@@ -1455,3 +1455,219 @@ def test_agent_1_rejects_preexisting_transaction_before_broker_io() -> None:
             )
 
     engine.dispose()
+
+
+def test_agent_01_to_agent_02_pipeline_persists_history_and_point_in_time_features() -> None:
+    from typing import cast
+
+    from app.adapters.mt5.client import (
+        BrokerSymbolMetadata,
+        HistoryBatch,
+        Mt5Bar,
+        Mt5ReadOnlyClient,
+    )
+    from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    as_of = start + timedelta(minutes=5 * 60)
+    bars = tuple(
+        Mt5Bar(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            open_time_utc=start + timedelta(minutes=5 * index),
+            available_at_utc=as_of,
+            open=Decimal("1.10000") + Decimal(index) * Decimal("0.00010"),
+            high=Decimal("1.10100") + Decimal(index) * Decimal("0.00010"),
+            low=Decimal("1.09900") + Decimal(index) * Decimal("0.00010"),
+            close=Decimal("1.10050") + Decimal(index) * Decimal("0.00010"),
+            tick_volume=100 + index,
+            spread_points=2,
+            real_volume=Decimal(0),
+            quality_flags=(),
+            source_time_epoch=int((start + timedelta(minutes=5 * index)).timestamp()),
+        )
+        for index in range(60)
+    )
+    metadata = BrokerSymbolMetadata(
+        symbol="EURUSD",
+        description="EUR/USD",
+        base_currency="EUR",
+        profit_currency="USD",
+        margin_currency="USD",
+        contract_size=Decimal("100000"),
+        point=Decimal("0.00001"),
+        digits=5,
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        stops_level_points=10,
+        freeze_level_points=0,
+        trade_mode=4,
+    )
+
+    class ReadOnlyHistoryClient:
+        def symbol_metadata(self, symbol: str) -> BrokerSymbolMetadata:
+            assert symbol == "EURUSD"
+            return metadata
+
+        def available_history(
+            self,
+            symbol: str,
+            timeframe: Timeframe,
+            *,
+            max_bars: int = 2_000_000,
+        ) -> HistoryBatch:
+            assert symbol == "EURUSD"
+            assert timeframe is Timeframe.M5
+            assert max_bars == 60
+            return HistoryBatch(
+                instrument=symbol,
+                timeframe=timeframe,
+                bars=bars,
+                requested_max_bars=max_bars,
+                terminal_max_bars=5_000,
+                limit_reached=False,
+            )
+
+    with Session(engine) as session:
+        collector = MarketDataCollector(client=cast(Mt5ReadOnlyClient, ReadOnlyHistoryClient()))
+        first_report = collector.collect(
+            session,
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=60,
+        )
+        assert first_report[0].inserted_bars == 60
+        assert first_report[0].returned_bars == 60
+
+        first_analysis = QuantAnalysisService(session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        session.commit()
+
+        assert first_analysis.features.sample_size == 60
+        assert first_analysis.features.as_of_utc == as_of
+        assert first_analysis.snapshot_id > 0
+        assert first_analysis.feature_set_id > 0
+
+        second_report = collector.collect(
+            session,
+            symbols=("EURUSD",),
+            timeframes=(Timeframe.M5,),
+            max_bars=60,
+        )
+        second_analysis = QuantAnalysisService(session).analyze_and_persist(
+            instrument="EURUSD",
+            timeframe=Timeframe.M5,
+            as_of_utc=as_of,
+        )
+        session.commit()
+
+        assert second_report[0].duplicate_bars == 60
+        assert second_report[0].inserted_bars == 0
+        assert second_analysis.snapshot_id == first_analysis.snapshot_id
+        assert second_analysis.feature_set_id == first_analysis.feature_set_id
+        assert len(session.scalars(select(NewsAssessment)).all()) == 0
+    engine.dispose()
+
+
+def test_agent_03_to_agent_04_pipeline_collects_analyzes_and_reuses_assessment() -> None:
+    from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
+    from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
+
+    class Provider:
+        calls = 0
+        received_contexts: list[dict[str, object]] = []
+
+        def analyze(
+            self,
+            *,
+            title: str,
+            text: str,
+            schema: object,
+            context: dict[str, object] | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            self.received_contexts.append(dict(context or {}))
+            return {
+                "entities": ["Federal Reserve"],
+                "instruments": ["EURUSD"],
+                "event_category": "central_bank",
+                "sentiment": "neutral",
+                "direction": "unknown",
+                "impact_magnitude": "0.2",
+                "expected_horizon": "intraday",
+                "source_reliability": "0.5",
+                "freshness": "1",
+                "uncertainty": "0.2",
+                "evidence_spans": ["Policy rate remains unchanged."],
+            }
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    ingested_at = datetime(2026, 12, 21, 10, 5, tzinfo=UTC)
+    as_of = datetime(2026, 12, 21, 10, 10, tzinfo=UTC)
+    provider = Provider()
+    analyzer = NewsIntelligenceAnalyzer(provider, model_version="m4-pipeline-test-v1")  # type: ignore[arg-type]
+    registry = NewsSourceRegistry((_news_config(),))
+    fetch_calls: list[str] = []
+
+    def fetcher(url: str, timeout: float, max_bytes: int, hosts: tuple[str, ...]) -> bytes:
+        fetch_calls.append(url)
+        assert hosts == ("news.example.test",)
+        assert max_bytes == 2_000_000
+        return _rss()
+
+    with Session(engine) as session:
+        collector = NewsCollectorRunner(session, registry)
+        first_batch = collector.collect_all(
+            ingested_at_utc=ingested_at,
+            fetcher=fetcher,
+            retry_attempts=0,
+        )
+        assert first_batch.attempted == 1
+        assert first_batch.succeeded == 1
+        assert first_batch.failed == 0
+        assert first_batch.reports[0].inserted == 1
+        session.commit()
+
+        first_assessments = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=as_of
+        )
+        session.commit()
+
+        assert len(first_assessments) == 1
+        assert first_assessments[0].assessment.analysis_status == "analyzed"
+        assert first_assessments[0].assessment.evidence_spans == (
+            "Policy rate remains unchanged.",
+        )
+        assert first_assessments[0].reused_existing is False
+        assert provider.received_contexts[0]["provider"] == "Fixture Wire"
+        assert provider.received_contexts[0]["source_key"] == "fixture"
+
+        second_batch = collector.collect_all(
+            ingested_at_utc=ingested_at,
+            fetcher=fetcher,
+            retry_attempts=0,
+        )
+        assert second_batch.succeeded == 1
+        assert second_batch.reports[0].unchanged == 1
+        session.commit()
+
+        second_assessments = NewsIntelligenceService(session, analyzer).analyze_available(
+            as_of_utc=as_of
+        )
+        session.commit()
+
+        assert len(second_assessments) == 1
+        assert second_assessments[0].reused_existing is True
+        assert provider.calls == 1
+        assert len(fetch_calls) == 2
+        assert len(session.scalars(select(NewsAssessment)).all()) == 1
+    engine.dispose()
