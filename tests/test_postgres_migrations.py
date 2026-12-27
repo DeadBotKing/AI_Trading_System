@@ -818,6 +818,68 @@ def test_postgres_concurrent_agent_2_feature_persistence_is_idempotent(
         engine.dispose()
 
 
+def test_postgres_news_assessments_are_append_only() -> None:
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        source = NewsSource(
+            source_key=f"assessment-immutable:{uuid4().hex}",
+            provider="Agent 4 append-only CI",
+            terms_reference="https://example.test/terms",
+            reliability_metadata={"trust_basis": "unrated"},
+        )
+        session.add(source)
+        session.flush()
+        revision = NewsArticleRevision(
+            article_key=f"{source.source_key}:article",
+            revision_no=1,
+            source_id=source.id,
+            published_at_utc=now - timedelta(seconds=1),
+            ingested_at_utc=now,
+            content_hash="a" * 64,
+            status="active",
+            content_reference=json.dumps(
+                {"title": "Append-only assessment fixture", "summary": "Fixture"}
+            ),
+        )
+        session.add(revision)
+        session.flush()
+        assessment = NewsAssessment(
+            article_revision_id=revision.id,
+            model_version="append-only-ci-v1",
+            assessment={"direction": "unknown", "analysis_status": "abstained"},
+            created_at_utc=now,
+        )
+        session.add(assessment)
+        session.commit()
+        assessment_id = assessment.id
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text(
+                    "UPDATE news_assessments SET model_version='mutated' WHERE id=:id"
+                ),
+                {"id": assessment_id},
+            )
+            session.commit()
+        session.rollback()
+
+        with pytest.raises(DBAPIError):
+            session.execute(
+                text("DELETE FROM news_assessments WHERE id=:id"),
+                {"id": assessment_id},
+            )
+            session.commit()
+        session.rollback()
+
+        stored = session.get(NewsAssessment, assessment_id)
+        assert stored is not None
+        assert stored.model_version == "append-only-ci-v1"
+        assert stored.assessment["direction"] == "unknown"
+
+    engine.dispose()
+
+
 def test_postgres_audit_events_are_append_only() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     with Session(engine) as session:
