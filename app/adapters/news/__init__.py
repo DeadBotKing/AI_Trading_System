@@ -1,1 +1,0 @@
-"""News-provider adapter boundary."""

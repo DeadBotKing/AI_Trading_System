@@ -7,9 +7,11 @@ from datetime import UTC, datetime
 from time import perf_counter
 from uuid import uuid4
 
-from sqlalchemy.orm import Session
+from sqlalchemy import event
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.mt5.client import Mt5ReadOnlyClient
+from app.data.models import AuditEvent
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import (
     HistoryIngestionReport,
@@ -19,6 +21,108 @@ from app.services.mt5_data_bridge import (
 
 logger = logging.getLogger(__name__)
 
+_AUDIT_ACTOR = "agent_01_market_data"
+
+
+def _append_audit_event(
+    factory: sessionmaker[Session],
+    *,
+    event_type: str,
+    run_id: str,
+    payload: dict[str, object],
+) -> None:
+    """Commit one audit row through a session independent of the caller transaction."""
+    audit_session = factory()
+    try:
+        audit_session.add(
+            AuditEvent(
+                actor=_AUDIT_ACTOR,
+                event_type=event_type,
+                correlation_id=run_id,
+                occurred_at_utc=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        audit_session.commit()
+    except Exception:
+        audit_session.rollback()
+        raise
+    finally:
+        audit_session.close()
+
+
+def _try_append_audit_event(
+    factory: sessionmaker[Session] | None,
+    *,
+    event_type: str,
+    run_id: str,
+    payload: dict[str, object],
+) -> None:
+    if factory is None:
+        return
+    try:
+        _append_audit_event(factory, event_type=event_type, run_id=run_id, payload=payload)
+    except Exception as exc:
+        logger.warning(
+            "Market-data audit event could not be persisted",
+            extra={
+                "event": "market_data_collection_audit_write_failed",
+                "collection_run_id": run_id,
+                "audit_event_type": event_type,
+                "error_type": type(exc).__name__,
+            },
+        )
+
+
+def _watch_caller_transaction(
+    session: Session,
+    factory: sessionmaker[Session],
+    *,
+    run_id: str,
+) -> None:
+    """Append the final caller-owned transaction outcome without changing it."""
+    finished = False
+
+    def finalize(event_type: str) -> None:
+        nonlocal finished
+        # A caller may use savepoints after collection. They are not the
+        # transaction boundary that determines whether the staged batch commits.
+        if finished or session.in_nested_transaction():
+            return
+        finished = True
+        # Keep the one-shot listeners attached to this Session. Removing a
+        # listener from inside SQLAlchemy's event dispatch mutates its deque.
+        # The finished guard makes subsequent notifications harmless; the
+        # Session owns the listener lifetime and is short-lived per collection.
+        try:
+            _append_audit_event(
+                factory,
+                event_type=event_type,
+                run_id=run_id,
+                payload={"collection_run_id": run_id},
+            )
+        except Exception as exc:
+            # The caller's commit/rollback has already happened. An audit outage
+            # must never turn a successful data commit into a reported failure.
+            logger.warning(
+                "Market-data transaction outcome audit could not be persisted",
+                extra={
+                    "event": "market_data_collection_audit_outcome_failed",
+                    "collection_run_id": run_id,
+                    "outcome_event_type": event_type,
+                    "error_type": type(exc).__name__,
+                },
+            )
+
+    def on_commit(target: Session) -> None:
+        finalize("market_data.collection.committed")
+
+    def on_rollback(target: Session) -> None:
+        finalize("market_data.collection.rolled_back")
+
+    event.listen(session, "after_commit", on_commit)
+    event.listen(session, "after_rollback", on_rollback)
+
 
 class MarketDataCollector:
     """Collect maximum available broker history without exposing execution methods.
@@ -27,10 +131,19 @@ class MarketDataCollector:
     broker/network latency outside the SQLAlchemy transaction while preserving
     one caller-owned transaction for the resulting batch of persisted records.
     The agent never commits or changes broker/account configuration.
+
+    When an audit session factory is supplied, lifecycle events are committed
+    independently so they survive a rollback of the caller-owned data transaction.
     """
 
-    def __init__(self, client: Mt5ReadOnlyClient) -> None:
+    def __init__(
+        self,
+        client: Mt5ReadOnlyClient,
+        *,
+        audit_session_factory: sessionmaker[Session] | None = None,
+    ) -> None:
         self._client = client
+        self._audit_session_factory = audit_session_factory
 
     def collect(
         self,
@@ -65,6 +178,23 @@ class MarketDataCollector:
             "pair_count": pair_count,
             "started_at_utc": started_at_utc.isoformat(),
         }
+        started_payload: dict[str, object] = {
+            "collection_run_id": run_id,
+            "symbols": list(symbols),
+            "timeframes": [timeframe.value for timeframe in timeframes],
+            "max_bars": max_bars,
+            "pair_count": pair_count,
+            "started_at_utc": started_at_utc.isoformat(),
+        }
+        # This is deliberately before the first broker request. If the required
+        # start audit cannot be committed, collection must not touch the broker.
+        if self._audit_session_factory is not None:
+            _append_audit_event(
+                self._audit_session_factory,
+                event_type="market_data.collection.started",
+                run_id=run_id,
+                payload=started_payload,
+            )
         logger.info(
             "Market-data collection started",
             extra={"event": "market_data_collection_started", **common_log_fields},
@@ -81,7 +211,7 @@ class MarketDataCollector:
                         max_bars=max_bars,
                     )
                     fetched.append((symbol, timeframe, metadata, batch))
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "Market-data collection failed during broker fetch",
                 extra={
@@ -90,6 +220,17 @@ class MarketDataCollector:
                     "completed_fetch_pairs": len(fetched),
                     "duration_ms": int((perf_counter() - started_monotonic) * 1000),
                     **common_log_fields,
+                },
+            )
+            _try_append_audit_event(
+                self._audit_session_factory,
+                event_type="market_data.collection.failed",
+                run_id=run_id,
+                payload={
+                    "collection_run_id": run_id,
+                    "phase": "fetch",
+                    "error_type": type(exc).__name__,
+                    "completed_fetch_pairs": len(fetched),
                 },
             )
             raise
@@ -109,7 +250,7 @@ class MarketDataCollector:
                             batch,
                         )
                     )
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "Market-data collection failed during persistence",
                 extra={
@@ -119,6 +260,18 @@ class MarketDataCollector:
                     "persisted_pairs_before_failure": len(reports),
                     "duration_ms": int((perf_counter() - started_monotonic) * 1000),
                     **common_log_fields,
+                },
+            )
+            _try_append_audit_event(
+                self._audit_session_factory,
+                event_type="market_data.collection.failed",
+                run_id=run_id,
+                payload={
+                    "collection_run_id": run_id,
+                    "phase": "persist",
+                    "error_type": type(exc).__name__,
+                    "fetched_pairs": len(fetched),
+                    "persisted_pairs_before_failure": len(reports),
                 },
             )
             raise
@@ -135,20 +288,51 @@ class MarketDataCollector:
             )
             for report in reports
         )
+        staged_payload: dict[str, object] = {
+            "collection_run_id": run_id,
+            "completed_at_utc": finished_at_utc.isoformat(),
+            "persistence_status": "staged_in_caller_transaction",
+            "duration_ms": duration_ms,
+            "requested_pairs": pair_count,
+            "fetched_pairs": len(fetched),
+            "inserted_bars": sum(report.inserted_bars for report in reports),
+            "revised_bars": sum(report.revised_bars for report in reports),
+            "duplicate_bars": sum(report.duplicate_bars for report in reports),
+            "rejected_bars": sum(report.rejected_bars for report in reports),
+            "quality_flagged_bars": sum(report.quality_flagged_bars for report in reports),
+            "gap_candidate_count": sum(len(report.gap_candidates) for report in reports),
+            "limit_reached_pairs": sum(report.limit_reached for report in reports),
+        }
+        if self._audit_session_factory is not None:
+            try:
+                _append_audit_event(
+                    self._audit_session_factory,
+                    event_type="market_data.collection.staged",
+                    run_id=run_id,
+                    payload=staged_payload,
+                )
+            except Exception as exc:
+                _try_append_audit_event(
+                    self._audit_session_factory,
+                    event_type="market_data.collection.failed",
+                    run_id=run_id,
+                    payload={
+                        "collection_run_id": run_id,
+                        "phase": "audit_staged",
+                        "error_type": type(exc).__name__,
+                    },
+                )
+                raise
+            _watch_caller_transaction(
+                session,
+                self._audit_session_factory,
+                run_id=run_id,
+            )
         logger.info(
             "Market-data collection staged in caller transaction",
             extra={
                 "event": "market_data_collection_staged",
-                "completed_at_utc": finished_at_utc.isoformat(),
-                "persistence_status": "staged_in_caller_transaction",
-                "duration_ms": duration_ms,
-                "inserted_bars": sum(report.inserted_bars for report in reports),
-                "revised_bars": sum(report.revised_bars for report in reports),
-                "duplicate_bars": sum(report.duplicate_bars for report in reports),
-                "rejected_bars": sum(report.rejected_bars for report in reports),
-                "quality_flagged_bars": sum(report.quality_flagged_bars for report in reports),
-                "gap_candidate_count": sum(len(report.gap_candidates) for report in reports),
-                "limit_reached_pairs": sum(report.limit_reached for report in reports),
+                **staged_payload,
                 **common_log_fields,
             },
         )
