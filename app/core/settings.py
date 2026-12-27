@@ -20,6 +20,7 @@ class LocalLLMSettings:
     model: str
     api_key: str | None = None
     timeout_seconds: float = 60.0
+    max_response_bytes: int = 2_000_000
 
     @classmethod
     def from_env(
@@ -32,6 +33,7 @@ class LocalLLMSettings:
         model = source.get("LOCAL_LLM_MODEL", "").strip()
         api_key = source.get("LOCAL_LLM_API_KEY", "").strip() or None
         timeout_raw = source.get("LOCAL_LLM_TIMEOUT_SECONDS", "60").strip()
+        max_response_raw = source.get("LOCAL_LLM_MAX_RESPONSE_BYTES", "2000000").strip()
 
         if not base_url:
             raise LocalLLMConfigurationError("LOCAL_LLM_BASE_URL must be configured")
@@ -47,10 +49,21 @@ class LocalLLMSettings:
             raise LocalLLMConfigurationError(
                 "LOCAL_LLM_TIMEOUT_SECONDS must be a finite positive number"
             )
+        try:
+            max_response_bytes = int(max_response_raw)
+        except ValueError as exc:
+            raise LocalLLMConfigurationError(
+                "LOCAL_LLM_MAX_RESPONSE_BYTES must be an integer"
+            ) from exc
+        if not 1 <= max_response_bytes <= 10_000_000:
+            raise LocalLLMConfigurationError(
+                "LOCAL_LLM_MAX_RESPONSE_BYTES must be between 1 and 10000000"
+            )
 
         return cls(
             base_url=base_url,
             model=model,
             api_key=api_key,
             timeout_seconds=timeout_seconds,
+            max_response_bytes=max_response_bytes,
         )
