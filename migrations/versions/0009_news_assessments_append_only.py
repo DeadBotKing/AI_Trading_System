@@ -23,6 +23,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(
-        "DROP TRIGGER IF EXISTS trg_news_assessments_append_only ON news_assessments"
-    )
+    op.execute("DROP TRIGGER IF EXISTS trg_news_assessments_append_only ON news_assessments")
