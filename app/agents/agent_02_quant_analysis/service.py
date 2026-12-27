@@ -235,8 +235,7 @@ class QuantAnalysisService:
             "availability_mode": availability_mode,
             "replay_delay_seconds": (
                 replay_delay.total_seconds()
-                if snapshot_manifest_version is None
-                or availability_mode == "bar_close_replay"
+                if snapshot_manifest_version is None or availability_mode == "bar_close_replay"
                 else 0.0
             ),
             "support_resistance_window": support_resistance_window,
