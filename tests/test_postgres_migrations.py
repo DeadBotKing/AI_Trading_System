@@ -972,8 +972,6 @@ def test_postgres_dataset_snapshots_are_append_only() -> None:
         assert stored.snapshot_sha256 == snapshot.snapshot_sha256
     engine.dispose()
 
-
-
 def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
     from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
     from app.agents.agent_03_news_collector.rss import NewsSourceConfig
@@ -991,10 +989,10 @@ def test_postgres_news_feed_audit_survives_caller_rollback() -> None:
     )
     payload = (
         b'<rss version="2.0"><channel><item><title>Audit fixture</title>'
-        b'<link>https://news.example.test/story/1</link><guid>pg-audit-fixture-1</guid>'
-        b'<pubDate>Thu, 01 Jan 2026 10:00:00 GMT</pubDate>'
-        b'<description>Independent audit lifecycle fixture.</description>'
-        b'</item></channel></rss>'
+        b"<link>https://news.example.test/story/1</link><guid>pg-audit-fixture-1</guid>"
+        b"<pubDate>Thu, 01 Jan 2026 10:00:00 GMT</pubDate>"
+        b"<description>Independent audit lifecycle fixture.</description>"
+        b"</item></channel></rss>"
     )
     with factory() as caller:
         batch = NewsCollectorRunner(
