@@ -124,18 +124,24 @@ Do not change a task to complete merely because its heading or design is documen
 
 ### 1.4 Agent 04 — News Intelligence
 - [~] Finalize the model-provider interface and local inference contract. The provider-neutral loopback adapter, strict response-size bound and configuration validation are implemented and CI-verified; target-runtime health, quality and latency validation remain open.
-- [~] Enforce database-level append-only protection for news_assessments. Migration 0010 and PostgreSQL UPDATE/DELETE regressions are added; the new migration is also included in both Ruff lint and format scopes. The Alembic revision identifier is constrained to 30 characters (within the 32-character version table limit), and CI scopes follow the final migration filename. The migration is revision 0010 and follows the pre-existing 0009_audit_append_only head, preserving a single Alembic chain. The migration also creates the composite cache-lookup index on article_revision_id, model_version, created_at_utc and id; model metadata and PostgreSQL schema assertions are aligned. The first run identified two formatter-only line-wrap differences in the migration and PostgreSQL test; both are corrected. The first CI run completed PostgreSQL migration/integration successfully (16 passed), while Ruff format requested one expression-wrap adjustment in service.py; that formatting correction is now committed. CI validation is pending.
-- [~] Audit persisted article content integrity before any cache reuse. Article content hashes are verified before cache lookup; cached analyzed results now also require non-empty evidence spans that match the exact stored summary. Regression coverage is added; CI validation is pending.
-- [~] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence now produces an explicit abstention, with regression coverage. Full CI validation is pending.
+- [x] Enforce database-level append-only protection for news_assessments. Migration 0010 follows the existing 0009_audit_append_only head, adds the PostgreSQL UPDATE/DELETE trigger and composite cache-lookup index, and is reflected in SQLAlchemy metadata. CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955) verified the single migration chain, schema/index creation and 16 PostgreSQL integration tests, including both rejected mutation operations.
+- [x] Audit persisted article content integrity before any cache reuse. Article content hashes are verified before cache lookup; cached analyzed results also require non-empty evidence spans that match the exact stored summary. Hash-mismatch, cache-recheck and corrupted-cache regressions pass.
+- [x] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence produces explicit abstention. Fresh-response and cached-response paths are both covered.
 - [ ] Audit sentiment, event type, affected instruments and impact direction.
 - [ ] Audit relevance, materiality, confidence and uncertainty fields.
 - [ ] Audit short-/medium-/long-horizon impact representation.
-- [ ] Audit structured output schema and invalid-output rejection.
-- [ ] Audit abstention behavior when evidence/model is unavailable.
-- [ ] Audit transient failure retry and cache eligibility rules.
-- [~] Audit deterministic caching, model/version provenance and audit records. Cache identity remains revision + model version + source metadata hash; evidence-invalid analyzed results are recomputed instead of reused. Full lifecycle audit remains in progress.
-- [ ] Audit concurrent assessment serialization and idempotency.
-- [ ] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests.
+- [x] Audit structured output schema and invalid-output rejection. Pydantic schema validation rejects invalid direction/sentiment/probability shapes and records an explicit abstention.
+- [x] Audit abstention behavior when evidence/model is unavailable. Tests cover missing/fabricated evidence, invalid model output and unavailable local model; unavailable/invalid results are not treated as analyzed cache hits.
+- [x] Audit transient failure retry and cache eligibility rules. Transient local-model failures remain retryable and are not cached as permanent analysis; only analyzed evidence-backed results and explicit llm_disabled abstentions are cacheable.
+- [x] Audit deterministic caching, model/version provenance and audit records. Cache identity is article revision + model version + immutable source-metadata hash; invalid evidence is recomputed. PostgreSQL concurrency coverage confirms one model call and one persisted assessment for concurrent requests.
+- [x] Audit concurrent assessment serialization and idempotency. PostgreSQL row locking serializes concurrent analysis and reuses the first committed assessment without a second provider call.
+- [x] Run unit, persisted-lifecycle, integrity, retry and PostgreSQL tests. CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955): each Windows Python version completed 469 passed / 16 skipped; PostgreSQL integration completed 16 passed; Ruff lint/format, strict mypy and dashboard JavaScript checks passed.
+
+**Verified code-level evidence — 2026-12-27 (CI run [52126833955](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52126833955), code head `01bb043491b1bf667c3fc3eaf094ccc66a3ef2ed`):**
+- Windows Python 3.11, 3.12 and 3.13 each completed **469 passed, 16 skipped**.
+- PostgreSQL migration/integration completed **16 passed**. Alembic upgrade succeeded with the linear 0008 → 0009_audit_append_only → 0010_news_assessment_immutable chain; the assessment trigger rejected both UPDATE and DELETE.
+- Ruff lint and format passed; strict mypy reported no issues in 65 source files; dashboard JavaScript validation passed.
+- Added regression coverage for mandatory non-empty evidence spans and for rejecting cached analyzed assessments whose evidence spans are missing or not present in the exact stored article summary.
 
 **Verified/partial evidence — 2026-12-27 (commit `50633c3186a54eae339217656d892784a553cdfa`, CI run [52109799008](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52109799008)):**
 - Agent 4's OpenAI-compatible provider now reads no more than `LOCAL_LLM_MAX_RESPONSE_BYTES + 1` bytes before parsing. The default cap is 2,000,000 bytes; configuration accepts only integer values from 1 through 10,000,000.
@@ -143,7 +149,7 @@ Do not change a task to complete merely because its heading or design is documen
 - Added provider tests for bounded reads, oversized responses and invalid limits; added settings tests for default, configured and invalid values; added a factory test proving the configured limit reaches the HTTP adapter.
 - CI run [52109799008](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52109799008): Windows Python 3.11, 3.12 and 3.13 each completed **462 passed, 15 skipped**; Ruff lint/format, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration completed **15 passed**.
 
-**Still open in 1.4:** target-Windows local model runtime/health validation, model quality and latency benchmarking, and the remaining persisted lifecycle, evidence-traceability, retry/cache and concurrency audit items. This change hardens transport resource bounds; it does not certify the selected model's analytical quality.
+**Still open in 1.4:** target-Windows local model runtime/health validation and model quality/latency benchmarking; normalization/acceptance of sentiment, event taxonomy, affected-instrument identifiers, relevance/materiality/confidence and short/medium/long impact horizons. The transport cap and CI tests do not certify the selected model's analytical quality.
 
 ### 1.5 Cross-agent M4 acceptance
 - [x] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
