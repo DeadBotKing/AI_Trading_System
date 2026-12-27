@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from app.adapters.llm.openai_compatible import LocalModelError
 from app.adapters.llm.protocols import JsonAnalysisProvider
@@ -28,17 +29,49 @@ def source_metadata_sha256(context: Mapping[str, Any] | None) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+EventCategory = Literal[
+    "central_bank",
+    "inflation",
+    "employment",
+    "growth",
+    "fiscal_policy",
+    "geopolitical",
+    "energy",
+    "commodities",
+    "corporate",
+    "regulatory",
+    "financial_stability",
+    "trade",
+    "supply_chain",
+    "macro",
+    "other",
+    "unclassified",
+]
+ImpactHorizon = Literal[
+    "immediate",
+    "intraday",
+    "short_term",
+    "medium_term",
+    "long_term",
+    "unknown",
+]
+
+
 class NewsIntelligence(ContractModel):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     article_key: str = Field(min_length=1, max_length=256)
-    entities: tuple[str, ...] = ()
-    instruments: tuple[str, ...] = ()
-    event_category: str = Field(min_length=1, max_length=64)
-    sentiment: str = Field(pattern=r"^(positive|negative|neutral|mixed|uncertain)$")
-    direction: str = Field(pattern=r"^(bullish|bearish|mixed|unknown)$")
+    entities: tuple[str, ...] = Field(default=(), max_length=32)
+    instruments: tuple[str, ...] = Field(default=(), max_length=32)
+    event_category: EventCategory
+    sentiment: Literal["positive", "negative", "neutral", "mixed", "uncertain"]
+    direction: Literal["bullish", "bearish", "mixed", "unknown"]
+    relevance: Probability | None = None
+    materiality: Probability | None = None
     impact_magnitude: Probability
-    expected_horizon: str = Field(min_length=1, max_length=64)
+    confidence: Probability | None = None
+    expected_horizon: ImpactHorizon
     source_reliability: Probability
+    semantic_scores_calibrated: bool = False
     source_trust_basis: str = Field(default="unrated", pattern=r"^(primary_official|unrated)$")
     source_metadata_sha256: str = Field(default="0" * 64, pattern=r"^[0-9a-f]{64}$")
     source_reliability_calibrated: bool = False
@@ -49,6 +82,99 @@ class NewsIntelligence(ContractModel):
     abstention_reason: str | None = Field(default=None, max_length=128)
     model_version: str = Field(min_length=1, max_length=128)
     assessed_at_utc: datetime
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def normalize_entities(cls, value: object) -> tuple[str, ...]:
+        if value is None:
+            return ()
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("entities must be a sequence of strings")
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("entities must contain only strings")
+            entity = " ".join(item.split())
+            if not entity or len(entity) > 128:
+                raise ValueError("entity names must contain 1 to 128 characters")
+            identity = entity.casefold()
+            if identity not in seen:
+                normalized.append(entity)
+                seen.add(identity)
+        if len(normalized) > 32:
+            raise ValueError("at most 32 entities are allowed")
+        return tuple(normalized)
+
+    @field_validator("instruments", mode="before")
+    @classmethod
+    def normalize_instruments(cls, value: object) -> tuple[str, ...]:
+        if value is None:
+            return ()
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("instruments must be a sequence of symbols")
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("instrument symbols must be strings")
+            symbol = item.strip().upper()
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,31}", symbol):
+                raise ValueError("instrument symbols must use canonical ticker characters")
+            if symbol not in seen:
+                normalized.append(symbol)
+                seen.add(symbol)
+        if len(normalized) > 32:
+            raise ValueError("at most 32 instrument symbols are allowed")
+        return tuple(normalized)
+
+    @field_validator("event_category", mode="before")
+    @classmethod
+    def normalize_event_category(cls, value: object) -> object:
+        if not isinstance(value, str):
+            raise ValueError("event_category must be a string")
+        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
+        aliases = {
+            "monetary_policy": "central_bank",
+            "interest_rate": "central_bank",
+            "rate_decision": "central_bank",
+            "geopolitics": "geopolitical",
+            "cpi": "inflation",
+            "jobs": "employment",
+            "earnings": "corporate",
+        }
+        return aliases.get(normalized, normalized)
+
+    @field_validator("expected_horizon", mode="before")
+    @classmethod
+    def normalize_expected_horizon(cls, value: object) -> object:
+        if not isinstance(value, str):
+            raise ValueError("expected_horizon must be a string")
+        normalized = re.sub(r"[\\s-]+", "_", value.strip().lower())
+        aliases = {
+            "now": "immediate",
+            "same_day": "intraday",
+            "short": "short_term",
+            "short_term_days": "short_term",
+            "medium": "medium_term",
+            "medium_term_weeks": "medium_term",
+            "long": "long_term",
+            "long_term_months": "long_term",
+            "unspecified": "unknown",
+        }
+        return aliases.get(normalized, normalized)
+
+    @model_validator(mode="after")
+    def derive_confidence_and_validate_scores(self) -> NewsIntelligence:
+        if self.confidence is None:
+            object.__setattr__(self, "confidence", Decimal("1") - self.uncertainty)
+        if (
+            self.schema_version == "1.1"
+            and self.analysis_status == "analyzed"
+            and (self.relevance is None or self.materiality is None)
+        ):
+            raise ValueError("schema 1.1 analyzed results require relevance and materiality")
+        return self
 
     @field_validator("assessed_at_utc")
     @classmethod
@@ -92,8 +218,12 @@ class NewsIntelligenceAnalyzer:
             event_category="unclassified",
             sentiment="uncertain",
             direction="unknown",
+            relevance=Decimal("0"),
+            materiality=Decimal("0"),
             impact_magnitude=Decimal("0"),
+            confidence=Decimal("0"),
             expected_horizon="unknown",
+            semantic_scores_calibrated=False,
             source_reliability=Decimal("0.5"),
             source_trust_basis=trust_basis,
             source_metadata_sha256=source_metadata_sha256(source_context),
@@ -142,8 +272,11 @@ class NewsIntelligenceAnalyzer:
                 context=context,
             )
             values = dict(payload)
+            values["schema_version"] = "1.1"
             values["article_key"] = article_key
             values["model_version"] = self._model_version
+            values["confidence"] = None
+            values["semantic_scores_calibrated"] = False
             values["assessed_at_utc"] = assessed
             values["source_trust_basis"] = trust_basis
             values["source_metadata_sha256"] = source_metadata_sha256(context)
