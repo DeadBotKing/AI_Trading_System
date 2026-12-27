@@ -134,9 +134,7 @@ class NewsSourceRegistry:
                 raise ValueError(f"enabled must be a boolean for source entry {index}")
             min_interval = entry.get("min_interval_seconds", 1.0)
             if isinstance(min_interval, bool) or not isinstance(min_interval, (int, float)):
-                raise ValueError(
-                    f"min_interval_seconds must be numeric for source entry {index}"
-                )
+                raise ValueError(f"min_interval_seconds must be numeric for source entry {index}")
             sources.append(
                 NewsSourceConfig(
                     source_key=entry.get("source_key", ""),
