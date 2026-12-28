@@ -26,7 +26,7 @@
 - [x] Verify Python support and dependency declaration: Python >=3.11,<3.14; CI matrix 3.11/3.12/3.13.
 - [x] Verify PostgreSQL migration path and inspect all ten migration revision links; one linear Alembic head ends at 0010_news_assessment_immutable.
 - [x] Verify CI steps for pytest, Ruff lint/format, strict mypy, dashboard JavaScript and PostgreSQL 17 migration/integration.
-- [x] Verify current audited commit CI run 52392646352: all four jobs succeeded.
+- [x] Verify successful baseline CI run 52392646352: all four jobs succeeded on code baseline 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5.\n- [~] Final docs/workflow commit 84e563b6cb9429ef66f3772c3d795c42fbf5a422 has run 52395198399 pending; do not call it green until its jobs complete.
 - [x] Record latest available test counts from code-equivalent CI run 52128938700: Windows 3.11/3.12/3.13 each 475 passed, 16 skipped; PostgreSQL 16 passed.
 - [!] Record per-job test counts for run 52392646352; GitHub run metadata did not expose log output/counts. Do not infer counts.
 - [!] Record target Windows 11/MT5/Unsloth environment evidence; cannot be proven by CI.
