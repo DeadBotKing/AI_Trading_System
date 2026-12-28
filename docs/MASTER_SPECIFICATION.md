@@ -27,10 +27,10 @@ The objective is engineering research and controlled demo validation. Profitabil
 | Relational/time-series storage | Native PostgreSQL; TimescaleDB is optional and only after a concrete need and verified Windows deployment path |
 | Cache/queue | PostgreSQL-backed durable queue and in-process scheduler; no Redis dependency in v1 |
 | API | FastAPI |
-| Model serving | Shared local model-serving service behind a provider/runtime abstraction; Ollama is a candidate, not a locked requirement |
-| Quantitative ML | Baseline statistical models and LightGBM; add XGBoost/PyTorch only when justified |
+| Model serving | Unsloth Desktop/Studio local OpenAI-compatible API behind a provider/runtime abstraction; no Ollama dependency and no cloud LLM fallback in the trading decision path |
+| Quantitative forecasting | Statistical/rule-based methods are transparent baselines only; evaluate suitable ML/DL and local-model methods against them with leakage-free out-of-sample evidence. No single model family is mandated as the final forecaster |
 
-Broker symbol names, contract specifications, trading sessions, commissions, swaps, volume constraints, and filling modes must be discovered from the connected demo terminal and stored as broker-specific metadata. Do not assume the symbols are exactly the names listed above.
+Statistical and rules-based forecasts are baselines, not the final intelligence ceiling. Agent 05 must compare candidate methods on the same point-in-time datasets and preserve uncertainty/abstention; no ML/DL/LLM method is accepted without independent out-of-sample evidence. Agent 06's LLM-assisted assessment may explain but cannot override deterministic decision/risk controls.\n\nBroker symbol names, contract specifications, trading sessions, commissions, swaps, volume constraints, and filling modes must be discovered from the connected demo terminal and stored as broker-specific metadata. Do not assume the symbols are exactly the names listed above.
 
 ## 3. Out of scope for v1
 
