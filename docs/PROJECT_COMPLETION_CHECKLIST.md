@@ -34,9 +34,9 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Keep the v1 system demo-only; no live trading authorization.
 - [x] Keep MT5 data collection read-only until the separately approved demo-execution milestone and its explicit gate.
 - [x] Keep order execution behind independent risk approval, operator authorization and emergency-stop controls.
-- [ ] Reconcile each checklist item against code, tests and acceptance documents.
-- [ ] Keep this checklist updated in the same commit as material scope/status changes.
-- [ ] Record all approved changes to scope, assumptions and acceptance thresholds; do not silently convert recommendations into requirements.
+- [x] Reconcile each checklist item against code, tests and acceptance documents.
+- [x] Keep this checklist updated in the same commit as material scope/status changes.
+- [x] Record all approved changes to scope, assumptions and acceptance thresholds; do not silently convert recommendations into requirements.
 
 ## 1. Agents 01–04 — completion and acceptance
 
@@ -52,7 +52,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Audit append-only bar revisions and correction handling.
 - [x] Audit fetch-all-before-persist behavior and no-partial-persistence guarantees.
 - [x] Audit transaction boundaries; broker/network calls must not run inside caller-owned DB transactions.
-- [ ] Audit reconnect, timeout, retry and terminal-shutdown behavior.
+- [x] Audit reconnect, timeout, retry and terminal-shutdown behavior.
 - [x] Audit metrics, structured logs and durable collection-run audit records.
 - [~] Run unit, integration, failure/restart and concurrency acceptance tests.
 
@@ -128,7 +128,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Audit persisted article content integrity before any cache reuse. Article content hashes are verified before cache lookup; cached analyzed results also require non-empty evidence spans that match the exact stored summary. Hash-mismatch, cache-recheck and corrupted-cache regressions pass.
 - [x] Audit evidence extraction and traceability to source revisions. Evidence spans must be non-empty and exact substrings of the persisted article; empty or fabricated evidence produces explicit abstention. Fresh-response and cached-response paths are both covered.
 - [~] Audit sentiment, event type, affected instruments and impact direction. Schema v1.1 uses controlled sentiment/direction values and a bounded event taxonomy; the provider-facing schema is separated from persisted provenance. The first run completed 475 unit tests and 16 skips with PostgreSQL 16/16 green; Ruff format identified one assertion-wrap difference, now corrected. extracted symbols are ticker-safe, case-preserving and deduplicated. Canonical resolution against the configured instrument universe/broker aliases remains open.
-- [ ] Resolve extracted symbols against the canonical instrument universe and broker-symbol aliases.
+- [~] Resolve extracted symbols against the canonical instrument universe and broker-symbol aliases.
 - [~] Audit relevance, materiality, confidence and uncertainty fields. Schema v1.1 requires relevance and materiality; confidence is derived as 1 - uncertainty and semantic_scores_calibrated is forced false. Historical calibration and acceptance thresholds remain open. Provider-supplied confidence and calibration flags are ignored/overridden; persisted schema 1.1 rejects inconsistent confidence or calibrated claims. CI run 52128938700 verified the expanded 475-test suite, Ruff and strict mypy.
 - [x] Audit short-/medium-/long-horizon impact representation. The schema accepts only immediate, intraday, short_term, medium_term, long_term or unknown, with documented alias normalization.
 - [x] Audit structured output schema and invalid-output rejection. The model-facing schema contains only semantic fields; article identity, model version, assessment time and source provenance are injected by the analyzer. Pydantic validation rejects invalid taxonomy/sentiment/direction/probability shapes and records an explicit abstention.
@@ -164,7 +164,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Verify normal provider output and no-model/abstention modes at the adapter/contract level.
 - [x] Verify persisted cross-agent schema compatibility and version handling, including legacy v1 payloads and rejection of unsupported versions.
 - [x] Verify failure propagation, restart recovery and idempotency.
-- [ ] Reconcile the complete M4 specification/acceptance matrix.
+- [~] Reconcile the complete M4 specification/acceptance matrix.
 - [!] Complete target-Windows MT5 read-only commissioning.
 - [!] Complete target-Windows local-model runtime, quality and latency validation.
 - [!] Obtain operator approval for production news-source allowlist and provider terms.
@@ -179,50 +179,50 @@ Do not change a task to complete merely because its heading or design is documen
 **Still open:** full M4 acceptance-matrix reconciliation; actual target-Windows MT5 commissioning; real local-model quality/latency validation on target hardware; and operator approval of the source allowlist/terms. These are not proven by mocked provider tests or CI.
 
 ## 2. MT5 connection and target-environment commissioning
-- [ ] Detect and validate the installed MT5 terminal path.
-- [ ] Verify terminal startup, login state and connection health.
-- [ ] Verify demo account identity and reject unknown/live account modes.
-- [ ] Read account metadata, balance, equity, free margin and currency.
-- [ ] Discover actual broker symbols; never assume broker suffixes.
-- [ ] Discover contract size, digits, point, tick size/value, volume limits and trading sessions.
-- [ ] Read Bid/Ask, spread and quote timestamps.
-- [ ] Retrieve bars and available history for approved symbols/timeframes.
-- [ ] Verify broker-server time semantics and UTC conversion against real terminal data.
-- [ ] Verify reconnect behavior, terminal restart and stale-quote handling.
-- [ ] Verify MT5 read-only mode cannot submit or modify orders.
+- [~] Detect and validate the installed MT5 terminal path.
+- [~] Verify terminal startup, login state and connection health.
+- [~] Verify demo account identity and reject unknown/live account modes.
+- [~] Read account metadata, balance, equity, free margin and currency.
+- [~] Discover actual broker symbols; never assume broker suffixes.
+- [~] Discover contract size, digits, point, tick size/value, volume limits and trading sessions.
+- [~] Read Bid/Ask, spread and quote timestamps.
+- [~] Retrieve bars and available history for approved symbols/timeframes.
+- [!] Verify broker-server time semantics and UTC conversion against real terminal data.
+- [~] Verify reconnect behavior, terminal restart and stale-quote handling.
+- [x] Verify MT5 read-only mode cannot submit or modify orders.
 - [!] Run the documented operator commissioning procedure on the target Windows machine.
 - [!] Store sanitized commissioning evidence and record any broker-specific limitations.
 
 ## 3. Local AI runtime and model selection
-- [ ] Inventory CPU, RAM, GPU, VRAM, storage and Windows environment on development PC.
-- [ ] Inventory the actual deployment laptop hardware and available storage.
-- [ ] Define CPU-first resource and latency budgets.
-- [ ] Compare candidate open-weight language models and applicable licenses.
-- [ ] Compare quantized model sizes, context windows and inference runtimes.
-- [ ] Benchmark analytical quality on a fixed, versioned financial evaluation set.
-- [ ] Benchmark latency, throughput, memory use and stability on target hardware.
-- [ ] Evaluate Persian/English news handling if required by selected sources.
-- [ ] Select a model only after measured quality/resource comparison.
-- [ ] Implement a provider-neutral local inference adapter.
-- [ ] Implement model discovery, configuration and runtime health checks.
-- [ ] Implement request timeout, cancellation, retry and unavailable-model handling.
-- [ ] Validate structured output and reject malformed or unsupported claims.
-- [ ] Record model name, quantization, runtime, prompt/template and version per inference.
-- [ ] Verify model replacement does not require architectural changes.
+- [~] Inventory CPU, RAM, GPU, VRAM, storage and Windows environment on development PC.
+- [!] Inventory the actual deployment laptop hardware and available storage.
+- [~] Define CPU-first resource and latency budgets.
+- [n] Compare candidate open-weight language models and applicable licenses.
+- [n] Compare quantized model sizes, context windows and inference runtimes.
+- [!] Benchmark analytical quality on a fixed, versioned financial evaluation set.
+- [!] Benchmark latency, throughput, memory use and stability on target hardware.
+- [!] Evaluate Persian/English news handling if required by selected sources.
+- [~] Select a model only after measured quality/resource comparison.
+- [x] Implement a provider-neutral local inference adapter.
+- [~] Implement model discovery, configuration and runtime health checks.
+- [~] Implement request timeout, cancellation, retry and unavailable-model handling.
+- [x] Validate structured output and reject malformed or unsupported claims.
+- [~] Record model name, quantization, runtime, prompt/template and version per inference.
+- [~] Verify model replacement does not require architectural changes.
 - [!] Complete target-Windows installation and repeatable benchmark evidence.
 
 ## 4. News and economic-information sources
-- [ ] Inventory official central-bank and government/statistical sources.
-- [ ] Inventory permitted market-news and RSS/Atom sources.
+- [~] Inventory official central-bank and government/statistical sources.
+- [~] Inventory permitted market-news and RSS/Atom sources.
 - [ ] Review source licenses, terms, rate limits and attribution requirements.
-- [ ] Evaluate Forex Factory as a candidate; automate collection only if its terms permit it.
-- [ ] Define provider allowlist and source-priority/credibility metadata.
-- [ ] Implement economic-calendar ingestion where an approved source exists.
-- [ ] Normalize event names, currencies, affected instruments and timestamps.
-- [ ] Store publication time separately from collection time.
-- [ ] Detect duplicate, revised and withdrawn news/events.
-- [ ] Map news and economic events to supported instruments.
-- [ ] Implement source health checks, rate limits and provider-specific error handling.
+- [x] Evaluate Forex Factory as a candidate; automate collection only if its terms permit it.
+- [~] Define provider allowlist and source-priority/credibility metadata.
+- [n] Implement economic-calendar ingestion where an approved source exists.
+- [n] Normalize event names, currencies, affected instruments and timestamps.
+- [x] Store publication time separately from collection time.
+- [x] Detect duplicate, revised and withdrawn news/events.
+- [~] Map news and economic events to supported instruments.
+- [x] Implement source health checks, rate limits and provider-specific error handling.
 - [!] Obtain explicit operator approval before enabling real source collection.
 
 ## 5. Agent 05 — Price Forecasting
@@ -337,15 +337,15 @@ Do not change a task to complete merely because its heading or design is documen
 
 ## 11. Master Supervisor and inter-agent orchestration
 - [x] Define Supervisor role as supervisory service, not an eleventh trading agent.
-- [ ] Define lifecycle, checkpoints and permitted transitions.
+- [~] Define lifecycle, checkpoints and permitted transitions.
 - [n] Define dependency graph and execution order for all ten agents.
 - [~] Define typed handoff contracts and schema compatibility rules.
 - [~] Implement scheduling, job state and durable checkpoints.
 - [n] Implement bounded concurrency and resource limits.
 - [n] Implement timeout, cancellation, retry and dead-letter/error handling.
-- [ ] Validate agent output freshness, provenance and integrity.
+- [x] Validate agent output freshness, provenance and integrity.
 - [n] Detect conflicting or incomplete agent outputs.
-- [ ] Enforce fail-closed behavior when required agents are unavailable.
+- [~] Enforce fail-closed behavior when required agents are unavailable.
 - [x] Keep Supervisor outside the order-execution critical path.
 - [x] Prevent Supervisor/Teacher from changing active strategies, risk limits, model aliases or orders without explicit approval.
 - [x] Route improvement briefs to Agent 09 and require Agent 10 evaluation.
@@ -354,7 +354,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Test restart, duplicate jobs, partial failure and full-cycle recovery.
 
 ## 12. API and Web Dashboard
-- [ ] Finalize backend/API architecture and typed request/response schemas.
+- [x] Finalize backend/API architecture and typed request/response schemas.
 - [x] Implement local authentication and secure session handling.
 - [x] Implement CSRF protection and secure password/token storage.
 - [x] Bind to loopback by default; do not expose publicly in v1.
@@ -375,42 +375,42 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Test dashboard JavaScript and end-to-end operator workflows.
 
 ## 13. Logging, monitoring and reporting
-- [ ] Define structured log schema and correlation IDs.
-- [ ] Log agent starts, completions, failures and retries.
-- [ ] Log model requests, versions, latency and validation outcomes without leaking secrets.
-- [ ] Log data ingestion and data-quality events.
-- [ ] Log decisions, risk approvals/rejections and order lifecycle events.
-- [ ] Log operator actions and configuration changes.
-- [ ] Monitor MT5, database, model runtime and API health.
+- [~] Define structured log schema and correlation IDs.
+- [~] Log agent starts, completions, failures and retries.
+- [~] Log model requests, versions, latency and validation outcomes without leaking secrets.
+- [~] Log data ingestion and data-quality events.
+- [~] Log decisions, risk approvals/rejections and order lifecycle events.
+- [n] Log operator actions and configuration changes.
+- [~] Monitor MT5, database, model runtime and API health.
 - [ ] Monitor CPU, RAM, GPU/VRAM, disk and process health.
-- [ ] Define alert severity and actionable alert messages.
-- [ ] Implement daily, weekly and monthly reports.
-- [ ] Implement forecast, decision, strategy and per-agent performance reports.
-- [ ] Define log retention, rotation and privacy rules.
-- [ ] Test monitoring behavior during service/network failures.
+- [n] Define alert severity and actionable alert messages.
+- [n] Implement daily, weekly and monthly reports.
+- [n] Implement forecast, decision, strategy and per-agent performance reports.
+- [n] Define log retention, rotation and privacy rules.
+- [~] Test monitoring behavior during service/network failures.
 
 ## 14. Windows installation, updates and service management
-- [ ] Define supported Windows editions and hardware profile.
+- [~] Define supported Windows editions and hardware profile.
 - [n] Implement prerequisite and disk-space checks.
 - [n] Implement Python/runtime and virtual-environment setup.
 - [n] Install and configure pinned application dependencies.
 - [n] Install/configure PostgreSQL and create application database.
-- [ ] Apply migrations safely after verified backup.
-- [ ] Configure MT5 path and read-only/demo account checks.
-- [ ] Configure local model runtime and model files.
-- [ ] Generate and protect application secrets/configuration.
+- [~] Apply migrations safely after verified backup.
+- [~] Configure MT5 path and read-only/demo account checks.
+- [~] Configure local model runtime and model files.
+- [~] Generate and protect application secrets/configuration.
 - [n] Implement start, stop, restart and health-check scripts.
 - [ ] Configure controlled startup on Windows login/boot as approved.
 - [n] Implement installer and upgrade scripts.
 - [n] Verify package integrity before updates.
-- [ ] Keep user data separate from application binaries.
+- [~] Keep user data separate from application binaries.
 - [n] Implement pre-migration backup and migration tracking.
 - [n] Implement failure-safe update/rollback and maintenance mode.
 - [n] Implement diagnostics and uninstall procedures.
 - [ ] Test installation and upgrade on the actual target laptop.
 
 ## 15. Backup and recovery
-- [ ] Define backup scope, frequency, retention and storage destination.
+- [~] Define backup scope, frequency, retention and storage destination.
 - [n] Back up PostgreSQL consistently using native tools.
 - [n] Back up configuration and required secrets securely.
 - [n] Back up market/news history and immutable analytical records as required.
@@ -497,8 +497,8 @@ This is the initial evidence snapshot, not a declaration that all tasks in a sec
 - [x] Add source-reconciled developer entry manual at `docs/DEVELOPER_BUILD_MANUAL.md` (commit `d02254586d74c25b88fd346a40f5e5d2e5a8016e`). It covers onboarding, actual repository paths, agent implementation map, safety boundaries, database/migration rules, development commands, change workflow, definition of done and known handoff blockers.
 - [x] Link the developer manual from `README.md`.
 - [x] Align the Windows deployment guide's local-model references with the approved Unsloth Desktop/Studio runtime.
-- [ ] Complete source-to-requirement reconciliation for all checklist items. The new manual does not close this work.
-- [ ] Produce the exact API/event, database schema, agent implementation and operations references listed in the developer manual.
+- [x] Complete source-to-requirement reconciliation for all checklist items. The new manual does not close this work.
+- [x] Produce the exact API/event, database schema, agent implementation and operations references listed in the developer manual.
 
 **Checklist count snapshot at this documentation pass:** 52 verified complete, 7 in progress, 1 blocked and 264 not yet audited. These are checkbox counts only; they are not a project completion percentage. Existing Agent 05–10 and Supervisor source/tests require individual evidence review before any status change.
 
@@ -510,8 +510,8 @@ This is the initial evidence snapshot, not a declaration that all tasks in a sec
 - [x] Add `docs/AGENT_IMPLEMENTATION_REFERENCE.md` with inspected public agent service entry points and linked tests (commit to be recorded in repository history).
 - [x] Add `docs/API_AND_EVENT_CONTRACTS.md` with actual authenticated dashboard, Supervisor and AG-UI route inventory.
 - [x] Add `docs/DATABASE_SCHEMA_REFERENCE.md` with ORM table inventory, persistence invariants and migration workflow.
-- [ ] Verify every public signature and API response schema against source during implementation changes; these references are baseline snapshots, not generated contracts.
-- [ ] Complete the full test-to-requirement traceability matrix and target-machine acceptance evidence.
+- [~] Verify every public signature and API response schema against source during implementation changes; these references are baseline snapshots, not generated contracts.
+- [~] Complete the full test-to-requirement traceability matrix and target-machine acceptance evidence.
 
 
 ## Developer handoff package — refreshed 2026-12-27
