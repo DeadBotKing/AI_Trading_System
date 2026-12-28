@@ -1,7 +1,7 @@
 # Known Issues, Decisions and Handoff Blockers
 
-**Inspection baseline:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
-**Last reviewed:** 2026-12-27  
+**Inspection baseline:** 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5  
+**Last reviewed:** 2026-12-29 (Phase 00 audit)  
 **Purpose:** give the incoming developer an explicit list of known gaps. This is not a bug-free or release-ready declaration.
 
 ## 1. Binding decisions — do not reopen without operator approval
@@ -73,3 +73,16 @@ Revalidate every command against current `--help` and source. In particular, do 
 ## 4. Change log
 
 - 2026-12-27: created from the inspected main tree and current product/technical specifications. Open blockers are deliberately preserved rather than represented as completed.
+
+
+### B-13 — GitHub governance and stale references remain open
+The repository is public; main is the default branch, but branch metadata reports protected=false. Seven non-main refs remain (three stale feature/docs refs and four archival refs); all compare as zero commits ahead of main. Draft PR #2 remains open and targets docs/master-supervisor-and-assisted-trading, with head feature/agent05-agent06-ichimoku; both refs are behind main. Do not merge it as-is. The available GitHub connection cannot delete refs or configure branch protection. Operator/admin action: decide whether to close PR #2/remove stale refs and enable required checks on main.
+
+### B-14 — Public repository has no explicit license
+GitHub metadata reports public visibility and no license; pyproject.toml describes the project as proprietary. Operator must add a license or an explicit no-license policy before external contribution/redistribution.
+
+### B-15 — Master specification model-runtime row was stale
+The master specification previously described Ollama as a candidate, conflicting with the later Unsloth Desktop/Studio decision. The current row is corrected. Historical Ollama recommendations in IMPLEMENTATION_PLAN.md are preserved as history and superseded by B.83.
+
+### B-16 — Product components exist beyond their acceptance gates
+Agents 05–10, Supervisor and dashboard source/tests exist, but their scope is not equivalent to target acceptance or authorization. In particular Agent 07 remains gated; local model quality, forecast out-of-sample quality, risk target acceptance, full dashboard scope, installer and backup/restore remain open.
