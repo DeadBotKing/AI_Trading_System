@@ -214,7 +214,7 @@ Do not change a task to complete merely because its heading or design is documen
 ## 4. News and economic-information sources
 - [~] Inventory official central-bank and government/statistical sources.
 - [~] Inventory permitted market-news and RSS/Atom sources.
-- [ ] Review source licenses, terms, rate limits and attribution requirements.
+- [!] Review source licenses, terms, rate limits and attribution requirements.
 - [x] Evaluate Forex Factory as a candidate; automate collection only if its terms permit it.
 - [~] Define provider allowlist and source-priority/credibility metadata.
 - [n] Implement economic-calendar ingestion where an approved source exists.
@@ -382,7 +382,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Log decisions, risk approvals/rejections and order lifecycle events.
 - [n] Log operator actions and configuration changes.
 - [~] Monitor MT5, database, model runtime and API health.
-- [ ] Monitor CPU, RAM, GPU/VRAM, disk and process health.
+- [n] Monitor CPU, RAM, GPU/VRAM, disk and process health.
 - [n] Define alert severity and actionable alert messages.
 - [n] Implement daily, weekly and monthly reports.
 - [n] Implement forecast, decision, strategy and per-agent performance reports.
@@ -400,14 +400,14 @@ Do not change a task to complete merely because its heading or design is documen
 - [~] Configure local model runtime and model files.
 - [~] Generate and protect application secrets/configuration.
 - [n] Implement start, stop, restart and health-check scripts.
-- [ ] Configure controlled startup on Windows login/boot as approved.
+- [n] Configure controlled startup on Windows login/boot as approved.
 - [n] Implement installer and upgrade scripts.
 - [n] Verify package integrity before updates.
 - [~] Keep user data separate from application binaries.
 - [n] Implement pre-migration backup and migration tracking.
 - [n] Implement failure-safe update/rollback and maintenance mode.
 - [n] Implement diagnostics and uninstall procedures.
-- [ ] Test installation and upgrade on the actual target laptop.
+- [!] Test installation and upgrade on the actual target laptop.
 
 ## 15. Backup and recovery
 - [~] Define backup scope, frequency, retention and storage destination.
