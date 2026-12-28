@@ -27,7 +27,7 @@ Each phase document lives under `docs/phases/` and defines work packages, depend
 - [Phase 10 — Windows deployment](phases/PHASE_10_WINDOWS_DEPLOYMENT.md)
 - [Phase 11 — End-to-end release acceptance](phases/PHASE_11_RELEASE_ACCEPTANCE.md)
 
-## Your first 60 minutes
+## Current phase status\n\nPhase 00 repository audit is recorded as complete. Read PHASE_00_AUDIT_REPORT.md and PHASED_EXECUTION_ROADMAP.md before beginning Phase 01. The audit does not authorize demo execution or claim target-machine/release acceptance.\n\n## Your first 60 minutes
 
 1. Clone the repository and switch to `main`.
 2. Read [Developer Build Manual](DEVELOPER_BUILD_MANUAL.md) before editing.
