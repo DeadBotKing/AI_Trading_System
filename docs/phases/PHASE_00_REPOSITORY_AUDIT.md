@@ -40,7 +40,7 @@
 
 ## Exit criteria — met for Phase 00 audit scope
 - [x] Current main code SHA and repository inventory recorded.
-- [x] Existing task statuses reconciled against available source/test/CI evidence; partial and missing features remain explicitly open.
+- [x] All remaining task statuses reconciled against available source/test/CI evidence; partial, absent and target-blocked features remain explicitly classified.
 - [x] CI baseline is green; unavailable exact counts and target-only evidence are explicitly identified rather than guessed.
 - [x] Contradictions and blockers are recorded with required owner actions.
 - [x] No safety decision has been weakened to obtain a passing test.
