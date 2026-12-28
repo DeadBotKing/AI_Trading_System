@@ -62,7 +62,7 @@ The master specification had a stale Ollama-candidate row. It has been aligned w
 
 The detailed checklist has been reconciled at source/test level for the Agent 05–10, Supervisor, dashboard and operational areas. It now distinguishes implemented/tested slices from partial integration, absent features and external blockers.
 
-The exact status counts are recorded in PROJECT_COMPLETION_CHECKLIST.md; they are checkbox counts, not a product-completion percentage. A task marked implemented/tested is not automatically target-verified or operator-approved.
+The reconciled checkbox counts are 156 VERIFIED COMPLETE, 51 IN PROGRESS/PARTIAL, 50 NOT IMPLEMENTED, 13 BLOCKED and 73 NOT AUDITED/OPEN. These are checkbox counts, not a product-completion percentage. A task marked implemented/tested is not automatically target-verified or operator-approved.
 
 ## 5. Confirmed implementation boundaries
 
