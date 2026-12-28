@@ -303,7 +303,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Calculate risk per trade from approved stop distance and instrument metadata.
 - [x] Define and enforce per-trade risk limits.
 - [x] Define daily loss, total drawdown and exposure limits.
-- [ ] Define maximum concurrent positions and order counts.
+- [~] Define maximum concurrent positions and order counts.
 - [~] Evaluate cross-symbol correlation and concentration.
 - [x] Calculate margin requirements and free-margin constraints.
 - [x] Account for open positions and pending orders.
@@ -443,10 +443,10 @@ Do not change a task to complete merely because its heading or design is documen
 - [!] Validate resource use on target hardware.
 - [!] Execute end-to-end acceptance from data ingestion through reports.
 - [!] Execute demo execution acceptance only after its explicit approval gate.
-- [ ] Record all known limitations and unresolved risks before release.
+- [x] Record all known limitations and unresolved risks before release.
 
 ## 17. Documentation and release
-- [ ] Keep architecture and component diagrams aligned with implementation.
+- [~] Keep architecture and component diagrams aligned with implementation.
 - [x] Document each agent's responsibilities, contracts, configuration and failure modes.
 - [x] Document database schema, migrations and retention.
 - [x] Document MT5 setup, broker-time policy and read-only commissioning.
