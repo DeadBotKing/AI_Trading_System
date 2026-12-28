@@ -2153,3 +2153,17 @@ The detailed, task-level execution inventory is maintained in [`PROJECT_COMPLETI
 - Ruff lint/format, strict mypy (65 source files) and dashboard JavaScript validation passed.
 
 **Status:** Agent 04 semantic schema and persistence controls are CI-verified. Agent 04 as a whole remains in progress pending instrument-universe integration, calibration evidence and target-Windows model runtime/quality validation.
+
+
+## B.83 Phase 00 source reconciliation — current runtime and model policy (2026-12-29)
+
+**Supersedes historical runtime recommendations where they conflict:** earlier sections (including B.17 and architecture sketches) described Ollama as a candidate or preferred runtime. Those entries are retained as historical decision context and are not the current v1 implementation requirement.
+
+- The operator-approved v1 local inference runtime is Unsloth Desktop/Studio through its OpenAI-compatible local API.
+- Do not add an Ollama dependency, Ollama-specific configuration, or cloud LLM fallback to the trading decision path.
+- Keep the provider interface runtime-neutral; Unsloth is the current required deployment target, not a reason to hard-code vendor behavior into agent logic.
+- Statistical/rule-based Agent 05 methods are transparent baselines. They must not be presented as the final AI forecasting capability. Candidate ML/DL/local-model methods require point-in-time, cost-aware, out-of-sample comparison before acceptance.
+- PostgreSQL is mandatory; Redis is not a v1 dependency. CPU-first, GPU-optional remains binding.
+- The current source tree includes Agent 05–10 and Supervisor/dashboard components, but code presence does not itself authorize a milestone or clear target acceptance.
+- Evidence: MASTER_SPECIFICATION.md, LOCAL_AI_INFRASTRUCTURE.md, KNOWN_ISSUES_AND_DECISIONS.md, pyproject.toml, .env.example, and the local inference adapter/factories.
+
