@@ -16,7 +16,8 @@ Use one status per task:
 - `[ ] NOT AUDITED` — implementation status has not yet been checked against evidence.
 - `[~] IN PROGRESS` — implementation or validation is underway.
 - `[x] VERIFIED COMPLETE` — code/configuration exists and the required tests or operator acceptance evidence pass.
-- `[!] BLOCKED` — blocked by a documented dependency, decision, external permission or environment.\n- `[n] NOT IMPLEMENTED` — inspected and confirmed absent from the current source tree; remains planned unless explicitly excluded.
+- `[!] BLOCKED` — blocked by a documented dependency, decision, external permission or environment.
+- `[n] NOT IMPLEMENTED` — inspected and confirmed absent from the current source tree; remains planned unless explicitly excluded.
 - `[-] NOT IN V1` — explicitly excluded by an approved product decision.
 
 For each completed task, record:
