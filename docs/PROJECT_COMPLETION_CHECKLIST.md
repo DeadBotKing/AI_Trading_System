@@ -3,8 +3,8 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last reconciled against repository:** 2026-12-27 (commit `62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3`, CI run `52128938700`)  
-**Baseline commit:** `a6beafe11f3bd40bb2e132d348857af7a62e87df`  
+**Last source reconciliation:** 2026-12-29 against main code baseline 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5; final documentation/CI update recorded separately below.  
+**Historical baseline commit:** a6beafe11f3bd40bb2e132d348857af7a62e87df (retained for audit history).  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
 > [!IMPORTANT]
@@ -16,7 +16,7 @@ Use one status per task:
 - `[ ] NOT AUDITED` — implementation status has not yet been checked against evidence.
 - `[~] IN PROGRESS` — implementation or validation is underway.
 - `[x] VERIFIED COMPLETE` — code/configuration exists and the required tests or operator acceptance evidence pass.
-- `[!] BLOCKED` — blocked by a documented dependency, decision, external permission or environment.
+- `[!] BLOCKED` — blocked by a documented dependency, decision, external permission or environment.\n- `[n] NOT IMPLEMENTED` — inspected and confirmed absent from the current source tree; remains planned unless explicitly excluded.
 - `[-] NOT IN V1` — explicitly excluded by an approved product decision.
 
 For each completed task, record:
@@ -165,9 +165,9 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Verify persisted cross-agent schema compatibility and version handling, including legacy v1 payloads and rejection of unsupported versions.
 - [x] Verify failure propagation, restart recovery and idempotency.
 - [ ] Reconcile the complete M4 specification/acceptance matrix.
-- [ ] Complete target-Windows MT5 read-only commissioning.
-- [ ] Complete target-Windows local-model runtime, quality and latency validation.
-- [ ] Obtain operator approval for production news-source allowlist and provider terms.
+- [!] Complete target-Windows MT5 read-only commissioning.
+- [!] Complete target-Windows local-model runtime, quality and latency validation.
+- [!] Obtain operator approval for production news-source allowlist and provider terms.
 
 **Verified evidence — 2026-12-27 (commit `9ac1373`, CI run [52074157753](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52074157753)):**
 - Agent 01 → 02 persisted market-data/point-in-time feature flow is covered by the existing M4 integration test in `tests/test_agents_m4.py`.
@@ -190,8 +190,8 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Verify broker-server time semantics and UTC conversion against real terminal data.
 - [ ] Verify reconnect behavior, terminal restart and stale-quote handling.
 - [ ] Verify MT5 read-only mode cannot submit or modify orders.
-- [ ] Run the documented operator commissioning procedure on the target Windows machine.
-- [ ] Store sanitized commissioning evidence and record any broker-specific limitations.
+- [!] Run the documented operator commissioning procedure on the target Windows machine.
+- [!] Store sanitized commissioning evidence and record any broker-specific limitations.
 
 ## 3. Local AI runtime and model selection
 - [ ] Inventory CPU, RAM, GPU, VRAM, storage and Windows environment on development PC.
@@ -209,7 +209,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Validate structured output and reject malformed or unsupported claims.
 - [ ] Record model name, quantization, runtime, prompt/template and version per inference.
 - [ ] Verify model replacement does not require architectural changes.
-- [ ] Complete target-Windows installation and repeatable benchmark evidence.
+- [!] Complete target-Windows installation and repeatable benchmark evidence.
 
 ## 4. News and economic-information sources
 - [ ] Inventory official central-bank and government/statistical sources.
@@ -223,156 +223,156 @@ Do not change a task to complete merely because its heading or design is documen
 - [ ] Detect duplicate, revised and withdrawn news/events.
 - [ ] Map news and economic events to supported instruments.
 - [ ] Implement source health checks, rate limits and provider-specific error handling.
-- [ ] Obtain explicit operator approval before enabling real source collection.
+- [!] Obtain explicit operator approval before enabling real source collection.
 
 ## 5. Agent 05 — Price Forecasting
-- [ ] Define forecast contract, input schema and output schema.
-- [ ] Define supported instruments and forecast horizons.
-- [ ] Define point-in-time training/inference data boundaries.
-- [ ] Establish simple baseline forecasts for comparison.
-- [ ] Evaluate candidate statistical and machine-learning models.
-- [ ] Evaluate deep-learning/LLM-assisted methods only where measurable benefit exists.
-- [ ] Implement Ichimoku calculations with documented parameters and warm-up rules.
-- [ ] Implement candlestick and market-structure features.
-- [ ] Incorporate Agent 02 quantitative features.
-- [ ] Incorporate Agent 04 news assessments without future leakage.
-- [ ] Produce directional scenarios and forecast price ranges.
-- [ ] Produce expected High/Low or target zones for each horizon where justified.
-- [ ] Represent uncertainty, confidence and invalidation conditions.
-- [ ] Store immutable forecast records with model/data/prompt versions.
-- [ ] Freeze predictions before outcomes are revealed in backtests.
-- [ ] Evaluate MAE/RMSE and suitable directional/probabilistic metrics.
-- [ ] Calibrate forecast confidence and monitor drift.
-- [ ] Generate an auditable forecast report.
+- [x] Define forecast contract, input schema and output schema.
+- [~] Define supported instruments and forecast horizons.
+- [x] Define point-in-time training/inference data boundaries.
+- [x] Establish simple baseline forecasts for comparison.
+- [~] Evaluate candidate statistical and machine-learning models.
+- [n] Evaluate deep-learning/LLM-assisted methods only where measurable benefit exists.
+- [x] Implement Ichimoku calculations with documented parameters and warm-up rules.
+- [~] Implement candlestick and market-structure features.
+- [x] Incorporate Agent 02 quantitative features.
+- [n] Incorporate Agent 04 news assessments without future leakage.
+- [x] Produce directional scenarios and forecast price ranges.
+- [~] Produce expected High/Low or target zones for each horizon where justified.
+- [~] Represent uncertainty, confidence and invalidation conditions.
+- [x] Store immutable forecast records with model/data/prompt versions.
+- [x] Freeze predictions before outcomes are revealed in backtests.
+- [~] Evaluate MAE/RMSE and suitable directional/probabilistic metrics.
+- [~] Calibrate forecast confidence and monitor drift.
+- [~] Generate an auditable forecast report.
 
 ## 6. Agent 06 — Trading Decision
-- [ ] Define decision input/output contract and versioning.
-- [ ] Combine Agent 02, Agent 04 and Agent 05 outputs with freshness checks.
-- [ ] Define BUY, SELL and NO_TRADE states.
-- [ ] Define conflict resolution and mandatory abstention rules.
-- [ ] Calculate signal strength and calibrated confidence.
-- [ ] Define entry, stop-loss and take-profit proposal rules.
-- [ ] Calculate risk/reward and reject invalid proposals.
-- [ ] Include spread, volatility, session and liquidity constraints.
-- [ ] Prevent contradictory or duplicate decisions.
-- [ ] Record machine-readable reasons and evidence references.
-- [ ] Record model, strategy and configuration versions.
-- [ ] Evaluate decisions against later outcomes without changing frozen decisions.
-- [ ] Test stale inputs, missing agents, disagreement and NO_TRADE behavior.
+- [x] Define decision input/output contract and versioning.
+- [~] Combine Agent 02, Agent 04 and Agent 05 outputs with freshness checks.
+- [x] Define BUY, SELL and NO_TRADE states.
+- [x] Define conflict resolution and mandatory abstention rules.
+- [~] Calculate signal strength and calibrated confidence.
+- [x] Define entry, stop-loss and take-profit proposal rules.
+- [x] Calculate risk/reward and reject invalid proposals.
+- [~] Include spread, volatility, session and liquidity constraints.
+- [x] Prevent contradictory or duplicate decisions.
+- [x] Record machine-readable reasons and evidence references.
+- [x] Record model, strategy and configuration versions.
+- [x] Evaluate decisions against later outcomes without changing frozen decisions.
+- [x] Test stale inputs, missing agents, disagreement and NO_TRADE behavior.
 
 ## 7. Agent 09 — Researcher and Teacher
-- [ ] Define research/evaluation input and output contracts.
-- [ ] Ingest closed-trade and backtest outcomes with provenance.
-- [ ] Analyze profitable and losing trades separately.
-- [ ] Attribute errors to forecast, decision, execution, risk or data quality.
-- [ ] Compare frozen forecasts/decisions with realized outcomes.
-- [ ] Identify recurring market and strategy patterns.
-- [ ] Build a versioned knowledge base with source references.
-- [ ] Separate observed facts, hypotheses and recommendations.
-- [ ] Generate reproducible improvement briefs.
-- [ ] Propose candidate changes without directly activating them.
-- [ ] Route candidates to Agent 10 for leakage-free evaluation.
-- [ ] Preserve prior knowledge versions and audit changes.
-- [ ] Prevent post-outcome information from leaking into historical decisions.
-- [ ] Report per-agent and system-level performance.
+- [x] Define research/evaluation input and output contracts.
+- [~] Ingest closed-trade and backtest outcomes with provenance.
+- [~] Analyze profitable and losing trades separately.
+- [n] Attribute errors to forecast, decision, execution, risk or data quality.
+- [n] Compare frozen forecasts/decisions with realized outcomes.
+- [n] Identify recurring market and strategy patterns.
+- [x] Build a versioned knowledge base with source references.
+- [~] Separate observed facts, hypotheses and recommendations.
+- [x] Generate reproducible improvement briefs.
+- [x] Propose candidate changes without directly activating them.
+- [x] Route candidates to Agent 10 for leakage-free evaluation.
+- [x] Preserve prior knowledge versions and audit changes.
+- [x] Prevent post-outcome information from leaking into historical decisions.
+- [n] Report per-agent and system-level performance.
 
 ## 8. Agent 10 — Walk-Forward Backtesting
-- [ ] Define the event-time simulation contract and deterministic replay.
-- [ ] Define data coverage and minimum history acceptance criteria.
-- [ ] Implement chronological train/validation/test folds.
-- [ ] Implement sequential reveal at historical decision checkpoints.
-- [ ] Freeze predictions and decisions before revealing subsequent bars/events.
-- [ ] Hash frozen outputs and maintain an immutable evaluation trail.
-- [ ] Seal holdout data and prevent strategy/model tuning against it.
-- [ ] Simulate order lifecycle and realistic broker constraints.
-- [ ] Model spread, commission, slippage, swap and applicable fees.
-- [ ] Model rejected orders, partial fills and execution delays where supported.
-- [ ] Start the agreed reference scenario with $100 initial capital.
-- [ ] Calculate balance, equity, net return and exposure.
-- [ ] Calculate drawdown, win rate, expectancy and profit factor.
-- [ ] Calculate risk-adjusted metrics with documented assumptions.
-- [ ] Report trade count, holding time and per-instrument results.
-- [ ] Compare strategy/model/agent versions on identical folds.
-- [ ] Run leakage tests for features, labels, normalization and news timestamps.
-- [ ] Generate reproducible fold-level and aggregate reports.
-- [ ] Benchmark runtime and memory against an explicitly approved target.
+- [x] Define the event-time simulation contract and deterministic replay.
+- [~] Define data coverage and minimum history acceptance criteria.
+- [x] Implement chronological train/validation/test folds.
+- [x] Implement sequential reveal at historical decision checkpoints.
+- [x] Freeze predictions and decisions before revealing subsequent bars/events.
+- [x] Hash frozen outputs and maintain an immutable evaluation trail.
+- [x] Seal holdout data and prevent strategy/model tuning against it.
+- [~] Simulate order lifecycle and realistic broker constraints.
+- [x] Model spread, commission, slippage, swap and applicable fees.
+- [~] Model rejected orders, partial fills and execution delays where supported.
+- [n] Start the agreed reference scenario with $100 initial capital.
+- [x] Calculate balance, equity, net return and exposure.
+- [x] Calculate drawdown, win rate, expectancy and profit factor.
+- [~] Calculate risk-adjusted metrics with documented assumptions.
+- [~] Report trade count, holding time and per-instrument results.
+- [n] Compare strategy/model/agent versions on identical folds.
+- [x] Run leakage tests for features, labels, normalization and news timestamps.
+- [x] Generate reproducible fold-level and aggregate reports.
+- [n] Benchmark runtime and memory against an explicitly approved target.
 
 ## 9. Agent 08 — Portfolio and Risk Management
-- [ ] Define portfolio state and risk-decision contracts.
-- [ ] Implement Decimal-based position sizing.
-- [ ] Calculate risk per trade from approved stop distance and instrument metadata.
-- [ ] Define and enforce per-trade risk limits.
-- [ ] Define daily loss, total drawdown and exposure limits.
+- [x] Define portfolio state and risk-decision contracts.
+- [x] Implement Decimal-based position sizing.
+- [x] Calculate risk per trade from approved stop distance and instrument metadata.
+- [x] Define and enforce per-trade risk limits.
+- [x] Define daily loss, total drawdown and exposure limits.
 - [ ] Define maximum concurrent positions and order counts.
-- [ ] Evaluate cross-symbol correlation and concentration.
-- [ ] Calculate margin requirements and free-margin constraints.
-- [ ] Account for open positions and pending orders.
-- [ ] Reject invalid, stale or incomplete risk inputs.
-- [ ] Enforce limits atomically under concurrent requests.
-- [ ] Implement single-use, payload-bound approval tokens.
-- [ ] Bind approval to account, symbol, side, volume, SL/TP and decision identity.
-- [ ] Audit every approval, rejection and limit change.
-- [ ] Test boundary values, concurrency, replay and token misuse.
+- [~] Evaluate cross-symbol correlation and concentration.
+- [x] Calculate margin requirements and free-margin constraints.
+- [x] Account for open positions and pending orders.
+- [x] Reject invalid, stale or incomplete risk inputs.
+- [~] Enforce limits atomically under concurrent requests.
+- [x] Implement single-use, payload-bound approval tokens.
+- [x] Bind approval to account, symbol, side, volume, SL/TP and decision identity.
+- [~] Audit every approval, rejection and limit change.
+- [~] Test boundary values, concurrency, replay and token misuse.
 
 ## 10. Agent 07 — Demo Order Execution
-- [ ] Keep execution disabled until the explicit M8/operator approval gate is satisfied.
-- [ ] Define order request, response and lifecycle contracts.
-- [ ] Require valid Agent 06 decision and Agent 08 risk approval.
-- [ ] Implement all documented pre-order safety gates (12-point gate).
-- [ ] Revalidate account mode, terminal state and symbol metadata immediately before submission.
-- [ ] Validate volume, price, stop distance, SL and TP against broker rules.
-- [ ] Check spread, quote freshness, margin and market/session state.
-- [ ] Run broker OrderCheck before submission.
-- [ ] Implement idempotency keys and duplicate-order prevention.
-- [ ] Submit demo orders only.
-- [ ] Handle broker retcodes, timeouts and uncertain submission outcomes safely.
-- [ ] Track order, deal and position identifiers.
-- [ ] Reconcile local state with actual MT5 state.
-- [ ] Manage allowed SL/TP modifications with fresh risk validation.
-- [ ] Verify protective SL placement and detect missing protection.
-- [ ] Implement emergency stop and safe shutdown behavior.
-- [ ] Audit the complete order lifecycle.
-- [ ] Test rejection, partial fill, timeout, duplicate, disconnect and reconciliation paths.
-- [ ] Obtain operator acceptance on the target demo account.
+- [x] Keep execution disabled until the explicit M8/operator approval gate is satisfied.
+- [x] Define order request, response and lifecycle contracts.
+- [x] Require valid Agent 06 decision and Agent 08 risk approval.
+- [~] Implement all documented pre-order safety gates (12-point gate).
+- [x] Revalidate account mode, terminal state and symbol metadata immediately before submission.
+- [x] Validate volume, price, stop distance, SL and TP against broker rules.
+- [~] Check spread, quote freshness, margin and market/session state.
+- [x] Run broker OrderCheck before submission.
+- [x] Implement idempotency keys and duplicate-order prevention.
+- [x] Submit demo orders only.
+- [x] Handle broker retcodes, timeouts and uncertain submission outcomes safely.
+- [x] Track order, deal and position identifiers.
+- [~] Reconcile local state with actual MT5 state.
+- [n] Manage allowed SL/TP modifications with fresh risk validation.
+- [x] Verify protective SL placement and detect missing protection.
+- [~] Implement emergency stop and safe shutdown behavior.
+- [x] Audit the complete order lifecycle.
+- [~] Test rejection, partial fill, timeout, duplicate, disconnect and reconciliation paths.
+- [!] Obtain operator acceptance on the target demo account.
 
 ## 11. Master Supervisor and inter-agent orchestration
-- [ ] Define Supervisor role as supervisory service, not an eleventh trading agent.
+- [x] Define Supervisor role as supervisory service, not an eleventh trading agent.
 - [ ] Define lifecycle, checkpoints and permitted transitions.
-- [ ] Define dependency graph and execution order for all ten agents.
-- [ ] Define typed handoff contracts and schema compatibility rules.
-- [ ] Implement scheduling, job state and durable checkpoints.
-- [ ] Implement bounded concurrency and resource limits.
-- [ ] Implement timeout, cancellation, retry and dead-letter/error handling.
+- [n] Define dependency graph and execution order for all ten agents.
+- [~] Define typed handoff contracts and schema compatibility rules.
+- [~] Implement scheduling, job state and durable checkpoints.
+- [n] Implement bounded concurrency and resource limits.
+- [n] Implement timeout, cancellation, retry and dead-letter/error handling.
 - [ ] Validate agent output freshness, provenance and integrity.
-- [ ] Detect conflicting or incomplete agent outputs.
+- [n] Detect conflicting or incomplete agent outputs.
 - [ ] Enforce fail-closed behavior when required agents are unavailable.
-- [ ] Keep Supervisor outside the order-execution critical path.
-- [ ] Prevent Supervisor/Teacher from changing active strategies, risk limits, model aliases or orders without explicit approval.
-- [ ] Route improvement briefs to Agent 09 and require Agent 10 evaluation.
-- [ ] Implement operator-assisted interim workflow and audit trail.
-- [ ] Add health/status visibility for each agent and orchestration cycle.
-- [ ] Test restart, duplicate jobs, partial failure and full-cycle recovery.
+- [x] Keep Supervisor outside the order-execution critical path.
+- [x] Prevent Supervisor/Teacher from changing active strategies, risk limits, model aliases or orders without explicit approval.
+- [x] Route improvement briefs to Agent 09 and require Agent 10 evaluation.
+- [~] Implement operator-assisted interim workflow and audit trail.
+- [~] Add health/status visibility for each agent and orchestration cycle.
+- [~] Test restart, duplicate jobs, partial failure and full-cycle recovery.
 
 ## 12. API and Web Dashboard
 - [ ] Finalize backend/API architecture and typed request/response schemas.
-- [ ] Implement local authentication and secure session handling.
-- [ ] Implement CSRF protection and secure password/token storage.
-- [ ] Bind to loopback by default; do not expose publicly in v1.
-- [ ] Implement dashboard overview and system health.
-- [ ] Implement account and market-data views.
-- [ ] Implement price charts and technical-analysis views.
-- [ ] Implement forecasts and scenario views.
-- [ ] Implement decisions and signal explanations.
-- [ ] Implement news and economic-event views.
-- [ ] Implement open positions, orders and trade history views.
-- [ ] Implement portfolio/risk views.
-- [ ] Implement agent status and orchestration views.
-- [ ] Implement backtest and performance reports.
-- [ ] Implement settings and operator controls with authorization checks.
-- [ ] Implement logs, alerts and audit-history views.
-- [ ] Implement WebSocket/SSE updates with reconnect and stale-state handling.
-- [ ] Validate API authorization, input validation and error responses.
-- [ ] Test dashboard JavaScript and end-to-end operator workflows.
+- [x] Implement local authentication and secure session handling.
+- [x] Implement CSRF protection and secure password/token storage.
+- [x] Bind to loopback by default; do not expose publicly in v1.
+- [x] Implement dashboard overview and system health.
+- [~] Implement account and market-data views.
+- [n] Implement price charts and technical-analysis views.
+- [n] Implement forecasts and scenario views.
+- [n] Implement decisions and signal explanations.
+- [n] Implement news and economic-event views.
+- [n] Implement open positions, orders and trade history views.
+- [n] Implement portfolio/risk views.
+- [~] Implement agent status and orchestration views.
+- [n] Implement backtest and performance reports.
+- [n] Implement settings and operator controls with authorization checks.
+- [~] Implement logs, alerts and audit-history views.
+- [n] Implement WebSocket/SSE updates with reconnect and stale-state handling.
+- [x] Validate API authorization, input validation and error responses.
+- [~] Test dashboard JavaScript and end-to-end operator workflows.
 
 ## 13. Logging, monitoring and reporting
 - [ ] Define structured log schema and correlation IDs.
@@ -391,79 +391,79 @@ Do not change a task to complete merely because its heading or design is documen
 
 ## 14. Windows installation, updates and service management
 - [ ] Define supported Windows editions and hardware profile.
-- [ ] Implement prerequisite and disk-space checks.
-- [ ] Implement Python/runtime and virtual-environment setup.
-- [ ] Install and configure pinned application dependencies.
-- [ ] Install/configure PostgreSQL and create application database.
+- [n] Implement prerequisite and disk-space checks.
+- [n] Implement Python/runtime and virtual-environment setup.
+- [n] Install and configure pinned application dependencies.
+- [n] Install/configure PostgreSQL and create application database.
 - [ ] Apply migrations safely after verified backup.
 - [ ] Configure MT5 path and read-only/demo account checks.
 - [ ] Configure local model runtime and model files.
 - [ ] Generate and protect application secrets/configuration.
-- [ ] Implement start, stop, restart and health-check scripts.
+- [n] Implement start, stop, restart and health-check scripts.
 - [ ] Configure controlled startup on Windows login/boot as approved.
-- [ ] Implement installer and upgrade scripts.
-- [ ] Verify package integrity before updates.
+- [n] Implement installer and upgrade scripts.
+- [n] Verify package integrity before updates.
 - [ ] Keep user data separate from application binaries.
-- [ ] Implement pre-migration backup and migration tracking.
-- [ ] Implement failure-safe update/rollback and maintenance mode.
-- [ ] Implement diagnostics and uninstall procedures.
+- [n] Implement pre-migration backup and migration tracking.
+- [n] Implement failure-safe update/rollback and maintenance mode.
+- [n] Implement diagnostics and uninstall procedures.
 - [ ] Test installation and upgrade on the actual target laptop.
 
 ## 15. Backup and recovery
 - [ ] Define backup scope, frequency, retention and storage destination.
-- [ ] Back up PostgreSQL consistently using native tools.
-- [ ] Back up configuration and required secrets securely.
-- [ ] Back up market/news history and immutable analytical records as required.
-- [ ] Back up forecasts, decisions, trades, audit logs and knowledge base.
-- [ ] Back up reports and operator-managed artifacts.
-- [ ] Automate scheduled backups and report success/failure.
-- [ ] Verify backup integrity and detect incomplete archives.
-- [ ] Maintain versioned backups and protect against accidental deletion.
-- [ ] Document full and selective restore procedures.
-- [ ] Test restore into an isolated environment.
-- [ ] Test recovery after interrupted update/migration.
-- [ ] Define and verify recovery-point and recovery-time objectives.
-- [ ] Document emergency recovery steps.
+- [n] Back up PostgreSQL consistently using native tools.
+- [n] Back up configuration and required secrets securely.
+- [n] Back up market/news history and immutable analytical records as required.
+- [n] Back up forecasts, decisions, trades, audit logs and knowledge base.
+- [n] Back up reports and operator-managed artifacts.
+- [n] Automate scheduled backups and report success/failure.
+- [n] Verify backup integrity and detect incomplete archives.
+- [n] Maintain versioned backups and protect against accidental deletion.
+- [n] Document full and selective restore procedures.
+- [n] Test restore into an isolated environment.
+- [n] Test recovery after interrupted update/migration.
+- [n] Define and verify recovery-point and recovery-time objectives.
+- [n] Document emergency recovery steps.
 
 ## 16. Security, quality, performance and acceptance testing
-- [ ] Maintain unit-test coverage for critical logic and safety gates.
-- [ ] Maintain integration tests for database, agents and adapters.
-- [ ] Maintain PostgreSQL-specific migration, concurrency and append-only tests.
-- [ ] Maintain Windows Python-version CI matrix.
-- [ ] Run Ruff lint and formatting checks.
-- [ ] Run strict mypy on configured application scopes.
-- [ ] Validate dashboard JavaScript and API contracts.
-- [ ] Test no-lookahead/leakage controls across the full backtest pipeline.
-- [ ] Test demo-only and fail-closed account safeguards.
-- [ ] Test authentication, authorization, CSRF and secret handling.
-- [ ] Test dependency/security vulnerabilities and update policy.
-- [ ] Test malformed inputs, network failures, timeouts and resource exhaustion.
-- [ ] Test long-running stability and controlled shutdown.
-- [ ] Benchmark API, model inference, ingestion and backtest performance.
-- [ ] Validate resource use on target hardware.
-- [ ] Execute end-to-end acceptance from data ingestion through reports.
-- [ ] Execute demo execution acceptance only after its explicit approval gate.
+- [x] Maintain unit-test coverage for critical logic and safety gates.
+- [x] Maintain integration tests for database, agents and adapters.
+- [x] Maintain PostgreSQL-specific migration, concurrency and append-only tests.
+- [x] Maintain Windows Python-version CI matrix.
+- [x] Run Ruff lint and formatting checks.
+- [x] Run strict mypy on configured application scopes.
+- [x] Validate dashboard JavaScript and API contracts.
+- [x] Test no-lookahead/leakage controls across the full backtest pipeline.
+- [x] Test demo-only and fail-closed account safeguards.
+- [x] Test authentication, authorization, CSRF and secret handling.
+- [n] Test dependency/security vulnerabilities and update policy.
+- [~] Test malformed inputs, network failures, timeouts and resource exhaustion.
+- [n] Test long-running stability and controlled shutdown.
+- [n] Benchmark API, model inference, ingestion and backtest performance.
+- [!] Validate resource use on target hardware.
+- [!] Execute end-to-end acceptance from data ingestion through reports.
+- [!] Execute demo execution acceptance only after its explicit approval gate.
 - [ ] Record all known limitations and unresolved risks before release.
 
 ## 17. Documentation and release
 - [ ] Keep architecture and component diagrams aligned with implementation.
-- [ ] Document each agent's responsibilities, contracts, configuration and failure modes.
-- [ ] Document database schema, migrations and retention.
-- [ ] Document MT5 setup, broker-time policy and read-only commissioning.
-- [ ] Document local AI installation, model selection and benchmark results.
-- [ ] Document news providers, permissions and source limitations.
-- [ ] Document forecast methodology and evaluation metrics.
-- [ ] Document trading decisions and risk controls.
-- [ ] Document walk-forward methodology and leakage safeguards.
-- [ ] Document demo order lifecycle and emergency stop.
-- [ ] Document Supervisor operation and operator-assisted workflow.
-- [ ] Document API and dashboard operation.
-- [ ] Document Windows installation, updates and troubleshooting.
-- [ ] Document backup and recovery.
-- [ ] Maintain operator runbooks and acceptance checklists.
-- [ ] Prepare release notes, versioning and known-issues list.
-- [ ] Build and verify release package.
-- [ ] Complete final release acceptance and sign-off.
+- [x] Document each agent's responsibilities, contracts, configuration and failure modes.
+- [x] Document database schema, migrations and retention.
+- [x] Document MT5 setup, broker-time policy and read-only commissioning.
+- [~] Document local AI installation, model selection and benchmark results.
+- [~] Document news providers, permissions and source limitations.
+- [x] Document forecast methodology and evaluation metrics.
+- [x] Document trading decisions and risk controls.
+- [x] Document walk-forward methodology and leakage safeguards.
+- [x] Document demo order lifecycle and emergency stop.
+- [x] Document Supervisor operation and operator-assisted workflow.
+- [x] Document API and dashboard operation.
+- [~] Document Windows installation, updates and troubleshooting.
+- [~] Document backup and recovery.
+- [x] Maintain operator runbooks and acceptance checklists.
+- [x] Prepare release notes, versioning and known-issues list.
+- [n] Build and verify release package.
+- [!] Complete final release acceptance and sign-off.
 
 ## Initial repository reconciliation (2026-12-27)
 
@@ -531,3 +531,49 @@ The following documentation artifacts are present on `main` and linked from `REA
 **Important status boundary:** these checkboxes mean the documentation files were created and linked. They do not mean the underlying product requirements are complete or target-machine accepted. The main completion checklist above remains the authoritative product-status ledger; its older item-by-item evidence still requires reconciliation.
 
 **Latest documentation baseline before this checklist update:** source tree inspected at `03d2a91d820ea564d2007c60d8bc42ab6168e0de`. The current CI run must be checked against the final commit after all documentation writes. The prior run [52139175204](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52139175204) passed all four configured jobs at its commit.
+
+
+## Phase 00 repository reconciliation — 2026-12-29
+
+**Audited code baseline:** 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5 (main). The 36 commits between this code baseline and the prior Agent 04 code/CI baseline 62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3 are documentation-only; no application, test, migration or workflow source changed in that range.
+
+### Verified repository facts
+- Recursive Git tree: 243 paths; 116 under app/; 47 Python test files; 10 Alembic migration files; 40 documentation files; 13 scripts; one CI workflow. Tree response was not truncated.
+- Ten agent namespaces (01–10), local LLM adapter, MT5 read-only and execution adapters, PostgreSQL data layer, persisted FSM/queue, Agent Workspace/Supervisor and dashboard modules are present.
+- The ten Alembic revisions form one linear chain: 0001_m2 → 0002_m3_bar_fields → 0003_broker_time_metadata → 0004_quant_feature_immutability → 0005_risk_approval_tokens → 0006_daily_risk_state → 0007_forecast_provenance → 0008_instrument_contract_history → 0009_audit_append_only → 0010_news_assessment_immutable.
+- .env.example contains placeholders rather than populated credentials; .gitignore excludes .env, key files, secrets directories, virtual environments, databases and generated/model artifacts. This is not a substitute for a full secret-history scan.
+- Package metadata requires Python 3.11–3.13. CI installs dev/workspace extras, runs pytest, dashboard JS syntax, Ruff lint/format and strict mypy on Windows 3.11/3.12/3.13, plus Alembic upgrade and PostgreSQL integration on PostgreSQL 17.
+- Current code CI evidence before documentation-only changes: run 52128938700, commit 62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3: each Windows version 475 passed / 16 skipped; PostgreSQL integration 16 passed; Ruff lint/format, strict mypy (65 source files) and dashboard JS passed.
+- Final docs/CI run for audited branch: 52392646352, commit 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5: all four jobs succeeded. GitHub run metadata did not expose per-job pytest counts, so the counts above are attributed only to run 52128938700.
+
+### Source/test reconciliation highlights
+- Agents 05–10, Supervisor and dashboard have implementation modules and focused tests. The checklist distinguishes implemented/tested slices from partial integration and absent features; it does not treat file presence alone as acceptance.
+- Agent 05 includes baseline/statistical forecasts, local scenario forecasting, immutable forecast persistence and calibration evaluation (Brier/log loss/ECE). It does not yet demonstrate that ML/DL/local-model methods outperform baselines out of sample; news fusion, drift monitoring and target hardware quality remain open.
+- Agent 06 provides deterministic multi-timeframe BUY/SELL/HOLD/NO_TRADE, proposal construction, freshness/consistency gates and an LLM explainer that cannot override the deterministic action. Full Agent 04 news fusion and calibrated signal confidence remain open.
+- Agent 09 provides content-addressed research artifacts, provenance/cutoff validation and candidate lifecycle gates. Broad error attribution, recurring-pattern mining and full per-agent performance reporting remain open.
+- Agent 10 provides chronological walk-forward replay, sequential freeze-before-score, sealed final holdout, source-bar hash validation and a cost-aware bar simulator (spread, slippage, commission and swap). The agreed $100 reference run, full broker execution realism, version-comparison suite and resource benchmarks remain open.
+- Agent 08 provides Decimal/broker-aware risk sizing, daily equity baseline, exposure/margin/pending-order checks and payload-bound single-use approvals. Cross-symbol correlation policy and concurrency/target-account acceptance remain partial.
+- Agent 07 has a one-shot demo execution service, risk-token consumption, MT5 preflight/OrderCheck, protective-stop verification and ambiguous-outcome no-retry behavior. It is not authorized for activation; target demo commissioning, full reconciliation and modification/management lifecycle remain open.
+- Supervisor reviews are structured, linked, append-only and human-gated; the full ten-agent scheduler/dependency graph and resource/cancellation controls are not yet complete.
+- Dashboard has authenticated local routes, CSRF/session controls, loopback restrictions, overview/query services and JavaScript syntax validation. It is not a complete trading terminal UI; several charts, workflow screens and streaming controls are absent.
+- The checked-in scripts directory contains 13 operational scripts for MT5 read-only, news, quant/forecast reports, password hashing and workspace startup. It does not contain a full Windows installer/updater/service manager or backup/restore manager.
+
+### Repository governance and documentation findings
+- main is the default branch and is the only branch containing the latest source. The branch listing contains three stale non-archive branches (feature/agent05-agent06-ichimoku, feature/m4-agent03-transaction-isolation, docs/master-supervisor-and-assisted-trading) and four explicitly named archival branches. All seven compare as zero commits ahead of main; no unique commits were found on them. The stale references remain a cleanup item because this connector cannot delete branch refs.
+- Draft PR #2 remains open and targets docs/master-supervisor-and-assisted-trading, not main; its head is feature/agent05-agent06-ichimoku. Both refs are behind current main. Do not merge this PR as-is; operator decision is required to close it.
+- GitHub branch metadata reports main.protected=false. The available integration cannot inspect or configure branch protection/rulesets; enable required status checks and review policy in GitHub settings if desired.
+- Repository visibility is public and the repository metadata reports no license. pyproject.toml calls the project proprietary. Add an explicit LICENSE or a clear no-license policy before inviting external contributions or redistribution.
+- CI push triggers have been narrowed to main; pull-request and manual dispatch triggers remain.
+- The master specification's Ollama-candidate row conflicted with the later approved Unsloth Desktop/Studio decision. The current master spec is corrected; earlier Ollama references in the implementation plan are retained as historical and explicitly superseded by decision B.83.
+- README still correctly describes M4 as in progress. Agent 05–10 source presence does not supersede milestone authorization or target acceptance.
+
+### External/target evidence that remains open
+- Actual Windows 11 MT5 terminal path, demo login/server, broker symbols/contracts, history coverage, reconnect/restart and broker-time commissioning.
+- Actual Unsloth installation/model identity, resource/latency profile, Persian/English quality and forecast/news evaluation.
+- Operator approval of each news provider's terms, rate limits and production use.
+- Independent Agent 05/06 out-of-sample acceptance, Agent 08 target-account risk acceptance and explicit Agent 07 demo-execution authorization.
+- Windows installer/update/rollback and isolated database/config/model restore.
+- Full security/dependency vulnerability scan, long-duration stability and target hardware performance benchmark.
+- GitHub stale-branch/PR cleanup, branch protection configuration and license decision.
+
+**Status interpretation:** source-level tasks are checked only where code and focused tests support the stated behavior. Partial integration is marked [~]; absent source is marked [n]; external approvals/target commissioning are marked [!]. The project is not release-ready, and no live-money trading is authorized.
