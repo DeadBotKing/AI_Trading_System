@@ -27,7 +27,7 @@ The authoritative execution map is [Phased Execution Roadmap](docs/PHASED_EXECUT
 
 ## Documents
 
-1. [Phased execution roadmap — phase-by-phase plan](docs/PHASED_EXECUTION_ROADMAP.md)
+1. [Phased execution roadmap — phase-by-phase plan](docs/PHASED_EXECUTION_ROADMAP.md)\n2. [Phase 00 audit report — current repository baseline](docs/PHASE_00_AUDIT_REPORT.md)
 2. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md)
 3. [Developer build manual](docs/DEVELOPER_BUILD_MANUAL.md)
 4. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md)
