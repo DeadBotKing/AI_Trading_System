@@ -10,7 +10,7 @@
 1. Work on one phase at a time. The operator may explicitly authorize a later phase, but dependencies and safety gates still apply.
 2. Before starting a phase, refresh `main`, read this roadmap and that phase's document, then inspect the current source, tests and completion checklist.
 3. At phase start, publish the phase number, subsection, scope, dependencies and acceptance criteria.
-4. Track each task as `NOT AUDITED`, `IN PROGRESS`, `VERIFIED COMPLETE`, `BLOCKED` or `NOT IN V1`.
+4. Track each task as `NOT AUDITED`, `IN PROGRESS`, `VERIFIED COMPLETE`, `NOT IMPLEMENTED`, `BLOCKED` or `NOT IN V1`.
 5. Mark a task complete only with source paths, automated test evidence and target-machine/operator evidence where applicable.
 6. At phase end, update this roadmap, the phase document and `PROJECT_COMPLETION_CHECKLIST.md` in the same logical change. Record commit SHA, CI run, test counts and remaining blockers.
 7. Do not invent progress percentages. If a percentage is requested, calculate it from an explicitly defined, reconciled task denominator.
