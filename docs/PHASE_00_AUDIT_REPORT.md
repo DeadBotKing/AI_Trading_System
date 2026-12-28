@@ -40,7 +40,7 @@ The current workflow:
 
 Evidence:
 - Code baseline CI 52128938700, commit 62a788237bcf8dc12f6868bc99f4bf2d5e5bc4b3: 475 passed / 16 skipped on each Windows Python version; PostgreSQL integration 16 passed; Ruff, strict mypy (65 source files) and dashboard JS checks passed.
-- Current audited branch CI 52392646352, commit 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5: all four configured jobs succeeded. The connector returned job/step conclusions but not pytest counts for this run.
+- CI run 52392646352, commit 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5: all four configured jobs succeeded. The connector returned job/step conclusions but not pytest counts for this run.\n- After Phase 00 documentation reconciliation and narrowing push triggers to main, the latest docs/workflow commit 84e563b6cb9429ef66f3772c3d795c42fbf5a422 has CI run 52395198399 still pending with no jobs exposed yet. It is not reported as green. The application/test/migration source is unchanged; the previous successful CI is the last verified code baseline.
 - A compare of the code baseline to the audited branch shows only documentation changes; no application/test/migration source changed in between.
 
 ## 3. Security and product decisions
