@@ -32,7 +32,7 @@
 
 | Phase | Name | Main scope | Initial planning status |
 |---|---|---|---|
-| 0 | Repository audit and execution baseline | Reconcile source, tests, documents, environment and decisions | IN PROGRESS — checklist/source reconciliation required |
+| 0 | Repository audit and execution baseline | Reconcile source, tests, documents, environment and decisions | VERIFIED COMPLETE — see PHASE_00_AUDIT_REPORT.md; target-only blockers remain open |
 | 1 | Core foundation and persistence | Contracts, safety core, configuration, PostgreSQL, migrations, audit and point-in-time data | IMPLEMENTED BASELINE — revalidate current head |
 | 2 | MT5 read-only data bridge | Demo identity, broker metadata, quotes, history ingestion and target-terminal commissioning | PARTIAL — target PC evidence remains |
 | 3 | Agents 01–04: market and news intelligence | Market data, quantitative features, news collection and news analysis | PARTIAL — full acceptance and external approvals remain |
