@@ -21,36 +21,42 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 - This repository is intentionally public by operator decision. Treat all repository contents as public.
 - Never expose MT5 or database ports to public networks.
 
+## Start work by phase
+
+The authoritative execution map is [Phased Execution Roadmap](docs/PHASED_EXECUTION_ROADMAP.md). It links to one detailed document per phase, with work packages, dependencies, checklists and exit criteria. Work only on the authorized phase and do not mark a phase complete without evidence.
+
 ## Documents
 
-1. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md)
-2. [Developer build manual](docs/DEVELOPER_BUILD_MANUAL.md)
-3. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md)
-4. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md)
-5. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md)
-6. [Operations runbook](docs/OPERATIONS_RUNBOOK.md)
-7. [Test and acceptance matrix](docs/TEST_AND_ACCEPTANCE_MATRIX.md)
-8. [Known issues and decisions](docs/KNOWN_ISSUES_AND_DECISIONS.md)
-9. [Master specification](docs/MASTER_SPECIFICATION.md)
-10. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
-11. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
-12. [Data and database design](docs/DATA_AND_DATABASE.md)
-13. [Local AI infrastructure](docs/LOCAL_AI_INFRASTRUCTURE.md)
-14. [Trading, execution and risk](docs/TRADING_AND_RISK.md)
-15. [Backtesting protocol](docs/BACKTESTING_PROTOCOL.md)
-16. [Web dashboard](docs/WEB_DASHBOARD.md)
-17. [Windows deployment](docs/WINDOWS_DEPLOYMENT.md)
-18. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
-19. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
-20. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
-21. [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+1. [Phased execution roadmap — phase-by-phase plan](docs/PHASED_EXECUTION_ROADMAP.md)
+2. [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md)
+3. [Developer build manual](docs/DEVELOPER_BUILD_MANUAL.md)
+4. [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md)
+5. [API and event contracts](docs/API_AND_EVENT_CONTRACTS.md)
+6. [Database schema reference](docs/DATABASE_SCHEMA_REFERENCE.md)
+7. [Operations runbook](docs/OPERATIONS_RUNBOOK.md)
+8. [Test and acceptance matrix](docs/TEST_AND_ACCEPTANCE_MATRIX.md)
+9. [Known issues and decisions](docs/KNOWN_ISSUES_AND_DECISIONS.md)
+10. [Master specification](docs/MASTER_SPECIFICATION.md)
+11. [System architecture](docs/SYSTEM_ARCHITECTURE.md)
+12. [Agent specifications](docs/AGENTS_SPECIFICATION.md)
+13. [Data and database design](docs/DATA_AND_DATABASE.md)
+14. [Local AI infrastructure](docs/LOCAL_AI_INFRASTRUCTURE.md)
+15. [Trading, execution and risk](docs/TRADING_AND_RISK.md)
+16. [Backtesting protocol](docs/BACKTESTING_PROTOCOL.md)
+17. [Web dashboard](docs/WEB_DASHBOARD.md)
+18. [Windows deployment](docs/WINDOWS_DEPLOYMENT.md)
+19. [Arena build instructions](docs/ARENA_BUILD_INSTRUCTIONS.md)
+20. [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md)
+21. [Master Supervisor & interim assisted-trading mode](docs/MASTER_SUPERVISOR_AND_ASSISTED_MODE.md)
+22. [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+23. [Project completion checklist](docs/PROJECT_COMPLETION_CHECKLIST.md)
 
 ## Engineering principles
 
 - Safety before performance; fail closed.
 - No look-ahead bias or data leakage.
 - No order without valid risk approval and a protective stop loss.
-- Agent 9 proposes changes; Agent 10 independently evaluates them; promotion requires operator approval.
+- Agent 9 proposes; Agent 10 independently evaluates; promotion requires operator approval.
 - Every model, strategy, configuration, decision and order must be versioned and auditable.
 - No unimplemented feature may be represented as complete.
 
@@ -90,15 +96,13 @@ M4 is still in progress. Agent 2 has a quant-v5 implementation with point-in-tim
 
 The system includes a cross-cutting Master Supervisor above the ten agents. Until the full system is complete, the operator can supply timestamped MT5 desktop snapshots/exports to ChatGPT for analysis and manually execute any demo trade. ChatGPT and the supervisor do not submit orders or continuously monitor markets.
 
-
 ## PostgreSQL persistence (M2)
 
 PostgreSQL is mandatory for v1; Redis and TimescaleDB are not required. Configure `DATABASE_URL` locally (never commit credentials), install dependencies with `python -m pip install -e ".[dev]"`, then apply schema migrations using `alembic upgrade head`. See `docs/DATA_AND_DATABASE.md` for the M2 schema, point-in-time rules and backup precautions. Do not apply migrations to an existing database without a verified backup.
 
-
 ## MT5 read-only bridge (M3)
 
-Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install -e ".[mt5]"`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password there.
+Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install -e ".[mt5]"`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password.
 
 Run the connection and symbol check:
 
@@ -116,7 +120,6 @@ python -m scripts.mt5_history_sync --symbols EURUSD_i,XAUUSD_i --timeframes M5,M
 The command records a latest quote snapshot per symbol, then reports returned/inserted/duplicate/rejected bars, oldest/newest timestamps, quality-flagged bars, gap candidates and whether a terminal/request limit was reached. Gap candidates can represent weekends or broker trading sessions; they are not automatically classified as missing data. If the limit is reached, raise the terminal's **Max. bars in chart** setting and rerun. The adapter never fabricates history or silently supplements another data provider.
 
 To run the optional local API, set a random `MT5_READ_API_TOKEN` of at least 32 characters and run `python -m scripts.mt5_read_api`. The server rejects non-loopback binds and accepts only authenticated GET requests. It has no order endpoint.
-
 
 Export previously ingested bars to CSV without reconnecting to MT5:
 
