@@ -130,7 +130,9 @@ class SnapshotService:
                 or not self.verify(concurrent)
                 or concurrent.snapshot_sha256 != expected_hash
             ):
-                raise ValueError("concurrent snapshot creation produced a conflicting identity")
+                raise ValueError(
+                    "concurrent snapshot creation produced a conflicting identity"
+                ) from None
             return concurrent
         return row
 
