@@ -55,7 +55,6 @@ def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
         left.record_kind != right.record_kind
         or left.source != "MetaTrader5"
         or right.source != "MetaTrader5"
-        or _utc(left.event_time_utc) != _utc(right.event_time_utc)
         or left.instrument != right.instrument
     ):
         return False
@@ -206,7 +205,10 @@ def reconcile_legacy_mt5_timestamps(
         if target_is_superseded:
             skip("corrected_key_already_superseded")
             continue
-        if target is not None and not _same_payload(old, target):
+        if target is not None and (
+            _utc(target.event_time_utc) != corrected_event
+            or not _same_payload(old, target)
+        ):
             skip("corrected_key_payload_conflict")
             continue
 
