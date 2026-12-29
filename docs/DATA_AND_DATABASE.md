@@ -269,7 +269,7 @@ Cache identity includes the article revision, model version and SHA-256 of the i
 PostgreSQL CI verifies the single migration chain, index creation and rejection of both assessment UPDATE and DELETE operations. It also exercises concurrent assessment requests and confirms one provider call and one persisted assessment. The model's source-reliability score remains neutral at 0.5 and uncalibrated until historical calibration evidence exists.
 
 
-## 11. Phase 01 durable queue and in-process interval scheduler
+## 22. Phase 01 durable queue and in-process interval scheduler
 
 The v1 queue remains PostgreSQL-only; Redis is not required. `DurableJobRepository` provides:
 - idempotent enqueue keyed by a unique idempotency key, including recovery when concurrent inserts race on that key;
@@ -282,6 +282,6 @@ The v1 queue remains PostgreSQL-only; Redis is not required. `DurableJobReposito
 
 Worker claims are transaction-scoped. A worker host should commit the claim promptly before performing long-running or external work; it must not hold the database row lock for the entire job. A lease expiry allows another worker to reclaim a stuck job, but it does not terminate the original process. Cooperative cancellation, worker supervision, dead-letter policy and end-to-end orchestration remain later integration work.
 
-## 12. Runtime PostgreSQL connection pool configuration
+## 23. Runtime PostgreSQL connection pool configuration
 
 `DatabasePoolSettings` parses `DATABASE_POOL_SIZE` (1–50, default 5) and `DATABASE_MAX_OVERFLOW` (0–100, default 5). Invalid, blank or out-of-range values fail startup instead of silently falling back. `build_engine` applies these settings to SQLAlchemy's pool. The operator API reads the explicitly supplied environment mapping; command-line entry points use the process environment after loading local `.env` configuration.
