@@ -136,6 +136,22 @@ The actual CLI accepts comma-separated `--symbols`, `--timeframes` and integer `
 
 Do not assume the broker exposes every requested timeframe or the requested number of bars. Record actual oldest/newest timestamps and limits reached. Never silently fill gaps from another provider.
 
+### 6.4 Review and repair history imported before the UTC correction
+
+The repair tool covers both historical bars (`source_time_epoch`) and quote ticks (`source_time_epoch_ms`). It is dry-run by default:
+
+~~~powershell
+python -m scripts.mt5_reconcile_legacy_utc_timestamps
+~~~
+
+Review every sample and candidate count. The tool only selects rows whose stored event timestamp exactly matches the former broker-wall-time conversion. Take a PostgreSQL backup before applying. If the samples are expected, explicitly append corrected UTC records and supersession revisions:
+
+~~~powershell
+python -m scripts.mt5_reconcile_legacy_utc_timestamps --apply
+~~~
+
+The operation is append-only and idempotent. It never updates/deletes old records. Point-in-time, dashboard, latest-quote and CSV consumers exclude superseded logical keys. Re-run the command after applying; it should report already-superseded/already-correct rows and no new writes. Rows with missing provenance, DST/legacy-policy mismatch or corrected-key payload conflicts are skipped for manual review. Do not run Agent 02/05/06 on pre-fix MT5 data until this review is complete.
+
 ## 7. News collection and analysis
 
 The source registry is `config/news_sources.toml`. Each source must be reviewed for current terms, automation permission, rate limits and host policy before production use.

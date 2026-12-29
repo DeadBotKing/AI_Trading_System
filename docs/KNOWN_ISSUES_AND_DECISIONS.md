@@ -113,3 +113,10 @@ Agents 05–10, Supervisor and dashboard source/tests exist, but their scope is 
 ### B-20 — MT5 Python session-window enumeration is not a verified capability
 
 The official Python integration reference does not document a stable `symbol_info_session_trade`/weekday session-window API. Do not treat `symbol_info.session_open` or `session_close` price fields as time windows, and do not infer broker sessions from gaps in bars. Keep gap candidates advisory until a broker-approved session calendar or verified supported binding is available. Target terminal inspection must record this limitation explicitly.
+
+
+### B-21 — Append-only correction of legacy MT5 bar and quote-tick timestamps
+
+The UTC epoch correction affects newly collected data immediately, but historical bars and quote ticks already stored under the former broker-wall-time conversion would remain shifted. `reconcile_legacy_mt5_timestamps()` and `scripts/mt5_reconcile_legacy_utc_timestamps.py` identify only bar/tick records whose stored event time exactly matches the previous algorithm and whose source epoch/timezone provenance is present. The command defaults to dry-run. With explicit `--apply`, it appends canonical UTC bar/tick records and supersession revisions; it never updates or deletes prior rows. Point-in-time, dashboard, latest-quote and CSV reads exclude every logical key carrying a supersession marker. Conflicts, ambiguous/missing provenance and unknown timestamp transformations are skipped for manual review.
+
+**Operational gate:** take a PostgreSQL backup, review dry-run candidates, apply only when samples match the old policy, then verify idempotency and corrected data before running Agent 02/05/06.

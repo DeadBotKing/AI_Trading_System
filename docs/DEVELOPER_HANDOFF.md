@@ -29,7 +29,7 @@ Each phase document lives under `docs/phases/` and defines work packages, depend
 
 ## Current phase status
 
-Phase 00 repository audit and Phase 01 core foundation/persistence are recorded as source-level complete. Phase 01 evidence is documented in [Phase 01](phases/PHASE_01_FOUNDATION_AND_PERSISTENCE.md) and [CI run 52453709172](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52453709172), which passed all four configured jobs on commit `29301abd4841a42564d669c95be70e5af55d794d`. Phase 02 (MT5 read-only bridge) is next in the roadmap, but work must begin only after explicit operator authorization. Neither completed phase authorizes demo order submission, target-machine acceptance or live trading.
+Phase 00 repository audit and Phase 01 core foundation/persistence are source-level complete. Phase 02 source implementation is complete and verified on code baseline `fc76faea8b967058559e853021495a69f3b748dc`; [CI run 52460492119](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52460492119) passed all four jobs. Full Phase 02 closure remains blocked on operator-run Windows 11 MT5 commissioning, exact broker symbol/contract verification, session-calendar evidence and review of the dry-run legacy bar/tick timestamp repair. Read [Phase 02](phases/PHASE_02_MT5_READ_ONLY_BRIDGE.md), [MT5 bridge contract](MT5_READ_ONLY_BRIDGE.md) and [MT5 time policy](MT5_TIME_POLICY.md). Back up PostgreSQL before explicitly applying the legacy repair. Neither source completion nor target acceptance authorizes Agent 07 order submission or live trading.
 
 ## Your first 60 minutes
 

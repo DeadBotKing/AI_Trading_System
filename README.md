@@ -25,10 +25,15 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 
 The authoritative execution map is [Phased Execution Roadmap](docs/PHASED_EXECUTION_ROADMAP.md). It links to one detailed document per phase, with work packages, dependencies, checklists and exit criteria. Work only on the authorized phase and do not mark a phase complete without evidence.
 
+Before using historical MT5 data imported before the UTC epoch fix, run the dry-run-first append-only repair `python -m scripts.mt5_reconcile_legacy_utc_timestamps`; back up PostgreSQL and review candidate samples before `--apply`.
+
 ## Documents
 
 - [Phased execution roadmap — phase-by-phase plan](docs/PHASED_EXECUTION_ROADMAP.md)
 - [Phase 00 audit report — current repository baseline](docs/PHASE_00_AUDIT_REPORT.md)
+- [Phase 02 — MT5 read-only bridge](docs/phases/PHASE_02_MT5_READ_ONLY_BRIDGE.md)
+- [MT5 read-only bridge contract](docs/MT5_READ_ONLY_BRIDGE.md)
+- [MT5 UTC and broker-time policy](docs/MT5_TIME_POLICY.md)
 - [Developer handoff — start here](docs/DEVELOPER_HANDOFF.md)
 - [Developer build manual](docs/DEVELOPER_BUILD_MANUAL.md)
 - [Agent implementation reference](docs/AGENT_IMPLEMENTATION_REFERENCE.md)

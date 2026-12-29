@@ -59,6 +59,10 @@ The standard-library HTTP facade exposes authenticated GET routes only:
 
 Every request requires `Authorization: Bearer <token>`. Tokens must contain at least 32 characters and are supplied in memory from local secret configuration. The server rejects non-loopback bind addresses; default is `127.0.0.1:8765`. It sets `Cache-Control: no-store`, suppresses request logging, and returns 405 for POST/PUT/PATCH/DELETE. Do not expose this port to LAN or the public internet.
 
+## Legacy database timestamp repair
+
+If MT5 bars or quote ticks were ingested before the UTC epoch correction, run `python -m scripts.mt5_reconcile_legacy_utc_timestamps` first. It is dry-run by default. Back up PostgreSQL, inspect candidate samples, then explicitly pass `--apply` to append corrected rows and supersession revisions. The script never updates/deletes old rows; point-in-time, dashboard, latest-quote and CSV consumers exclude superseded keys. Rows not exactly matching the former conversion are skipped for manual review.
+
 ## Target Windows validation (not performed by CI)
 
 On the target Windows 11 workstation, after installing MT5 and signing in to the intended demo account:

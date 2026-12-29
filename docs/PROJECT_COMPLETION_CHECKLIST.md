@@ -601,3 +601,22 @@ The following documentation artifacts are present on `main` and linked from `REA
 - [x] Update phase roadmap, database/schema references, architecture and operations runbook.
 
 **Explicitly not claimed by Phase 01:** background worker hosting, cooperative cancellation of already-running work, cross-agent scheduling/dependency graph, claim-attempt fencing/heartbeat before concurrent long-running workers, target-PC PostgreSQL backup/restore and MT5/Unsloth commissioning remain later-phase or operator acceptance tasks. A queue lease is a reclaim timeout, not a hard job execution deadline.
+
+
+## 19. Phase 02 — MT5 read-only data bridge (source-level)
+
+- [x] Correct MT5 bar/tick epoch normalization to canonical UTC and pass UTC-aware date bounds to MT5.
+- [x] Make broker-local timezone an explicit validated IANA display/provenance setting; never use it as an epoch offset.
+- [x] Exclude MT5 bar index zero/current candle from range and maximum-history reads; start maximum-history retrieval at index one.
+- [x] Capture actual terminal/data paths, terminal build/version, Python package version and max-bars setting.
+- [x] Expose authenticated read-only terminal diagnostics and account metrics over loopback GET routes.
+- [x] Make history synchronization fetch all requested symbol/timeframe pairs before one atomic persistence phase.
+- [x] Add dry-run-first append-only repair of legacy shifted MT5 bars and quote ticks with corrected UTC records and immutable supersession markers.
+- [x] Exclude superseded legacy keys from point-in-time, dashboard, latest-quote and CSV consumers.
+- [x] Include MT5 source, tests and operator scripts in Ruff, formatting and strict mypy CI scopes.
+- [~] Trading-session weekday windows remain unavailable through a documented stable Python binding; gap candidates remain advisory until an approved calendar exists.
+- [!] Target Windows 11 MT5 terminal/account commissioning, actual broker symbol/contract validation, history coverage, UTC-vs-terminal comparison, legacy repair review and restart/failure acceptance remain operator gates.
+
+**Evidence:** code baseline `fc76faea8b967058559e853021495a69f3b748dc`; CI run 52460492119; 509 passed/17 skipped on Python 3.11–3.13; 17 PostgreSQL integration tests passed.
+
+**Safety:** The bridge is strictly read-only. No broker order method or endpoint was added.

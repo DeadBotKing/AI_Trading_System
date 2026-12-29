@@ -1,6 +1,6 @@
 # Test and Acceptance Matrix — AI Trading System
 
-**Inspection baseline:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
+**Inspection baseline:** fc76faea8b967058559e853021495a69f3b748dc  
 **Purpose:** trace major product requirements to source, automated tests, CI and external acceptance evidence.  
 **Status:** repository-level traceability baseline; this is not a claim that every row is accepted.
 
@@ -16,7 +16,7 @@ A test file's existence does not prove every case passes. Verify its assertions 
 
 ## 2. CI baseline
 
-At commit `03d2a91d820ea564d2007c60d8bc42ab6168e0de`, GitHub Actions run [52139175204](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52139175204) completed successfully.
+At code baseline `fc76faea8b967058559e853021495a69f3b748dc`, GitHub Actions run [52460492119](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52460492119) completed successfully.
 
 | Job | Result | What it establishes |
 |---|---|---|
@@ -25,7 +25,7 @@ At commit `03d2a91d820ea564d2007c60d8bc42ab6168e0de`, GitHub Actions run [521391
 | Windows Python 3.13 quality | Success | Same checks |
 | PostgreSQL migrations/integration | Success | PostgreSQL 17 migration to head and `tests/test_postgres_migrations.py` |
 
-This run does not publish test counts in the job summary shown here. Do not infer or invent counts. CI does not establish real MT5 connectivity, Unsloth model quality, installer/update behavior or restore acceptance.
+Each Windows Python job passed **509 tests with 17 PostgreSQL-only skips**; the dedicated PostgreSQL 17 job passed **17 integration tests** and applied migrations to head. Ruff lint/format, strict mypy and dashboard JavaScript checks passed. CI does not establish real MT5 connectivity, broker session schedules, Unsloth model quality, installer/update behavior or restore acceptance.
 
 ## 3. Requirement-to-evidence map
 
@@ -34,7 +34,7 @@ This run does not publish test counts in the job summary shown here. Do not infe
 | Shared schemas, UTC and safety contracts | `app/domain/contracts.py`, `app/domain/enums.py`, `app/core/safety.py` | `tests/test_domain_contracts.py`, `tests/test_safety.py` | Review semantic units and compatibility for each schema change |
 | Database models, repositories, UoW | `app/data/models.py`, `repositories.py`, `unit_of_work.py`, `db.py` | `tests/test_repositories.py`, `tests/test_postgres_migrations.py` | Backup/restore on target database |
 | Point-in-time selection and snapshot integrity | `app/data/point_in_time.py`, `snapshots.py`, `quality.py` | `tests/test_point_in_time.py`, `tests/test_snapshot.py`, `tests/test_data_quality.py` | Independent leakage review against real historical datasets |
-| Agent 01 MT5 read-only data | `app/adapters/mt5/client.py`, `read_api.py`, `app/agents/agent_01_market_data/collector.py`, `app/services/mt5_data_bridge.py`, `app/services/broker_time.py` | `tests/test_mt5_read_only.py`, `tests/test_mt5_read_api.py`, relevant cases in `test_agents_m4.py` | Real Alpari demo terminal, exact symbols/contracts, UTC-vs-terminal comparison, reconnect/restart and history-coverage report; session-window calendar remains unavailable from a documented Python binding |
+| Agent 01 MT5 read-only data | `app/adapters/mt5/client.py`, `read_api.py`, `app/agents/agent_01_market_data/collector.py`, `app/services/mt5_data_bridge.py`, `app/services/broker_time.py`, `app/services/mt5_timestamp_repair.py` | `tests/test_mt5_read_only.py`, `tests/test_mt5_read_api.py`, `tests/test_mt5_timestamp_repair.py`, relevant cases in `test_agents_m4.py` | Real Alpari demo terminal, exact symbols/contracts, UTC-vs-terminal comparison, legacy bar/tick database repair review, reconnect/restart and history-coverage report; session-window calendar remains unavailable from a documented Python binding |
 | Agent 02 quant features | `app/agents/agent_02_quant_analysis/indicators.py`, `service.py` | `tests/test_quant_analysis_service.py`, `test_ichimoku_features.py`, `test_point_in_time.py` | Independent numerical review and target dataset replay |
 | Agent 03 news collection | `app/agents/agent_03_news_collector/`, `config/news_sources.toml` | `tests/test_agents_m4.py`, `test_agent_03_runner_fault_isolation.py`, PostgreSQL tests | Operator approval of each source's terms, rate limits and production use |
 | Agent 04 local news analysis | `app/agents/agent_04_news_intelligence/`, `app/adapters/llm/` | `tests/test_agents_m4.py`, `test_local_llm_provider.py`, `test_local_llm_factory.py` | Unsloth runtime health, model identity, Persian/English quality, latency, canonical symbol mapping and calibration |
@@ -68,6 +68,7 @@ This run does not publish test counts in the job summary shown here. Do not infe
 - [ ] MT5 read-only doctor verifies exact demo identity, terminal path/build and package version.
 - [ ] Real broker symbol/timeframe/history coverage and contract metadata are measured.
 - [ ] Broker UTC epoch handling is compared with terminal timestamps; broker-local time is display-only.
+- [ ] Legacy MT5 bar/tick timestamp repair dry-run is reviewed and, if applicable, applied after backup.
 - [ ] Local Unsloth endpoint and selected model identity are verified.
 - [ ] Model quality, response schema reliability, latency and resource consumption are benchmarked.
 - [ ] Dashboard login, CSRF, session expiry and loopback restriction are exercised in a real browser.

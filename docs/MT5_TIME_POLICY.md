@@ -47,3 +47,26 @@ Replay mode deliberately does not rewrite `available_at_utc`. It selects the fir
 Backtest manifests should record at least the availability mode, timeframe, replay delay, source, dataset snapshot/hash, and the known limitation that historical revisions/publication timing were not archived. The observed mode remains mandatory for live analysis and any claim about actual system knowledge at a past timestamp.
 
 The replay close calculation uses nominal timeframe durations. It does not infer exchange sessions, holidays, or broker-specific shortened candles; those require a separate calendar-aware policy before being used for execution-grade evaluation.
+
+
+## Legacy database correction after the UTC policy fix
+
+The previous adapter release reinterpreted the UTC-shaped components of MT5 epoch values as broker-local wall time. Historical bars and quote ticks imported by that release may therefore have an incorrect `event_time_utc`. `source_metadata.source_time_epoch` (bars), `source_metadata.source_time_epoch_ms` (ticks) and `source_metadata.broker_timezone` were retained, allowing an exact, conservative identification of rows that match the old conversion.
+
+The repair is append-only and idempotent:
+- Default mode is a dry run; it reports candidate rows and sample old/new timestamps without writing.
+- `--apply` appends corrected bar/tick rows with canonical UTC record keys and `available_at_utc` equal to repair time.
+- It appends a new revision to each old logical key with `timestamp_superseded=true` and a supersession pointer.
+- Point-in-time queries, dashboard market-data queries, latest-quote reads and CSV export exclude every revision of a superseded key.
+- Original rows and revisions are never updated or deleted.
+- Rows that do not exactly match the old conversion algorithm, have invalid/missing provenance, or conflict with an existing corrected key are skipped for manual review.
+
+**Before applying:** take a PostgreSQL backup and inspect the dry-run output.
+
+```powershell
+python -m scripts.mt5_reconcile_legacy_utc_timestamps
+# Review candidates/samples and take a database backup.
+python -m scripts.mt5_reconcile_legacy_utc_timestamps --apply
+```
+
+After applying, rerun the doctor and history sync, then inspect corrected UTC timestamps and export. A second apply run should report old keys as already superseded and make no further writes.
