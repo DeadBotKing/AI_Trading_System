@@ -1,9 +1,9 @@
 """Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
 
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
 from decimal import Decimal
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from app.adapters.mt5.client import (

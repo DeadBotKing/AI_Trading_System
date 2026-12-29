@@ -62,10 +62,12 @@ def main() -> int:
         client.connect()
         collector = MarketDataCollector(client, audit_session_factory=sessions)
         available_symbols = set(client.symbols())
+        valid_symbols: list[str] = []
         for symbol in symbols:
             if symbol not in available_symbols:
                 failures.append({"symbol": symbol, "error": "symbol_not_found_in_terminal"})
                 continue
+            valid_symbols.append(symbol)
             try:
                 quote = client.quote(symbol)
                 with session_scope(sessions) as session:
@@ -85,31 +87,38 @@ def main() -> int:
                 )
             except Exception as exc:
                 failures.append({"symbol": symbol, "error": f"quote_snapshot_failed: {exc}"})
-            for timeframe in timeframes:
-                try:
-                    with session_scope(sessions) as session:
-                        report = collector.collect(
-                            session,
-                            symbols=(symbol,),
-                            timeframes=(timeframe,),
-                            max_bars=args.max_bars,
-                        )[0]
-                    reports.append(asdict(report))
+
+        if valid_symbols:
+            try:
+                # One collector call fetches every requested symbol/timeframe pair
+                # before its single atomic persistence phase. Do not regress to a
+                # per-pair loop: that would persist early pairs before later fetches.
+                with session_scope(sessions) as session:
+                    batch_reports = collector.collect(
+                        session,
+                        symbols=tuple(valid_symbols),
+                        timeframes=timeframes,
+                        max_bars=args.max_bars,
+                    )
+                for report in batch_reports:
+                    report_data = asdict(report)
+                    reports.append(report_data)
                     print(
                         json.dumps(
-                            {"completed": asdict(report)},
+                            {"completed": report_data},
                             default=_json_default,
                         )
                     )
-                except Exception as exc:
-                    failures.append(
-                        {
-                            "symbol": symbol,
-                            "timeframe": timeframe.value,
-                            "error": str(exc),
-                        }
-                    )
-                    print(json.dumps({"failed": failures[-1]}))
+            except Exception as exc:
+                for symbol in valid_symbols:
+                    for timeframe in timeframes:
+                        failures.append(
+                            {
+                                "symbol": symbol,
+                                "timeframe": timeframe.value,
+                                "error": f"atomic_history_batch_failed: {exc}",
+                            }
+                        )
         summary = {
             "status": "completed" if not failures else "completed_with_errors",
             "completed_pairs": len(reports),
