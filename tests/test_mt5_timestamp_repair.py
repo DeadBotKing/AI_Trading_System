@@ -83,9 +83,7 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         session.add_all([old, old_tick])
         session.commit()
 
-        dry_run = reconcile_legacy_mt5_timestamps(
-            session, apply=False, now_utc=now
-        )
+        dry_run = reconcile_legacy_mt5_timestamps(session, apply=False, now_utc=now)
         assert dry_run.applied is False
         assert dry_run.candidates == 2
         assert dry_run.corrected_records == 0
