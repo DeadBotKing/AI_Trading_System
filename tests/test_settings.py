@@ -62,9 +62,7 @@ def test_local_llm_settings_reject_missing_or_unsafe_values(
 
 
 def test_database_pool_settings_use_bounded_safe_defaults() -> None:
-    assert DatabasePoolSettings.from_env({}) == DatabasePoolSettings(
-        pool_size=5, max_overflow=5
-    )
+    assert DatabasePoolSettings.from_env({}) == DatabasePoolSettings(pool_size=5, max_overflow=5)
     assert DatabasePoolSettings.from_env(
         {"DATABASE_POOL_SIZE": "8", "DATABASE_MAX_OVERFLOW": "12"}
     ) == DatabasePoolSettings(pool_size=8, max_overflow=12)
