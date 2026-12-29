@@ -156,7 +156,10 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         assert corrected_tick.event_time_utc.replace(tzinfo=UTC) == datetime(
             2026, 1, 1, 0, 0, tzinfo=UTC
         )
-        assert corrected_tick.source_metadata["timestamp_corrected_from_record_key"] == old_tick_key
+        assert (
+            corrected_tick.source_metadata["timestamp_corrected_from_record_key"]
+            == old_tick_key
+        )
 
         all_observed = PointInTimeDataService(session).market_records(
             as_of_utc=now + timedelta(seconds=1),
