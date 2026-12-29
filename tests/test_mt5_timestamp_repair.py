@@ -140,7 +140,6 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         )
         assert [row.record_key for row in replay] == [corrected_key]
 
-
         old_tick_revisions = session.scalars(
             select(MarketRecord)
             .where(MarketRecord.record_key == old_tick_key)
