@@ -86,3 +86,10 @@ The master specification previously described Ollama as a candidate, conflicting
 
 ### B-16 — Product components exist beyond their acceptance gates
 Agents 05–10, Supervisor and dashboard source/tests exist, but their scope is not equivalent to target acceptance or authorization. In particular Agent 07 remains gated; local model quality, forecast out-of-sample quality, risk target acceptance, full dashboard scope, installer and backup/restore remain open.
+
+
+### B-17 — Scheduler host and worker lifecycle boundary (Phase 01)
+
+**Decision:** The v1 interval scheduler is an in-process queue producer backed by PostgreSQL. It coalesces missed intervals to the latest due slot and uses deterministic schedule/slot idempotency keys. It does not spawn a background thread or execute queued work. The host must register schedule definitions and invoke `run_due()`; worker supervision, cooperative cancellation, dependency graphs and dead-letter policy remain later orchestration/integration work. A claim lease enables stale-job reclamation but does not kill a stuck worker process.
+
+**Evidence:** `app/orchestration/scheduler.py`, `app/data/repositories.py`, `tests/test_scheduler.py`, `tests/test_postgres_migrations.py`, CI run 52453709172.

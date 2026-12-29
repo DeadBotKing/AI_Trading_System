@@ -1,6 +1,6 @@
 # Database Schema and Persistence Reference
 
-**Source baseline refreshed:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
+**Source baseline refreshed:** 29301abd4841a42564d669c95be70e5af55d794d  
 **ORM source:** app/data/models.py  
 **Migrations:** migrations/versions/  
 **Database:** PostgreSQL is mandatory for v1.
@@ -17,7 +17,8 @@
 - app/data/snapshots.py creates and verifies immutable dataset snapshots.
 - app/data/quality.py holds data-quality validation.
 - app/data/checkpoint_store.py persists orchestration checkpoints.
-- app/data/queue.py is the durable queue boundary; inspect its current implementation before extending it.
+- app/data/queue.py is the durable queue boundary; app/data/repositories.py implements enqueue/claim/complete/retry.
+- app/orchestration/scheduler.py materializes due interval slots into durable PostgreSQL jobs; it is not a worker daemon.
 - Alembic configuration is in alembic.ini and migrations/env.py.
 
 Agent business logic should use repositories/services and explicit session/transaction ownership. Do not mix network calls with open DB transactions.
@@ -95,7 +96,7 @@ Audit lifecycle is append-only. A caller-owned transaction may commit or roll ba
 Observed repository APIs include:
 - MarketRepository.append_revision(record)
 - NewsRepository.append_revision(article)
-- DurableJobRepository.enqueue(...), claim(lease=...), complete(job_id), retry(job_id, available_at_utc)
+- DurableJobRepository.enqueue(...), claim(lease=..., now_utc=...), complete(job_id), retry(job_id, available_at_utc)
 
 PointInTimeDataService exposes market_records(...), news_articles(...) and add_market_record(...). SnapshotService exposes create(...), get_or_create(...) and verify(row). Verify current signatures before use; these names are navigation aids, not a complete API contract.
 
@@ -139,3 +140,12 @@ CI does not prove backup/restore on the operator's database. Before release, res
 ## 8. Data retention and privacy
 
 The repository is public by operator decision. Do not place broker identifiers beyond non-secret configured identity, account numbers, credentials, personal information, private news content or local artifacts in tracked files. Runtime database data, logs, model files and exports belong outside the source tree and must be covered by documented backup/retention policy. Do not invent retention periods; obtain an explicit product decision and document it before implementation.
+
+
+## 9. Durable queue and interval scheduler — Phase 01 verified behavior
+
+`DurableJobRepository` validates job type, idempotency key, JSON-object payload, UTC availability and positive claim lease. Concurrent idempotency-key collisions resolve to the already persisted job when visible after savepoint rollback. Claims use PostgreSQL `FOR UPDATE SKIP LOCKED`, increment attempts, and can reclaim expired or orphaned running leases. Retry clears the lease and sets a new UTC availability time; completion clears the lease and sets the terminal complete state.
+
+`InProcessScheduler` registers `IntervalSchedule` definitions and uses stable schedule/slot keys. Each tick materializes at most the latest due slot per registered schedule; missed intervals are coalesced rather than replayed in an unbounded burst. Repeated ticks and process restarts do not create duplicate queue rows for the same slot. The application host must register schedules and call `run_due()`; no background loop or job execution is implied.
+
+PostgreSQL CI verifies that a second session cannot claim a row while the first session holds its row lock, and that the row becomes reclaimable after lease expiry. See `tests/test_repositories.py`, `tests/test_scheduler.py`, `tests/test_postgres_migrations.py` and CI run 52453709172.

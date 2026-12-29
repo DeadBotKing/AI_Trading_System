@@ -267,3 +267,21 @@ The migration also creates ix_news_assessment_revision_model_created over (artic
 Cache identity includes the article revision, model version and SHA-256 of the immutable source metadata snapshot. The persisted semantic contract is schema 1.1: relevance and materiality are required; confidence is derived as 1 minus uncertainty; event categories and impact horizons use controlled vocabularies; instrument tokens are syntax-validated and deduplicated without changing broker suffix case. Legacy schema 1.0 assessments are deliberately bypassed by the cache and recomputed under schema 1.1. Semantic scores remain marked uncalibrated. Before cache reuse, Agent 04 verifies the persisted article-content hash. An analyzed result is reusable only when it contains at least one nonblank evidence span and every span is an exact substring of the stored article summary. Missing or invalid evidence forces a fresh analysis attempt. Explicit llm_disabled abstentions remain cacheable; temporary model unavailability and invalid model output remain retryable and are not promoted to analyzed results.
 
 PostgreSQL CI verifies the single migration chain, index creation and rejection of both assessment UPDATE and DELETE operations. It also exercises concurrent assessment requests and confirms one provider call and one persisted assessment. The model's source-reliability score remains neutral at 0.5 and uncalibrated until historical calibration evidence exists.
+
+
+## 11. Phase 01 durable queue and in-process interval scheduler
+
+The v1 queue remains PostgreSQL-only; Redis is not required. `DurableJobRepository` provides:
+- idempotent enqueue keyed by a unique idempotency key, including recovery when concurrent inserts race on that key;
+- JSON-object payload validation, bounded job/key lengths and UTC-aware availability timestamps;
+- worker claims ordered by availability and row ID with PostgreSQL `FOR UPDATE SKIP LOCKED`;
+- positive claim leases, monotonically increasing attempt counts, retry scheduling and reclaim of expired or orphaned running rows;
+- completion/retry transitions that clear the lease.
+
+`InProcessScheduler` in `app/orchestration/scheduler.py` registers interval definitions and exposes `run_due(now_utc=...)`. It materializes due work into the durable queue; it does not execute work or spawn a background thread. The host must register schedule definitions at startup and invoke the scheduler from its own service loop. Missed intervals are coalesced to the latest due slot to avoid a catch-up storm. The deterministic key `schedule:{schedule_id}:{slot}` makes repeated ticks and restarts idempotent.
+
+Worker claims are transaction-scoped. A worker host should commit the claim promptly before performing long-running or external work; it must not hold the database row lock for the entire job. A lease expiry allows another worker to reclaim a stuck job, but it does not terminate the original process. Cooperative cancellation, worker supervision, dead-letter policy and end-to-end orchestration remain later integration work.
+
+## 12. Runtime PostgreSQL connection pool configuration
+
+`DatabasePoolSettings` parses `DATABASE_POOL_SIZE` (1–50, default 5) and `DATABASE_MAX_OVERFLOW` (0–100, default 5). Invalid, blank or out-of-range values fail startup instead of silently falling back. `build_engine` applies these settings to SQLAlchemy's pool. The operator API reads the explicitly supplied environment mapping; command-line entry points use the process environment after loading local `.env` configuration.

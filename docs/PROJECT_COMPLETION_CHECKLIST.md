@@ -578,3 +578,26 @@ The following documentation artifacts are present on `main` and linked from `REA
 - GitHub stale-branch/PR cleanup, branch protection configuration and license decision.
 
 **Status interpretation:** source-level tasks are checked only where code and focused tests support the stated behavior. Partial integration is marked [~]; absent source is marked [n]; external approvals/target commissioning are marked [!]. The project is not release-ready, and no live-money trading is authorized.
+
+
+## 18. Phase 01 — Core foundation and persistence
+
+**Evidence baseline:** commit `29301abd4841a42564d669c95be70e5af55d794d`; [CI run 52453709172](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52453709172). All four jobs passed.
+
+- [x] Verify clean dependency installation and supported Windows Python 3.11, 3.12 and 3.13 test matrix.
+- [x] Add focused validation tests for local LLM and PostgreSQL connection-pool settings.
+- [x] Apply `DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW` from environment to SQLAlchemy engine creation.
+- [x] Verify loopback binding, loopback PostgreSQL restriction and fail-closed demo-only safety configuration.
+- [x] Verify immutable/versioned agent contracts and UTC/provenance validation.
+- [x] Verify persisted FSM checkpoints, allowed transitions and optimistic concurrency.
+- [x] Harden durable queue idempotent enqueue, UTC timestamps, positive leases and job-envelope validation.
+- [x] Verify retry, lease expiry and orphaned running-job reclamation.
+- [x] Implement deterministic in-process interval scheduling backed by durable PostgreSQL jobs; Redis remains unnecessary in v1.
+- [x] Verify scheduler coalescing, stable slot idempotency and repeat-tick behavior.
+- [x] Verify PostgreSQL `FOR UPDATE SKIP LOCKED` prevents two workers claiming the same locked job.
+- [x] Verify clean Alembic upgrade to `0010_news_assessment_immutable`.
+- [x] Verify Unit-of-Work commit/rollback, append-only protections and point-in-time/snapshot invariants.
+- [x] Include Phase 01 core settings, database, repository, scheduler and test scopes in CI Ruff/mypy gates.
+- [x] Update phase roadmap, database/schema references, architecture and operations runbook.
+
+**Explicitly not claimed by Phase 01:** background worker hosting, cooperative cancellation of already-running work, cross-agent scheduling/dependency graph, target-PC PostgreSQL backup/restore and MT5/Unsloth commissioning remain later-phase or operator acceptance tasks. A queue lease is a reclaim timeout, not a hard job execution deadline.

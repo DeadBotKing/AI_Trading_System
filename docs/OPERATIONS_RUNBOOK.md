@@ -1,7 +1,7 @@
 # Operations Runbook — AI Trading System
 
 **Repository:** DeadBotKing/AI_Trading_System  
-**Inspection baseline:** 03d2a91d820ea564d2007c60d8bc42ab6168e0de  
+**Inspection baseline:** 29301abd4841a42564d669c95be70e5af55d794d  
 **Target:** Windows 11, Python 3.11–3.13, PostgreSQL 17, MT5 demo terminal  
 **Status:** Source-verified operator procedures for existing commands; installer/updater and full unattended operations are not yet implemented.
 
@@ -48,9 +48,10 @@ Do not install MetaTrader5 globally or into a different Python environment.
 2. Read `app/core/settings.py`, `scripts/mt5_common.py`, dashboard auth settings and `.env.example` before setting values.
 3. Set `DATABASE_URL` to the local PostgreSQL database.
 4. For local LLM calls, configure `LOCAL_LLM_BASE_URL` and `LOCAL_LLM_MODEL`; optional `LOCAL_LLM_API_KEY`, `LOCAL_LLM_TIMEOUT_SECONDS` and `LOCAL_LLM_MAX_RESPONSE_BYTES` follow `app/core/settings.py`.
-5. For MT5 read-only operations, set the expected demo login/server and terminal path only as required by the MT5 client configuration. The broker password stays inside the MT5 terminal; do not put it in `.env`.
-6. For the operator workspace, set `DASHBOARD_USERNAME`, a generated `DASHBOARD_PASSWORD_HASH`, and a random `DASHBOARD_SESSION_SECRET`. Keep `APP_HOST=127.0.0.1`.
-7. Keep `TRADING_MODE=demo` and `LIVE_TRADING_ENABLED=false`. Do not create a configuration that enables live execution.
+5. `DATABASE_POOL_SIZE` (default 5, allowed 1–50) and `DATABASE_MAX_OVERFLOW` (default 5, allowed 0–100) are validated and applied by `app/data/db.py`.
+6. For MT5 read-only operations, set the expected demo login/server and terminal path only as required by the MT5 client configuration. The broker password stays inside the MT5 terminal; do not put it in `.env`.
+7. For the operator workspace, set `DASHBOARD_USERNAME`, a generated `DASHBOARD_PASSWORD_HASH`, and a random `DASHBOARD_SESSION_SECRET`. Keep `APP_HOST=127.0.0.1`.
+8. Keep `TRADING_MODE=demo` and `LIVE_TRADING_ENABLED=false`. Do not create a configuration that enables live execution.
 
 To create the dashboard password verifier, use the existing interactive script:
 

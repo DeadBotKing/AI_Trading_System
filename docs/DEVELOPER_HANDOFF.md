@@ -27,11 +27,15 @@ Each phase document lives under `docs/phases/` and defines work packages, depend
 - [Phase 10 — Windows deployment](phases/PHASE_10_WINDOWS_DEPLOYMENT.md)
 - [Phase 11 — End-to-end release acceptance](phases/PHASE_11_RELEASE_ACCEPTANCE.md)
 
-## Current phase status\n\nPhase 00 repository audit is recorded as complete. Read PHASE_00_AUDIT_REPORT.md and PHASED_EXECUTION_ROADMAP.md before beginning Phase 01. The audit does not authorize demo execution or claim target-machine/release acceptance.\n\n## Your first 60 minutes
+## Current phase status
+
+Phase 00 repository audit and Phase 01 core foundation/persistence are recorded as source-level complete. Phase 01 evidence is documented in [Phase 01](phases/PHASE_01_FOUNDATION_AND_PERSISTENCE.md) and [CI run 52453709172](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52453709172), which passed all four configured jobs on commit `29301abd4841a42564d669c95be70e5af55d794d`. Phase 02 (MT5 read-only bridge) is next in the roadmap, but work must begin only after explicit operator authorization. Neither completed phase authorizes demo order submission, target-machine acceptance or live trading.
+
+## Your first 60 minutes
 
 1. Clone the repository and switch to `main`.
 2. Read [Developer Build Manual](DEVELOPER_BUILD_MANUAL.md) before editing.
-3. Read [Phased Execution Roadmap](PHASED_EXECUTION_ROADMAP.md) and [Phase 00](phases/PHASE_00_REPOSITORY_AUDIT.md).
+3. Read [Phased Execution Roadmap](PHASED_EXECUTION_ROADMAP.md), [Phase 00](phases/PHASE_00_REPOSITORY_AUDIT.md) and [Phase 01](phases/PHASE_01_FOUNDATION_AND_PERSISTENCE.md).
 4. Read [Known Issues and Decisions](KNOWN_ISSUES_AND_DECISIONS.md) and [Project Completion Checklist](PROJECT_COMPLETION_CHECKLIST.md).
 5. Read [Agent Implementation Reference](AGENT_IMPLEMENTATION_REFERENCE.md), [API/Event Contracts](API_AND_EVENT_CONTRACTS.md) and [Database Schema Reference](DATABASE_SCHEMA_REFERENCE.md).
 6. Set up Python and PostgreSQL using [Operations Runbook](OPERATIONS_RUNBOOK.md).
@@ -68,7 +72,7 @@ Do not copy an old CI result forward as proof for a newer commit. For every hand
 
 ## First engineering priorities
 
-Follow Phase 00 first. The current known blockers include checklist/source reconciliation, target-machine MT5 commissioning, Unsloth runtime/model quality, Agent 05/06 out-of-sample acceptance, Agent 08 risk acceptance, Agent 07 explicit activation gate, installer/updater and backup/restore acceptance.
+Phase 00 and Phase 01 are source-level complete. The next eligible engineering area is Phase 02 (MT5 read-only bridge), subject to explicit operator authorization. Remaining product gates include target-machine MT5 commissioning, Unsloth runtime/model quality, Agent 05/06 out-of-sample acceptance, Agent 08 risk acceptance, Agent 07 explicit activation gate, installer/updater and backup/restore acceptance.
 
 ## How to report work
 
