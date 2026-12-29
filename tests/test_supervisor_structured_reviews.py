@@ -45,17 +45,26 @@ def _review_payload(*, evidence_ref: str = FORECAST_REF) -> dict[str, Any]:
                 "agent_id": "agent_05",
                 "fault_category": "forecast_calibration",
                 "severity": "medium",
-                "observation": "The reported confidence has not been validated against realized outcomes.",
+                "observation": (
+                    "The reported confidence has not been validated "
+                    "against realized outcomes."
+                ),
                 "root_cause_hypothesis": "The scenario probabilities may be overconfident.",
                 "evidence_refs": [evidence_ref],
-                "validation_tests": ["Run the frozen forecast cohort through the calibration report."],
+                "validation_tests": [
+                    "Run the frozen forecast cohort through the calibration report."
+                ],
             }
         ],
         "recommendations": [
             {
                 "target_agent": "agent_05",
-                "change_request": "Expose frozen scenario probabilities with exact target timestamps.",
-                "rationale": "Calibration must compare each probability with its matching realized horizon.",
+                "change_request": (
+                    "Expose frozen scenario probabilities with exact target timestamps."
+                ),
+                "rationale": (
+                    "Calibration must compare each probability with its matching realized horizon."
+                ),
                 "evidence_refs": [evidence_ref],
                 "required_tests": ["Reject a realized price with a mismatched target timestamp."],
                 "expected_effect": "Prevent invalid calibration samples from entering reports.",
@@ -142,7 +151,12 @@ def test_supervisor_pre_post_and_self_reviews_are_linked_and_append_only() -> No
             decision_snapshot_hash=DECISION_HASH,
             outcome_snapshot_hash=OUTCOME_HASH,
             parent_review_content_hash=post.content_hash,
-            context={"self_evaluation": "Compare the original pre-trade findings with the realized outcome."},
+            context={
+                "self_evaluation": (
+                    "Compare the original pre-trade findings "
+                    "with the realized outcome."
+                )
+            },
             evidence_refs=(OUTCOME_REF,),
             now_utc=NOW + timedelta(minutes=6),
         )
@@ -431,7 +445,9 @@ def _research_brief_payload(evidence_ref: str) -> dict[str, Any]:
         "recommendations": [
             {
                 "target_agent": "agent_05",
-                "lesson": "Persist scenario probabilities with their exact forecast target timestamps.",
+                "lesson": (
+                    "Persist scenario probabilities with their exact forecast target timestamps."
+                ),
                 "evidence_refs": [evidence_ref],
                 "required_tests": ["Reject a realized outcome with a mismatched target timestamp."],
                 "expected_effect": "Prevent invalid calibration samples.",
