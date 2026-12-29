@@ -183,10 +183,10 @@ def reconcile_legacy_mt5_timestamps(
         # Only repair rows that exactly match the old conversion algorithm.
         # Unknown timestamp transformations are reported, never guessed.
         if legacy_event is None or old_event != legacy_event:
-            skipped += 1
+            skip("does_not_match_legacy_conversion")
             continue
         if old_event > now or corrected_event > now:
-            skip("does_not_match_legacy_conversion_or_future_timestamp")
+            skip("future_timestamp")
             continue
 
         corrected_key = (
