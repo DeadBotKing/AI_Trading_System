@@ -1098,3 +1098,41 @@ def test_postgres_news_feed_audit_survives_caller_rollback(close_session: bool) 
         }
         assert source_health[source_key].status == "rolled_back"
     engine.dispose()
+
+
+def test_postgres_durable_queue_skip_locked_and_reclaims_expired_lease() -> None:
+    from app.data.repositories import DurableJobRepository
+
+    engine = create_engine(os.environ["DATABASE_URL"])
+    now = datetime.now(UTC)
+    idempotency_key = f"queue-ci:{uuid4().hex}"
+    with Session(engine) as seed:
+        row = DurableJobRepository(seed).enqueue(
+            job_type="queue.integration",
+            idempotency_key=idempotency_key,
+            payload={"source": "postgres-ci"},
+            available_at_utc=now - timedelta(seconds=1),
+        )
+        seed.commit()
+        job_id = row.id
+
+    with Session(engine) as first_worker, Session(engine) as second_worker:
+        first_repo = DurableJobRepository(first_worker)
+        second_repo = DurableJobRepository(second_worker)
+        first_claim = first_repo.claim(now_utc=now, lease=timedelta(seconds=30))
+        assert first_claim is not None
+        assert first_claim.id == job_id
+        assert first_claim.attempts == 1
+
+        # The first transaction holds the row lock. PostgreSQL SKIP LOCKED
+        # must let the second worker return immediately without double-claim.
+        assert second_repo.claim(now_utc=now) is None
+        first_worker.commit()
+
+        recovered = second_repo.claim(now_utc=now + timedelta(seconds=30))
+        assert recovered is not None
+        assert recovered.id == job_id
+        assert recovered.attempts == 2
+        second_worker.commit()
+
+    engine.dispose()
