@@ -119,8 +119,6 @@ class Mt5AccountMetrics:
 
 
 @dataclass(frozen=True, slots=True)
-
-@dataclass(frozen=True, slots=True)
 class Mt5TerminalSnapshot:
     connected: bool
     name: str | None
@@ -133,6 +131,7 @@ class Mt5TerminalSnapshot:
     terminal_version: tuple[int, ...] | None
 
 
+@dataclass(frozen=True, slots=True)
 class Mt5PositionSnapshot:
     ticket: int
     symbol: str
