@@ -60,12 +60,7 @@ def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
     ):
         return False
     if left.record_kind == "tick":
-        return (
-            left.timeframe is None
-            and right.timeframe is None
-            and left.bid == right.bid
-            and left.ask == right.ask
-        )
+        return left.bid == right.bid and left.ask == right.ask
     if left.record_kind != "bar" or left.timeframe != right.timeframe:
         return False
     return all(
@@ -140,12 +135,16 @@ def reconcile_legacy_mt5_timestamps(
         nonlocal skipped
         skipped += 1
         skipped_by_reason[reason] = skipped_by_reason.get(reason, 0) + 1
+
     repository = MarketRepository(session)
 
     for old in rows:
         metadata = dict(old.source_metadata or {})
         if metadata.get("timestamp_superseded") is True:
             already_superseded += 1
+            continue
+        if metadata.get("timestamp_policy") == "mt5_utc_epoch_v1":
+            already_correct += 1
             continue
         if old.record_kind == "bar":
             if metadata.get("bar_status") != "closed" or not old.timeframe:
