@@ -129,6 +129,7 @@ class Mt5TerminalSnapshot:
     max_bars: int | None
     package_version: str | None
     terminal_version: tuple[int, ...] | None
+    broker_timezone: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -712,24 +713,31 @@ class Mt5ReadOnlyClient:
             else None
         )
         try:
+            # MT5 defines bar index 0 as the current forming candle and index 1
+            # as the most recent completed candle. Start at 1 so the requested
+            # count is a count of closed bars, not closed bars plus one live bar.
             rows = module.copy_rates_from_pos(
-                symbol, self._timeframe_constant(timeframe), 0, max_bars
+                symbol, self._timeframe_constant(timeframe), 1, max_bars
             )
         except Exception as exc:
             raise self._fail(f"copy_rates_from_pos({symbol}, {timeframe.value})") from exc
         if rows is None:
             raise self._fail(f"copy_rates_from_pos({symbol}, {timeframe.value})")
         normalized = self._normalize_bars(symbol, timeframe, rows)
-        # copy_rates_from_pos(..., start_pos=0, ...) includes the live candle.
-        # It must never enter append-only history: its OHLC values change until
-        # close, while a later finalized version would collide with revision 1.
+        # Defend against a stale/inconsistent terminal response even though
+        # start_pos=1 should return completed bars only.
         as_of_utc = datetime.now(UTC)
         closed_bars = tuple(
             bar
             for bar in normalized
             if bar.open_time_utc + _TIMEFRAME_INTERVALS[timeframe] <= as_of_utc
         )
-        effective_limit = min(max_bars, terminal_limit) if terminal_limit else max_bars
+        terminal_closed_limit = max(0, terminal_limit - 1) if terminal_limit else None
+        effective_limit = (
+            min(max_bars, terminal_closed_limit)
+            if terminal_closed_limit is not None
+            else max_bars
+        )
         return HistoryBatch(
             instrument=symbol,
             timeframe=timeframe,
