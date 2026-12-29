@@ -221,3 +221,75 @@ def test_legacy_mt5_repair_skips_rows_not_matching_the_old_policy() -> None:
     finally:
         session.close()
         engine.dispose()
+
+def test_existing_corrected_tick_payload_is_accepted_and_old_key_is_superseded() -> None:
+    engine, session = _session()
+    now = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)
+    try:
+        old = _legacy_tick()
+        corrected_time = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+        corrected_key = f"mt5:EURUSD:tick:{corrected_time.isoformat()}"
+        corrected = MarketRecord(
+            record_key=corrected_key,
+            revision_no=1,
+            record_kind="tick",
+            instrument="EURUSD",
+            timeframe=None,
+            event_time_utc=corrected_time,
+            available_at_utc=old.available_at_utc,
+            bid=old.bid,
+            ask=old.ask,
+            source="MetaTrader5",
+            quality_flags=[],
+            source_metadata={"timestamp_policy": "mt5_utc_epoch_v1"},
+        )
+        session.add_all([old, corrected])
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, apply=True, now_utc=now
+        )
+        session.commit()
+
+        assert report.candidates == 1
+        assert report.candidates_by_kind == {"tick": 1}
+        assert report.corrected_records == 0
+        assert report.superseded_records == 1
+        old_latest = session.scalar(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == old.record_key)
+            .order_by(MarketRecord.revision_no.desc())
+        )
+        assert old_latest is not None
+        assert old_latest.source_metadata["timestamp_superseded"] is True
+        assert old_latest.source_metadata["superseded_by_record_key"] == corrected_key
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_repair_reports_skip_reasons_and_candidate_record_kinds() -> None:
+    engine, session = _session()
+    try:
+        valid_tick = _legacy_tick()
+        invalid_bar = _legacy_bar()
+        invalid_bar.source_metadata = {
+            "broker_timezone": "Europe/Athens",
+            "bar_status": "closed",
+        }
+        session.add_all([valid_tick, invalid_bar])
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session,
+            now_utc=datetime(2026, 2, 1, tzinfo=UTC),
+        )
+
+        assert report.candidates == 1
+        assert report.candidates_by_kind == {"tick": 1}
+        assert report.skipped == 1
+        assert report.skipped_by_reason == {"bar_epoch_missing_or_invalid": 1}
+    finally:
+        session.close()
+        engine.dispose()
+
