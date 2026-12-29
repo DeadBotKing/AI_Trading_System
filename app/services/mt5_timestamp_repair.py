@@ -26,6 +26,8 @@ class Mt5TimestampRepairReport:
     already_superseded: int
     skipped: int
     samples: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    skipped_by_reason: dict[str, int] = field(default_factory=dict)
+    candidates_by_kind: dict[str, int] = field(default_factory=dict)
 
 
 def _utc(value: datetime) -> datetime:
@@ -50,17 +52,22 @@ def _legacy_wall_epoch_to_utc(epoch: float, timezone_name: str) -> datetime | No
 
 def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
     if (
-        left.record_kind != "bar"
-        or right.record_kind != "bar"
+        left.record_kind != right.record_kind
         or left.source != "MetaTrader5"
         or right.source != "MetaTrader5"
         or _utc(left.event_time_utc) != _utc(right.event_time_utc)
+        or left.instrument != right.instrument
     ):
         return False
-    if left.instrument != right.instrument or left.timeframe != right.timeframe:
-        return False
     if left.record_kind == "tick":
-        return left.bid == right.bid and left.ask == right.ask
+        return (
+            left.timeframe is None
+            and right.timeframe is None
+            and left.bid == right.bid
+            and left.ask == right.ask
+        )
+    if left.record_kind != "bar" or left.timeframe != right.timeframe:
+        return False
     return all(
         getattr(left, field_name) == getattr(right, field_name)
         for field_name in (
@@ -125,7 +132,14 @@ def reconcile_legacy_mt5_timestamps(
     ).all()
 
     candidates = corrected = superseded = already_correct = already_superseded = skipped = 0
+    skipped_by_reason: dict[str, int] = {}
+    candidates_by_kind: dict[str, int] = {}
     samples: list[dict[str, Any]] = []
+
+    def skip(reason: str) -> None:
+        nonlocal skipped
+        skipped += 1
+        skipped_by_reason[reason] = skipped_by_reason.get(reason, 0) + 1
     repository = MarketRepository(session)
 
     for old in rows:
@@ -135,31 +149,31 @@ def reconcile_legacy_mt5_timestamps(
             continue
         if old.record_kind == "bar":
             if metadata.get("bar_status") != "closed" or not old.timeframe:
-                skipped += 1
+                skip("bar_not_closed_or_missing_timeframe")
                 continue
             raw_epoch = metadata.get("source_time_epoch")
             if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, (int, float)):
-                skipped += 1
+                skip("bar_epoch_missing_or_invalid")
                 continue
             epoch = float(raw_epoch)
         elif old.record_kind == "tick":
             raw_epoch_ms = metadata.get("source_time_epoch_ms")
             if isinstance(raw_epoch_ms, bool) or not isinstance(raw_epoch_ms, (int, float)):
-                skipped += 1
+                skip("tick_epoch_missing_or_invalid")
                 continue
             epoch = float(raw_epoch_ms) / 1000.0
         else:
-            skipped += 1
+            skip("unsupported_record_kind")
             continue
         timezone_name = metadata.get("broker_timezone")
         if not math.isfinite(epoch) or not isinstance(timezone_name, str) or not timezone_name:
-            skipped += 1
+            skip("invalid_epoch_or_missing_broker_timezone")
             continue
         try:
             zone = ZoneInfo(timezone_name)
             corrected_event = datetime.fromtimestamp(epoch, tz=UTC)
         except (KeyError, OverflowError, OSError, TypeError, ValueError):
-            skipped += 1
+            skip("invalid_broker_timezone_or_epoch")
             continue
         old_event = _utc(old.event_time_utc)
         legacy_event = _legacy_wall_epoch_to_utc(epoch, timezone_name)
@@ -172,7 +186,7 @@ def reconcile_legacy_mt5_timestamps(
             skipped += 1
             continue
         if old_event > now or corrected_event > now:
-            skipped += 1
+            skip("does_not_match_legacy_conversion_or_future_timestamp")
             continue
 
         corrected_key = (
@@ -191,13 +205,14 @@ def reconcile_legacy_mt5_timestamps(
             and (target.source_metadata or {}).get("timestamp_superseded") is True
         )
         if target_is_superseded:
-            skipped += 1
+            skip("corrected_key_already_superseded")
             continue
         if target is not None and not _same_payload(old, target):
-            skipped += 1
+            skip("corrected_key_payload_conflict")
             continue
 
         candidates += 1
+        candidates_by_kind[old.record_kind] = candidates_by_kind.get(old.record_kind, 0) + 1
         if len(samples) < 20:
             samples.append(
                 {
@@ -303,4 +318,6 @@ def reconcile_legacy_mt5_timestamps(
         already_superseded=already_superseded,
         skipped=skipped,
         samples=tuple(samples),
+        skipped_by_reason=skipped_by_reason,
+        candidates_by_kind=candidates_by_kind,
     )
