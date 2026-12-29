@@ -291,3 +291,85 @@ def test_repair_reports_skip_reasons_and_candidate_record_kinds() -> None:
     finally:
         session.close()
         engine.dispose()
+
+def test_timestamp_policy_metadata_alone_is_not_proof_of_correctness() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        source_event = datetime.fromtimestamp(row.source_metadata["source_time_epoch"], tz=UTC)
+        row.event_time_utc = source_event
+        row.record_key = f"mt5:{row.instrument}:{row.timeframe}:{source_event.isoformat()}"
+        row.source_metadata["timestamp_policy"] = "mt5_utc_epoch_v1"
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.already_correct == 0
+        assert report.skipped == 1
+        assert report.skipped_by_reason == {"invalid_timestamp_policy_provenance": 1}
+        assert len(session.scalars(select(MarketRecord)).all()) == 1
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_timestamp_policy_rejects_mismatched_canonical_key_and_event_metadata() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        source_event = datetime.fromtimestamp(row.source_metadata["source_time_epoch"], tz=UTC)
+        original_event = row.event_time_utc.replace(tzinfo=UTC)
+        row.event_time_utc = source_event
+        row.record_key = f"mt5:{row.instrument}:{row.timeframe}:1999-01-01T00:00:00+00:00"
+        row.source_metadata.update(
+            {
+                "timestamp_policy": "mt5_utc_epoch_v1",
+                "timestamp_correction": "legacy_broker_wall_time_reinterpretation",
+                "timestamp_corrected_from_record_key": (
+                    f"mt5:{row.instrument}:{row.timeframe}:{original_event.isoformat()}"
+                ),
+                "original_event_time_utc": original_event.isoformat(),
+                "corrected_record_key": f"mt5:{row.instrument}:{row.timeframe}:{source_event.isoformat()}",
+                "corrected_event_time_utc": "1999-01-01T00:00:00+00:00",
+            }
+        )
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.already_correct == 0
+        assert report.skipped == 1
+        assert report.skipped_by_reason == {"invalid_timestamp_policy_provenance": 1}
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_record_with_noncanonical_source_key_is_never_repaired() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        row.record_key = "mt5:EURUSD:M5:incorrect-key"
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session,
+            apply=True,
+            now_utc=datetime(2026, 2, 1, tzinfo=UTC),
+        )
+
+        assert report.candidates == 0
+        assert report.corrected_records == 0
+        assert report.superseded_records == 0
+        assert report.skipped_by_reason == {"invalid_source_record_key": 1}
+        assert len(session.scalars(select(MarketRecord)).all()) == 1
+    finally:
+        session.close()
+        engine.dispose()
