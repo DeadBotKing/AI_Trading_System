@@ -63,11 +63,13 @@ def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
         or _utc(left.event_time_utc) != _utc(right.event_time_utc)
     ):
         return False
+    if left.instrument != right.instrument or left.timeframe != right.timeframe:
+        return False
+    if left.record_kind == "tick":
+        return left.bid == right.bid and left.ask == right.ask
     return all(
         getattr(left, field_name) == getattr(right, field_name)
         for field_name in (
-            "instrument",
-            "timeframe",
             "open",
             "high",
             "low",
@@ -107,7 +109,7 @@ def reconcile_legacy_mt5_timestamps(
             func.max(MarketRecord.revision_no).label("revision_no"),
         )
         .where(
-            MarketRecord.record_kind == "bar",
+            MarketRecord.record_kind.in_(("bar", "tick")),
             MarketRecord.source == "MetaTrader5",
         )
         .group_by(MarketRecord.record_key)
@@ -137,15 +139,25 @@ def reconcile_legacy_mt5_timestamps(
         if metadata.get("timestamp_superseded") is True:
             already_superseded += 1
             continue
-        if metadata.get("bar_status") != "closed" or not old.timeframe:
+        if old.record_kind == "bar":
+            if metadata.get("bar_status") != "closed" or not old.timeframe:
+                skipped += 1
+                continue
+            raw_epoch = metadata.get("source_time_epoch")
+            if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, (int, float)):
+                skipped += 1
+                continue
+            epoch = float(raw_epoch)
+        elif old.record_kind == "tick":
+            raw_epoch_ms = metadata.get("source_time_epoch_ms")
+            if isinstance(raw_epoch_ms, bool) or not isinstance(raw_epoch_ms, (int, float)):
+                skipped += 1
+                continue
+            epoch = float(raw_epoch_ms) / 1000.0
+        else:
             skipped += 1
             continue
-        raw_epoch = metadata.get("source_time_epoch")
         timezone_name = metadata.get("broker_timezone")
-        if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, (int, float)):
-            skipped += 1
-            continue
-        epoch = float(raw_epoch)
         if not math.isfinite(epoch) or not isinstance(timezone_name, str) or not timezone_name:
             skipped += 1
             continue
@@ -171,6 +183,8 @@ def reconcile_legacy_mt5_timestamps(
 
         corrected_key = (
             f"mt5:{old.instrument}:{old.timeframe}:{corrected_event.isoformat()}"
+            if old.record_kind == "bar"
+            else f"mt5:{old.instrument}:tick:{corrected_event.isoformat()}"
         )
         target = session.scalar(
             select(MarketRecord)
@@ -196,6 +210,7 @@ def reconcile_legacy_mt5_timestamps(
                     "old_event_time_utc": old_event.isoformat(),
                     "corrected_event_time_utc": corrected_event.isoformat(),
                     "broker_timezone": timezone_name,
+                    "record_kind": old.record_kind,
                 }
             )
         if not apply:
@@ -211,11 +226,14 @@ def reconcile_legacy_mt5_timestamps(
                     "timestamp_corrected_at_utc": now.isoformat(),
                     "original_event_time_utc": old_event.isoformat(),
                     "original_available_at_utc": _utc(old.available_at_utc).isoformat(),
-                    "broker_open_time": corrected_event.astimezone(zone).isoformat(),
                     "revision_reason": "legacy_timestamp_correction",
-                    "bar_status": "closed",
                 }
             )
+            if old.record_kind == "bar":
+                corrected_metadata["broker_open_time"] = corrected_event.astimezone(zone).isoformat()
+                corrected_metadata["bar_status"] = "closed"
+            else:
+                corrected_metadata["broker_time"] = corrected_event.astimezone(zone).isoformat()
             corrected_row = MarketRecord(
                 record_key=corrected_key,
                 revision_no=1,

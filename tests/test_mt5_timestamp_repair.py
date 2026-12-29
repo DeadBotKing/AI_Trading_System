@@ -13,6 +13,7 @@ from app.data.point_in_time import PointInTimeDataService
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import export_bars_csv
 from app.services.mt5_timestamp_repair import reconcile_legacy_mt5_timestamps
+from scripts.run_forecast_cycle import latest_quote
 
 
 def _session() -> tuple[object, Session]:
@@ -50,32 +51,63 @@ def _legacy_bar() -> MarketRecord:
     )
 
 
+def _legacy_tick() -> MarketRecord:
+    source_epoch_ms = int(
+        datetime(2026, 1, 1, 0, 0, tzinfo=UTC).timestamp() * 1000
+    )
+    broker_wall = datetime.fromtimestamp(
+        source_epoch_ms / 1000.0, tz=UTC
+    ).replace(tzinfo=None)
+    legacy_event = broker_wall.replace(
+        tzinfo=ZoneInfo("Europe/Athens")
+    ).astimezone(UTC)
+    return MarketRecord(
+        record_key=f"mt5:EURUSD:tick:{legacy_event.isoformat()}",
+        revision_no=1,
+        record_kind="tick",
+        instrument="EURUSD",
+        timeframe=None,
+        event_time_utc=legacy_event,
+        available_at_utc=datetime(2026, 1, 2, 0, 0, tzinfo=UTC),
+        bid=Decimal("1.1"),
+        ask=Decimal("1.1002"),
+        source="MetaTrader5",
+        quality_flags=[],
+        source_metadata={
+            "source_time_epoch_ms": source_epoch_ms,
+            "broker_timezone": "Europe/Athens",
+        },
+    )
+
+
 def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> None:
     engine, session = _session()
     now = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)
     try:
         old = _legacy_bar()
         old_key = old.record_key
-        session.add(old)
+        old_tick = _legacy_tick()
+        old_tick_key = old_tick.record_key
+        session.add_all([old, old_tick])
         session.commit()
 
         dry_run = reconcile_legacy_mt5_timestamps(
             session, apply=False, now_utc=now
         )
         assert dry_run.applied is False
-        assert dry_run.candidates == 1
+        assert dry_run.candidates == 2
         assert dry_run.corrected_records == 0
         assert dry_run.superseded_records == 0
-        assert len(session.scalars(select(MarketRecord)).all()) == 1
+        assert len(session.scalars(select(MarketRecord)).all()) == 2
 
         applied = reconcile_legacy_mt5_timestamps(
             session, apply=True, now_utc=now
         )
         session.commit()
         assert applied.applied is True
-        assert applied.candidates == 1
-        assert applied.corrected_records == 1
-        assert applied.superseded_records == 1
+        assert applied.candidates == 2
+        assert applied.corrected_records == 2
+        assert applied.superseded_records == 2
 
         old_revisions = session.scalars(
             select(MarketRecord)
@@ -122,7 +154,44 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         )
         assert [row.record_key for row in replay] == [corrected_key]
 
-        assert len(dashboard_market_records(session, instrument="EURUSD")) == 1
+
+        old_tick_revisions = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == old_tick_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+        assert [row.revision_no for row in old_tick_revisions] == [1, 2]
+        assert old_tick_revisions[1].source_metadata["timestamp_superseded"] is True
+
+        corrected_tick_key = "mt5:EURUSD:tick:2026-01-01T00:00:00+00:00"
+        corrected_tick = session.scalar(
+            select(MarketRecord).where(MarketRecord.record_key == corrected_tick_key)
+        )
+        assert corrected_tick is not None
+        assert corrected_tick.event_time_utc.replace(tzinfo=UTC) == datetime(
+            2026, 1, 1, 0, 0, tzinfo=UTC
+        )
+        assert corrected_tick.source_metadata["timestamp_corrected_from_record_key"] == old_tick_key
+
+        all_observed = PointInTimeDataService(session).market_records(
+            as_of_utc=now + timedelta(seconds=1),
+            instrument="EURUSD",
+        )
+        assert {row.record_key for row in all_observed} == {
+            corrected_key,
+            corrected_tick_key,
+        }
+
+        quote, quote_as_of = latest_quote(
+            session,
+            instrument="EURUSD",
+            now_utc=now + timedelta(seconds=1),
+        )
+        assert quote is not None
+        assert quote.observed_at_utc == datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+        assert quote_as_of.replace(tzinfo=UTC) == now
+
+        assert len(dashboard_market_records(session, instrument="EURUSD")) == 2
         export = export_bars_csv(
             session,
             "EURUSD",
@@ -137,9 +206,9 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         assert repeated.candidates == 0
         assert repeated.corrected_records == 0
         assert repeated.superseded_records == 0
-        assert repeated.already_superseded == 1
-        assert repeated.already_correct == 1
-        assert len(session.scalars(select(MarketRecord)).all()) == 3
+        assert repeated.already_superseded == 2
+        assert repeated.already_correct == 2
+        assert len(session.scalars(select(MarketRecord)).all()) == 6
     finally:
         session.close()
         engine.dispose()

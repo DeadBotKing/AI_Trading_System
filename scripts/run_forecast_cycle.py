@@ -13,6 +13,7 @@ from app.agents.agent_06_decision.factory import build_local_decision_explainer
 from app.agents.agent_06_decision.pipeline import Agent05Agent06Pipeline
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.data.models import MarketRecord
+from app.data.point_in_time import active_market_record_key_filter
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import persist_quote
@@ -44,6 +45,7 @@ def latest_quote(
     tick = session.scalar(
         select(MarketRecord)
         .where(
+            active_market_record_key_filter(),
             MarketRecord.instrument == instrument,
             MarketRecord.record_kind == "tick",
             MarketRecord.bid.is_not(None),
