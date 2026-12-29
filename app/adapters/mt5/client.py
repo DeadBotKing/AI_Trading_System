@@ -423,6 +423,7 @@ class Mt5ReadOnlyClient:
             max_bars=int(raw_max_bars) if raw_max_bars is not None else None,
             package_version=str(package_version) if package_version is not None else None,
             terminal_version=version_value,
+            broker_timezone=self._broker_timezone,
         )
 
     def account_metrics(self) -> Mt5AccountMetrics:
