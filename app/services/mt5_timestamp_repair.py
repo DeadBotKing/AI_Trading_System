@@ -1,4 +1,4 @@
-"""Append-only repair of MT5 bars ingested under the legacy broker-wall-time policy."""
+"""Append-only repair of MT5 bars and ticks ingested under the legacy time policy."""
 
 from __future__ import annotations
 
