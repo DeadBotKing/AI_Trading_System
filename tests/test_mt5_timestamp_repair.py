@@ -188,7 +188,7 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
             now_utc=now + timedelta(seconds=1),
         )
         assert quote is not None
-        assert quote.observed_at_utc == datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+        assert quote.observed_at_utc == now
         assert quote_as_of.replace(tzinfo=UTC) == now
 
         assert len(dashboard_market_records(session, instrument="EURUSD")) == 2
