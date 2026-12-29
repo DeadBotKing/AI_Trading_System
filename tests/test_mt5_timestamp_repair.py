@@ -291,4 +291,3 @@ def test_repair_reports_skip_reasons_and_candidate_record_kinds() -> None:
     finally:
         session.close()
         engine.dispose()
-
