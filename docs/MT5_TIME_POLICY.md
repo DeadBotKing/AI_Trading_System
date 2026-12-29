@@ -60,6 +60,7 @@ The repair is append-only and idempotent:
 - Point-in-time queries, dashboard market-data queries, latest-quote reads and CSV export exclude every revision of a superseded key.
 - Original rows and revisions are never updated or deleted.
 - Rows that do not exactly match the old conversion algorithm, have invalid/missing provenance, or conflict with an existing corrected key are skipped for manual review.
+- The JSON report includes `candidates_by_kind` and `skipped_by_reason`, so operators can distinguish bars from ticks and see why each non-candidate was excluded.
 
 **Before applying:** take a PostgreSQL backup and inspect the dry-run output.
 
