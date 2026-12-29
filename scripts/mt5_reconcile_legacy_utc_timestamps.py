@@ -1,4 +1,4 @@
-"""Dry-run or append-only repair of legacy MT5 bar timestamps."""
+"""Dry-run or append-only repair of legacy MT5 bar and tick timestamps."""
 
 from __future__ import annotations
 
