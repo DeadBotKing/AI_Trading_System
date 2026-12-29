@@ -45,6 +45,7 @@ def main() -> int:
             "status": "connected",
             "account_mode": account.trade_mode.value,
             "demo_identity_verified": True,
+            "terminal": client.terminal_snapshot(),
             "symbols": client.symbols(),
             "order_methods_available": False,
         }

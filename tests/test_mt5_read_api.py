@@ -27,7 +27,23 @@ class ApiFakeMt5:
         return type("Terminal", (), {"connected": True, "maxbars": 1000})()
 
     def account_info(self) -> object:
-        return type("Account", (), {"login": 123456, "server": "Broker-Demo", "trade_mode": 0})()
+        return type(
+            "Account",
+            (),
+            {
+                "login": 123456,
+                "server": "Broker-Demo",
+                "trade_mode": 0,
+                "currency": "USD",
+                "balance": 10000.0,
+                "equity": 10100.0,
+                "margin": 100.0,
+                "margin_free": 9000.0,
+                "margin_level": 10100.0,
+                "profit": 100.0,
+                "leverage": 100,
+            },
+        )()
 
     def symbol_info_tick(self, symbol: str) -> object:
         now_ms = int(datetime.now(UTC).timestamp() * 1000)

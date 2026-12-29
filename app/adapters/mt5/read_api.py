@@ -90,6 +90,10 @@ def create_read_only_server(
                 payload: Any
                 if parsed.path == "/v1/account":
                     payload = client.account_snapshot()
+                elif parsed.path == "/v1/account/metrics":
+                    payload = client.account_metrics()
+                elif parsed.path == "/v1/terminal":
+                    payload = client.terminal_snapshot()
                 elif parsed.path == "/v1/symbols":
                     payload = {"symbols": client.symbols()}
                 elif parsed.path == "/v1/symbol/metadata":

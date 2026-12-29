@@ -1,12 +1,13 @@
-"""Broker wall-clock normalization with explicit timezone and DST safety.
+"""MetaTrader 5 UTC epoch normalization and broker-local display helpers.
 
-MT5's returned epoch is retained as source evidence. For brokers that encode
-server wall time in the epoch fields, reinterpret the UTC-shaped components in
-the configured IANA broker timezone before converting to canonical UTC.
+The official MT5 Python integration returns bar and tick epoch values in UTC.
+Broker timezone is presentation/session metadata only; it must never be applied
+as an offset to an already-UTC epoch.
 """
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -17,37 +18,31 @@ def broker_epoch_to_utc(
     epoch_seconds: int | float,
     timezone_name: str = DEFAULT_BROKER_TIMEZONE,
 ) -> datetime:
-    """Interpret epoch's displayed components as broker wall time and return UTC.
+    """Convert an MT5 Unix epoch directly to UTC; validate configured broker zone.
 
-    Ambiguous/nonexistent DST wall times fail closed; guessing a fold could
-    shift historical bars by one hour and corrupt point-in-time ordering.
+    MT5's Python API documents returned bar/tick timestamps as UTC. The zone
+    argument is retained for configuration validation and call-site compatibility;
+    it is not an offset to add/subtract from the epoch.
     """
     if not timezone_name.strip():
         raise ValueError("broker timezone must not be empty")
     try:
-        zone = ZoneInfo(timezone_name)
-        broker_wall = datetime.fromtimestamp(float(epoch_seconds), tz=UTC).replace(tzinfo=None)
+        ZoneInfo(timezone_name)
+        epoch = float(epoch_seconds)
+        if not math.isfinite(epoch):
+            raise ValueError("epoch must be finite")
+        return datetime.fromtimestamp(epoch, tz=UTC)
     except (KeyError, OverflowError, OSError, TypeError, ValueError) as exc:
-        raise ValueError("invalid broker epoch or IANA timezone") from exc
-
-    candidate0 = broker_wall.replace(tzinfo=zone, fold=0)
-    candidate1 = broker_wall.replace(tzinfo=zone, fold=1)
-    roundtrip0 = candidate0.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
-    roundtrip1 = candidate1.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
-    valid0 = roundtrip0 == broker_wall
-    valid1 = roundtrip1 == broker_wall
-    if not valid0 and not valid1:
-        raise ValueError("broker wall time falls in a nonexistent DST interval")
-    if valid0 and valid1 and candidate0.utcoffset() != candidate1.utcoffset():
-        raise ValueError("broker wall time is ambiguous during DST fallback")
-    selected = candidate0 if valid0 else candidate1
-    return selected.astimezone(UTC)
+        raise ValueError("invalid MT5 epoch or IANA broker timezone") from exc
 
 
 def utc_to_broker_time(
     value_utc: datetime, timezone_name: str = DEFAULT_BROKER_TIMEZONE
 ) -> datetime:
-    """Render a UTC-aware instant in broker local time."""
+    """Render a UTC-aware instant in broker local time for display/provenance."""
     if value_utc.tzinfo is None or value_utc.utcoffset() != UTC.utcoffset(value_utc):
         raise ValueError("value_utc must be UTC-aware")
-    return value_utc.astimezone(ZoneInfo(timezone_name))
+    try:
+        return value_utc.astimezone(ZoneInfo(timezone_name))
+    except (KeyError, ValueError) as exc:
+        raise ValueError("invalid IANA broker timezone") from exc

@@ -1,6 +1,7 @@
 """Mock-based contract and safety tests for the M3 MT5 read-only adapter."""
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ from app.core.safety import DemoOnlyConfig, SafetyViolation
 from app.data.models import Base, Instrument, InstrumentContractRevision, MarketRecord
 from app.domain.contracts import MarketQuote
 from app.domain.enums import AccountTradeMode, Timeframe, TradeMode
-from app.services.broker_time import broker_epoch_to_utc
+from app.services.broker_time import broker_epoch_to_utc, utc_to_broker_time
 from app.services.mt5_data_bridge import (
     export_bars_csv,
     fetch_available_history,
@@ -354,29 +355,31 @@ def test_quote_and_bars_are_normalized_to_utc_decimal_contracts() -> None:
 
 
 @pytest.mark.parametrize(
-    ("broker_wall", "expected_utc"),
+    ("utc_instant", "expected_broker_time"),
     [
-        (datetime(2026, 1, 1, 2, 0), datetime(2026, 1, 1, 0, 0, tzinfo=UTC)),
-        (datetime(2026, 7, 1, 3, 0), datetime(2026, 7, 1, 0, 0, tzinfo=UTC)),
+        (
+            datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+            datetime(2026, 1, 1, 2, 0, tzinfo=ZoneInfo("Europe/Athens")),
+        ),
+        (
+            datetime(2026, 7, 1, 0, 0, tzinfo=UTC),
+            datetime(2026, 7, 1, 3, 0, tzinfo=ZoneInfo("Europe/Athens")),
+        ),
     ],
 )
-def test_broker_timezone_normalization_handles_winter_and_summer(
-    broker_wall: datetime, expected_utc: datetime
+def test_mt5_epoch_is_utc_and_broker_time_is_display_only(
+    utc_instant: datetime, expected_broker_time: datetime
 ) -> None:
-    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
-    assert broker_epoch_to_utc(epoch, "Europe/Athens") == expected_utc
+    epoch = int(utc_instant.timestamp())
+    assert broker_epoch_to_utc(epoch, "Europe/Athens") == utc_instant
+    assert utc_to_broker_time(utc_instant, "Europe/Athens") == expected_broker_time
 
 
-@pytest.mark.parametrize(
-    "broker_wall",
-    [datetime(2026, 3, 29, 3, 30), datetime(2026, 10, 25, 3, 30)],
-)
-def test_broker_timezone_normalization_rejects_dst_gaps_and_folds(
-    broker_wall: datetime,
-) -> None:
-    epoch = int(broker_wall.replace(tzinfo=UTC).timestamp())
-    with pytest.raises(ValueError, match="DST"):
-        broker_epoch_to_utc(epoch, "Europe/Athens")
+def test_mt5_epoch_conversion_does_not_reinterpret_dst_folds_or_gaps() -> None:
+    # Unix epochs are absolute UTC instants; DST ambiguity exists only when
+    # interpreting naive local wall-clock values, which MT5 does not return.
+    instant = datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
+    assert broker_epoch_to_utc(int(instant.timestamp()), "Europe/Athens") == instant
 
 
 def test_broker_timezone_normalization_rejects_unknown_zone() -> None:
@@ -414,6 +417,49 @@ def test_client_exposes_no_order_submission_method() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     assert not hasattr(client, "order_send")
     assert not hasattr(client, "order_check")
+
+
+
+def test_range_history_excludes_current_forming_bar_and_uses_utc_request_times() -> None:
+    now = datetime.now(UTC)
+    current_open = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)
+    closed_open = current_open - timedelta(minutes=5)
+
+    class RangeRows(FakeMt5):
+        def __init__(self) -> None:
+            super().__init__()
+            self.range_args: tuple[datetime, datetime] | None = None
+
+        def copy_rates_range(
+            self, symbol: str, timeframe: int, start: datetime, end: datetime
+        ) -> tuple[object, ...]:
+            self.range_args = (start, end)
+            return tuple(
+                SimpleNamespace(
+                    time=int(open_time.timestamp()),
+                    open=1.1,
+                    high=1.2,
+                    low=1.0,
+                    close=close,
+                    tick_volume=100,
+                    spread=2,
+                    real_volume=0,
+                )
+                for open_time, close in ((current_open, 1.19), (closed_open, 1.15))
+            )
+
+    module = RangeRows()
+    client = Mt5ReadOnlyClient(config(), mt5_module=module, broker_timezone="Europe/Athens")
+    client.connect()
+    start = current_open - timedelta(minutes=10)
+    end = current_open + timedelta(minutes=10)
+    bars = client.bars("EURUSD", Timeframe.M5, start, end)
+
+    assert module.range_args == (start, end)
+    assert len(bars) == 1
+    assert bars[0].open_time_utc == closed_open
+    assert bars[0].close == Decimal("1.15")
+    client.close()
 
 
 def test_bar_range_requires_utc_and_positive_order() -> None:

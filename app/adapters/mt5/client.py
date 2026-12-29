@@ -119,6 +119,20 @@ class Mt5AccountMetrics:
 
 
 @dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True)
+class Mt5TerminalSnapshot:
+    connected: bool
+    name: str | None
+    company: str | None
+    path: str | None
+    data_path: str | None
+    build: int | None
+    max_bars: int | None
+    package_version: str | None
+    terminal_version: tuple[int, ...] | None
+
+
 class Mt5PositionSnapshot:
     ticket: int
     symbol: str
@@ -375,6 +389,37 @@ class Mt5ReadOnlyClient:
     def account_snapshot(self) -> AccountSnapshot:
         return self._require_connected()
 
+    def terminal_snapshot(self) -> Mt5TerminalSnapshot:
+        """Return non-secret terminal/build/package diagnostics for commissioning."""
+        self._require_connected()
+        module = self._module()
+        raw = module.terminal_info()
+        if raw is None:
+            raise self._fail("terminal_info")
+        version_value: tuple[int, ...] | None = None
+        version_reader = getattr(module, "version", None)
+        if callable(version_reader):
+            try:
+                raw_version = version_reader()
+                if raw_version is not None:
+                    version_value = tuple(int(part) for part in raw_version)
+            except (TypeError, ValueError, RuntimeError):
+                version_value = None
+        raw_build = _value(raw, "build")
+        raw_max_bars = _value(raw, "maxbars")
+        package_version = getattr(module, "__version__", None)
+        return Mt5TerminalSnapshot(
+            connected=bool(_value(raw, "connected", False)),
+            name=_value(raw, "name"),
+            company=_value(raw, "company"),
+            path=_value(raw, "path"),
+            data_path=_value(raw, "data_path"),
+            build=int(raw_build) if raw_build is not None else None,
+            max_bars=int(raw_max_bars) if raw_max_bars is not None else None,
+            package_version=str(package_version) if package_version is not None else None,
+            terminal_version=version_value,
+        )
+
     def account_metrics(self) -> Mt5AccountMetrics:
         """Return current balance/equity/margin metrics from the verified account."""
         self._require_connected()
@@ -622,17 +667,24 @@ class Mt5ReadOnlyClient:
         if start_utc >= end_utc:
             raise ValueError("start_utc must be earlier than end_utc")
         try:
-            broker_start = utc_to_broker_time(start_utc, self._broker_timezone).replace(tzinfo=UTC)
-            broker_end = utc_to_broker_time(end_utc, self._broker_timezone).replace(tzinfo=UTC)
             rows = self._module().copy_rates_range(
-                symbol, self._timeframe_constant(timeframe), broker_start, broker_end
+                symbol,
+                self._timeframe_constant(timeframe),
+                start_utc.astimezone(UTC),
+                end_utc.astimezone(UTC),
             )
         except Exception as exc:
             raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})") from exc
         if rows is None:
             raise self._fail(f"copy_rates_range({symbol}, {timeframe.value})")
         normalized = self._normalize_bars(symbol, timeframe, rows)
-        return tuple(bar for bar in normalized if start_utc <= bar.open_time_utc <= end_utc)
+        observed_at_utc = datetime.now(UTC)
+        closed = (
+            bar
+            for bar in normalized
+            if bar.open_time_utc + _TIMEFRAME_INTERVALS[timeframe] <= observed_at_utc
+        )
+        return tuple(bar for bar in closed if start_utc <= bar.open_time_utc <= end_utc)
 
     def available_history(
         self,
