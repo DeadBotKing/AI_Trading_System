@@ -196,7 +196,7 @@ def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
                 (),
                 {},
                 now_utc=NOW,
-            orders=(),
+                orders=(),
             )
         with pytest.raises(RiskSnapshotError, match="stale"):
             builder.build(
@@ -206,7 +206,7 @@ def test_agent_8_rejects_mismatched_account_and_stale_metrics() -> None:
                 (),
                 {},
                 now_utc=NOW,
-            orders=(),
+                orders=(),
             )
     engine.dispose()
 
@@ -257,7 +257,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
                 (),
                 {},
                 now_utc=NOW,
-            orders=(),
+                orders=(),
             )
         with pytest.raises(RiskSnapshotError, match="baseline and source are required"):
             RiskAccountStateBuilder().build(
@@ -267,7 +267,7 @@ def test_agent_8_requires_explicit_daily_opening_equity_on_first_initialization(
                 (),
                 {},
                 now_utc=NOW,
-            orders=(),
+                orders=(),
                 initial_daily_opening_equity=Decimal("10000"),
             )
         seeded = RiskAccountStateBuilder().build(
@@ -315,12 +315,11 @@ def test_agent_8_rejects_invalid_initial_daily_equity_seed() -> None:
                 (),
                 {},
                 now_utc=NOW,
-            orders=(),
+                orders=(),
                 initial_daily_opening_equity=Decimal("0"),
                 initial_daily_opening_equity_source="operator_verified",
             )
     engine.dispose()
-
 
 
 def test_agent_8_counts_pending_orders_and_blocks_new_entries() -> None:

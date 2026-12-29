@@ -12,6 +12,7 @@ from app.agents.agent_02_quant_analysis.indicators import FEATURE_VERSION, Quant
 from app.agents.agent_02_quant_analysis.service import QuantAnalysisService
 from app.data.db import build_engine, build_session_factory, session_scope
 from app.domain.enums import Timeframe
+
 from scripts.mt5_common import load_local_env
 
 
@@ -41,8 +42,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
             notes.append("RSI در محدوده اشباع خرید است؛ احتمال اصلاح قیمت باید بررسی شود.")
         elif rsi >= 65:
             notes.append(
-                "RSI به محدوده اشباع خرید نزدیک است؛ "
-                "مومنتوم صعودی را با احتیاط ارزیابی کنید."
+                "RSI به محدوده اشباع خرید نزدیک است؛ مومنتوم صعودی را با احتیاط ارزیابی کنید."
             )
         elif rsi <= 30:
             notes.append("RSI در محدوده اشباع فروش است؛ احتمال واکنش قیمت باید بررسی شود.")
@@ -74,8 +74,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
             )
         else:
             notes.append(
-                "قیمت بالای ابر ایچیموکو است، اما جهت ابر صعودی نیست؛ "
-                "تأیید صعودی کامل وجود ندارد."
+                "قیمت بالای ابر ایچیموکو است، اما جهت ابر صعودی نیست؛ تأیید صعودی کامل وجود ندارد."
             )
     elif price_vs_cloud == "below":
         if cloud_bias == "bearish":
@@ -85,18 +84,15 @@ def _interpret(values: dict[str, object]) -> list[str]:
             )
         else:
             notes.append(
-                "قیمت زیر ابر ایچیموکو است، اما جهت ابر نزولی نیست؛ "
-                "تأیید نزولی کامل وجود ندارد."
+                "قیمت زیر ابر ایچیموکو است، اما جهت ابر نزولی نیست؛ تأیید نزولی کامل وجود ندارد."
             )
     elif price_vs_cloud == "inside":
         notes.append(
-            "قیمت داخل ابر ایچیموکو قرار دارد؛ بازار در این مؤلفه "
-            "وضعیت خنثی یا فشرده دارد."
+            "قیمت داخل ابر ایچیموکو قرار دارد؛ بازار در این مؤلفه وضعیت خنثی یا فشرده دارد."
         )
     else:
         notes.append(
-            "موقعیت قیمت نسبت به ابر ایچیموکو به‌دلیل warm-up "
-            "یا کمبود داده قابل محاسبه نیست."
+            "موقعیت قیمت نسبت به ابر ایچیموکو به‌دلیل warm-up یا کمبود داده قابل محاسبه نیست."
         )
 
     tk_state = values.get("ichimoku_tk_state")
@@ -162,8 +158,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
             )
         elif adx < 20:
             notes.append(
-                "ADX پایین‌تر از ۲۰ است؛ قدرت روند ضعیف‌تر است "
-                "و احتمال وضعیت خنثی بیشتر می‌شود."
+                "ADX پایین‌تر از ۲۰ است؛ قدرت روند ضعیف‌تر است و احتمال وضعیت خنثی بیشتر می‌شود."
             )
 
     quality = values.get("data_quality_status")
@@ -175,8 +170,7 @@ def _interpret(values: dict[str, object]) -> list[str]:
             )
         if "irregular_cadence_candidate" in quality:
             notes.append(
-                "هشدار کیفیت داده: فاصله زمانی کندل‌ها نامنظم است؛ "
-                "خروجی جهت‌دار باید متوقف بماند."
+                "هشدار کیفیت داده: فاصله زمانی کندل‌ها نامنظم است؛ خروجی جهت‌دار باید متوقف بماند."
             )
         if "gap_candidate" in quality:
             notes.append(

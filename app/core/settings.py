@@ -42,9 +42,7 @@ class LocalLLMSettings:
         try:
             timeout_seconds = float(timeout_raw)
         except ValueError as exc:
-            raise LocalLLMConfigurationError(
-                "LOCAL_LLM_TIMEOUT_SECONDS must be numeric"
-            ) from exc
+            raise LocalLLMConfigurationError("LOCAL_LLM_TIMEOUT_SECONDS must be numeric") from exc
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise LocalLLMConfigurationError(
                 "LOCAL_LLM_TIMEOUT_SECONDS must be a finite positive number"

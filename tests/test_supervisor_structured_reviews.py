@@ -5,9 +5,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session, sessionmaker
-
 from app.agent_workspace.reviews import (
     SupervisorReviewStage,
     SupervisorStructuredReviewService,
@@ -15,7 +12,8 @@ from app.agent_workspace.reviews import (
 from app.agent_workspace.supervisor import MasterSupervisorService
 from app.agents.agent_09_research_learning.generator import ResearchEvidence
 from app.data.models import Base, SupervisorRecord, TradeProposalRecord
-
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
 
 NOW = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 DECISION_HASH = "a" * 64
@@ -46,8 +44,7 @@ def _review_payload(*, evidence_ref: str = FORECAST_REF) -> dict[str, Any]:
                 "fault_category": "forecast_calibration",
                 "severity": "medium",
                 "observation": (
-                    "The reported confidence has not been validated "
-                    "against realized outcomes."
+                    "The reported confidence has not been validated against realized outcomes."
                 ),
                 "root_cause_hypothesis": "The scenario probabilities may be overconfident.",
                 "evidence_refs": [evidence_ref],
@@ -153,8 +150,7 @@ def test_supervisor_pre_post_and_self_reviews_are_linked_and_append_only() -> No
             parent_review_content_hash=post.content_hash,
             context={
                 "self_evaluation": (
-                    "Compare the original pre-trade findings "
-                    "with the realized outcome."
+                    "Compare the original pre-trade findings with the realized outcome."
                 )
             },
             evidence_refs=(OUTCOME_REF,),
@@ -167,9 +163,7 @@ def test_supervisor_pre_post_and_self_reviews_are_linked_and_append_only() -> No
         assert self_review.payload["parent_review_content_hash"] == post.content_hash
 
         records = session.scalars(
-            select(SupervisorRecord).where(
-                SupervisorRecord.decision_snapshot_hash == DECISION_HASH
-            )
+            select(SupervisorRecord).where(SupervisorRecord.decision_snapshot_hash == DECISION_HASH)
         ).all()
         assert len(records) == 3
         assert pre.content_hash == pre_hash

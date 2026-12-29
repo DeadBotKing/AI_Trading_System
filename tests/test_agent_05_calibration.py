@@ -5,14 +5,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
 from app.agents.agent_05_forecasting.calibration import (
     ForecastCalibrationObservation,
     ForecastCalibrationService,
 )
 from app.agents.agent_05_forecasting.local_model import ScenarioForecast
 from app.agents.agent_05_forecasting.statistical import StatisticalForecast
-
 
 NOW = datetime(2026, 12, 24, 8, 0, tzinfo=UTC)
 
@@ -216,6 +214,7 @@ def test_forecast_calibration_rejects_invalid_actual_price() -> None:
             feature_version=observation.feature_version,
         )
 
+
 def test_forecast_calibration_rejects_actual_price_from_wrong_timestamp() -> None:
     observation = _observation(
         as_of=NOW,
@@ -232,4 +231,3 @@ def test_forecast_calibration_rejects_actual_price_from_wrong_timestamp() -> Non
             actual_time_utc=observation.actual_time_utc + timedelta(minutes=5),
             feature_version=observation.feature_version,
         )
-

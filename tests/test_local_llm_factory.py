@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-
 from app.adapters.llm.openai_compatible import OpenAICompatibleNewsProvider
 from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 from app.core.settings import LocalLLMConfigurationError, LocalLLMSettings
@@ -145,7 +144,6 @@ def test_agent_4_factory_runs_analysis_through_local_chat_api(
     assert responses[0].read_size == 4097
 
 
-
 def test_agent_4_supports_explicit_no_llm_abstention_without_endpoint_configuration() -> None:
     analyzer = build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "false"})
 
@@ -168,7 +166,6 @@ def test_agent_4_supports_explicit_no_llm_abstention_without_endpoint_configurat
 def test_agent_4_rejects_invalid_no_llm_switch() -> None:
     with pytest.raises(LocalLLMConfigurationError, match="LOCAL_LLM_ENABLED"):
         build_news_intelligence_analyzer({"LOCAL_LLM_ENABLED": "sometimes"})
-
 
 
 @pytest.mark.parametrize(

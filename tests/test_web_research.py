@@ -6,12 +6,10 @@ from typing import Any
 from urllib.error import URLError
 
 import pytest
-
 from app.agent_workspace.web_research import (
     DuckDuckGoHtmlResearchProvider,
     WebResearchError,
 )
-
 
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
 

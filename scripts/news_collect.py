@@ -7,11 +7,10 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from app.agents.agent_03_news_collector.registry import NewsSourceRegistry
 from app.agents.agent_03_news_collector.runner import NewsCollectorRunner
 from app.data.db import build_engine, build_session_factory, session_scope
+from dotenv import load_dotenv
 
 
 def main(argv: list[str] | None = None) -> int:

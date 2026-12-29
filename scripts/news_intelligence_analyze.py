@@ -10,6 +10,7 @@ from typing import Any
 from app.agents.agent_04_news_intelligence.factory import build_news_intelligence_analyzer
 from app.agents.agent_04_news_intelligence.service import NewsIntelligenceService
 from app.data.db import session_scope
+
 from scripts.mt5_common import load_local_env
 
 

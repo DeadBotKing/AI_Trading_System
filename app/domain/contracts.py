@@ -4,8 +4,8 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from urllib.parse import urlsplit
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -115,8 +115,7 @@ class NewsArticleContentV2(ContractModel):
             or parsed.fragment
         ):
             raise ValueError(
-                "article URL must be canonical absolute HTTPS "
-                "without credentials or fragment"
+                "article URL must be canonical absolute HTTPS without credentials or fragment"
             )
         return value
 

@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from decimal import Decimal
 
 from app.data.models import Base, MarketRecord, NewsArticleRevision, NewsSource
 from app.data.point_in_time import InvalidAsOf, PointInTimeDataService
@@ -181,7 +180,6 @@ def test_naive_as_of_is_rejected() -> None:
             raise AssertionError("naive as_of must fail closed")
 
 
-
 def test_bar_close_replay_uses_synthetic_close_time_and_first_revision() -> None:
     with make_session() as session:
         session.add_all(
@@ -271,6 +269,7 @@ def test_bar_close_replay_requires_timeframe_and_nonnegative_delay() -> None:
             assert "must not be negative" in str(exc)
         else:
             raise AssertionError("negative replay delay must be rejected")
+
 
 def test_bar_close_replay_excludes_legacy_unclassified_partial_bar() -> None:
     with make_session() as session:
@@ -362,6 +361,7 @@ def test_bar_close_replay_selects_first_closed_revision_after_legacy_partial() -
         assert len(rows) == 1
         assert rows[0].revision_no == 2
         assert rows[0].close == Decimal("1.1")
+
 
 def test_observed_market_reads_exclude_unclassified_legacy_bars() -> None:
     with make_session() as session:
@@ -463,4 +463,3 @@ def test_observed_market_reads_latest_available_closed_revision_only() -> None:
         assert len(after_finalized_revision) == 1
         assert after_finalized_revision[0].revision_no == 2
         assert after_finalized_revision[0].close == Decimal("1.1")
-
