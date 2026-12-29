@@ -25,6 +25,12 @@ build/
 .nox/
 .hypothesis/
 
+# Local database backups (never commit credentials or personal market data)
+backups/
+*.dump
+*.backup
+*.bak
+
 # Runtime data
 logs/
 artifacts/
