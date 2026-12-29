@@ -81,6 +81,8 @@ def test_database_pool_settings_use_bounded_safe_defaults() -> None:
         {"DATABASE_MAX_OVERFLOW": "many"},
     ],
 )
-def test_database_pool_settings_reject_invalid_values(environment: dict[str, str]) -> None:
+def test_database_pool_settings_reject_invalid_values(
+    environment: dict[str, str],
+) -> None:
     with pytest.raises(DatabaseConfigurationError):
         DatabasePoolSettings.from_env(environment)
