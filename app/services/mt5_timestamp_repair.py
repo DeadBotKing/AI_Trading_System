@@ -41,17 +41,11 @@ def _legacy_wall_epoch_to_utc(epoch: float, timezone_name: str) -> datetime | No
         broker_wall = datetime.fromtimestamp(epoch, tz=UTC).replace(tzinfo=None)
     except (KeyError, OverflowError, OSError, TypeError, ValueError):
         return None
-    candidate0 = broker_wall.replace(tzinfo=zone, fold=0)
-    candidate1 = broker_wall.replace(tzinfo=zone, fold=1)
-    roundtrip0 = candidate0.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
-    roundtrip1 = candidate1.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
-    valid0 = roundtrip0 == broker_wall
-    valid1 = roundtrip1 == broker_wall
-    if not valid0 and not valid1:
+    candidate = broker_wall.replace(tzinfo=zone)
+    roundtrip = candidate.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
+    if roundtrip != broker_wall:
         return None
-    if valid0 and valid1 and candidate0.utcoffset() != candidate1.utcoffset():
-        return None
-    return (candidate0 if valid0 else candidate1).astimezone(UTC)
+    return candidate.astimezone(UTC)
 
 
 def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
