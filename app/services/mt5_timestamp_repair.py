@@ -89,7 +89,7 @@ def reconcile_legacy_mt5_timestamps(
     now_utc: datetime | None = None,
     limit: int = 100_000,
 ) -> Mt5TimestampRepairReport:
-    """Dry-run or append corrected UTC bars and supersession markers.
+    """Dry-run or append corrected UTC bars/ticks and supersession markers.
 
     The operation never updates/deletes existing MarketRecord rows. A corrected
     row receives its own canonical UTC record key and a new ingestion time. The
