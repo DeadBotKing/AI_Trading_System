@@ -237,7 +237,7 @@ def reconcile_legacy_mt5_timestamps(
             corrected_row = MarketRecord(
                 record_key=corrected_key,
                 revision_no=1,
-                record_kind="bar",
+                record_kind=old.record_kind,
                 instrument=old.instrument,
                 timeframe=old.timeframe,
                 event_time_utc=corrected_event,
