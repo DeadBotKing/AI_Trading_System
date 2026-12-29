@@ -292,6 +292,7 @@ def test_repair_reports_skip_reasons_and_candidate_record_kinds() -> None:
         session.close()
         engine.dispose()
 
+
 def test_timestamp_policy_metadata_alone_is_not_proof_of_correctness() -> None:
     engine, session = _session()
     try:
@@ -303,9 +304,7 @@ def test_timestamp_policy_metadata_alone_is_not_proof_of_correctness() -> None:
         session.add(row)
         session.commit()
 
-        report = reconcile_legacy_mt5_timestamps(
-            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
-        )
+        report = reconcile_legacy_mt5_timestamps(session, now_utc=datetime(2026, 2, 1, tzinfo=UTC))
 
         assert report.already_correct == 0
         assert report.skipped == 1
