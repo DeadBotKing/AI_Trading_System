@@ -123,7 +123,7 @@ def reconcile_legacy_mt5_timestamps(
             & (MarketRecord.revision_no == latest.c.revision_no),
         )
         .where(
-            MarketRecord.record_kind == "bar",
+            MarketRecord.record_kind.in_(("bar", "tick")),
             MarketRecord.source == "MetaTrader5",
         )
         .order_by(MarketRecord.event_time_utc, MarketRecord.record_key)
