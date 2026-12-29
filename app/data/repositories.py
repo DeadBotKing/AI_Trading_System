@@ -75,9 +75,7 @@ class DurableJobRepository:
             raise ValueError("idempotency_key must contain 1..160 non-whitespace characters")
         if not isinstance(payload, dict):
             raise ValueError("payload must be a JSON object")
-        available_at = _require_utc(
-            available_at_utc or datetime.now(UTC), "available_at_utc"
-        )
+        available_at = _require_utc(available_at_utc or datetime.now(UTC), "available_at_utc")
 
         existing = self._session.scalar(
             select(DurableJob).where(DurableJob.idempotency_key == normalized_key)

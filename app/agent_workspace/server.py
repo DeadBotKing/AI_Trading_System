@@ -23,7 +23,7 @@ from app.agent_workspace.supervisor import (
     MasterSupervisorService,
 )
 from app.agent_workspace.web_research import WebResearchError
-from app.core.settings import LocalLLMSettings
+from app.core.settings import DatabasePoolSettings, LocalLLMSettings
 from app.dashboard.auth import DashboardAuthenticator, DashboardAuthSettings
 from app.dashboard.overview import build_dashboard_overview
 from app.dashboard.queries import (
@@ -62,8 +62,13 @@ def create_app(environment: Mapping[str, str] | None = None) -> FastAPI:
     if database_host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("DATABASE_URL must point to a loopback PostgreSQL server")
 
+    database_pool = DatabasePoolSettings.from_env(source)
     settings = LocalLLMSettings.from_env(source)
-    engine = build_engine(database_url)
+    engine = build_engine(
+        database_url,
+        pool_size=database_pool.pool_size,
+        max_overflow=database_pool.max_overflow,
+    )
     provider = OpenAICompatibleNewsProvider(
         base_url=settings.base_url,
         model=settings.model,

@@ -67,3 +67,37 @@ class LocalLLMSettings:
             timeout_seconds=timeout_seconds,
             max_response_bytes=max_response_bytes,
         )
+
+
+class DatabaseConfigurationError(ValueError):
+    """Raised when PostgreSQL connection-pool settings are invalid."""
+
+
+@dataclass(frozen=True, slots=True)
+class DatabasePoolSettings:
+    """Bounded SQLAlchemy connection-pool settings for the local PostgreSQL service."""
+
+    pool_size: int = 5
+    max_overflow: int = 5
+
+    def __post_init__(self) -> None:
+        if isinstance(self.pool_size, bool) or not 1 <= self.pool_size <= 50:
+            raise DatabaseConfigurationError("DATABASE_POOL_SIZE must be between 1 and 50")
+        if isinstance(self.max_overflow, bool) or not 0 <= self.max_overflow <= 100:
+            raise DatabaseConfigurationError("DATABASE_MAX_OVERFLOW must be between 0 and 100")
+
+    @classmethod
+    def from_env(
+        cls,
+        environ: Mapping[str, str] | None = None,
+    ) -> DatabasePoolSettings:
+        """Load bounded pool settings without connecting to PostgreSQL."""
+        source = os.environ if environ is None else environ
+        try:
+            pool_size = int(source.get("DATABASE_POOL_SIZE", "5").strip())
+            max_overflow = int(source.get("DATABASE_MAX_OVERFLOW", "5").strip())
+        except ValueError as exc:
+            raise DatabaseConfigurationError(
+                "DATABASE_POOL_SIZE and DATABASE_MAX_OVERFLOW must be integers"
+            ) from exc
+        return cls(pool_size=pool_size, max_overflow=max_overflow)

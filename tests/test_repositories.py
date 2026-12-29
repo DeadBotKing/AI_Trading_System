@@ -115,9 +115,7 @@ def test_queue_rejects_non_positive_lease(lease: timedelta) -> None:
         ("valid", "valid", []),
     ],
 )
-def test_queue_rejects_invalid_job_envelopes(
-    job_type: str, key: str, payload: object
-) -> None:
+def test_queue_rejects_invalid_job_envelopes(job_type: str, key: str, payload: object) -> None:
     with factory()() as session:
         with pytest.raises(ValueError):
             DurableJobRepository(session).enqueue(

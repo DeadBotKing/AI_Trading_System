@@ -1,7 +1,12 @@
 """Typed local-runtime configuration validation tests."""
 
 import pytest
-from app.core.settings import LocalLLMConfigurationError, LocalLLMSettings
+from app.core.settings import (
+    DatabaseConfigurationError,
+    DatabasePoolSettings,
+    LocalLLMConfigurationError,
+    LocalLLMSettings,
+)
 
 
 def test_local_llm_settings_load_explicit_values_without_side_effects() -> None:
@@ -54,3 +59,28 @@ def test_local_llm_settings_reject_missing_or_unsafe_values(
 ) -> None:
     with pytest.raises(LocalLLMConfigurationError):
         LocalLLMSettings.from_env(environment)
+
+
+def test_database_pool_settings_use_bounded_safe_defaults() -> None:
+    assert DatabasePoolSettings.from_env({}) == DatabasePoolSettings(
+        pool_size=5, max_overflow=5
+    )
+    assert DatabasePoolSettings.from_env(
+        {"DATABASE_POOL_SIZE": "8", "DATABASE_MAX_OVERFLOW": "12"}
+    ) == DatabasePoolSettings(pool_size=8, max_overflow=12)
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"DATABASE_POOL_SIZE": "0"},
+        {"DATABASE_POOL_SIZE": "51"},
+        {"DATABASE_POOL_SIZE": "many"},
+        {"DATABASE_MAX_OVERFLOW": "-1"},
+        {"DATABASE_MAX_OVERFLOW": "101"},
+        {"DATABASE_MAX_OVERFLOW": "many"},
+    ],
+)
+def test_database_pool_settings_reject_invalid_values(environment: dict[str, str]) -> None:
+    with pytest.raises(DatabaseConfigurationError):
+        DatabasePoolSettings.from_env(environment)
