@@ -90,9 +90,7 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         assert dry_run.superseded_records == 0
         assert len(session.scalars(select(MarketRecord)).all()) == 2
 
-        applied = reconcile_legacy_mt5_timestamps(
-            session, apply=True, now_utc=now
-        )
+        applied = reconcile_legacy_mt5_timestamps(session, apply=True, now_utc=now)
         session.commit()
         assert applied.applied is True
         assert applied.candidates == 2
