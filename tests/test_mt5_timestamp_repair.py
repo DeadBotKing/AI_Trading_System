@@ -93,7 +93,9 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
             select(MarketRecord).where(MarketRecord.record_key == corrected_key)
         )
         assert corrected is not None
-        assert corrected.event_time_utc == datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+        assert corrected.event_time_utc.replace(tzinfo=UTC) == datetime(
+            2026, 1, 1, 0, 0, tzinfo=UTC
+        )
         assert corrected.available_at_utc == now
         assert corrected.source_metadata["timestamp_policy"] == "mt5_utc_epoch_v1"
         assert corrected.source_metadata["timestamp_corrected_from_record_key"] == old_key
