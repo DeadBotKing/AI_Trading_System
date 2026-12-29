@@ -114,7 +114,10 @@ class NewsArticleContentV2(ContractModel):
             or parsed.password is not None
             or parsed.fragment
         ):
-            raise ValueError("article URL must be canonical absolute HTTPS without credentials or fragment")
+            raise ValueError(
+                "article URL must be canonical absolute HTTPS "
+                "without credentials or fragment"
+            )
         return value
 
     @property
