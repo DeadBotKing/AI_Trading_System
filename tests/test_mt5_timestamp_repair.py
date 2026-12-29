@@ -247,9 +247,7 @@ def test_existing_corrected_tick_payload_is_accepted_and_old_key_is_superseded()
         session.add_all([old, corrected])
         session.commit()
 
-        report = reconcile_legacy_mt5_timestamps(
-            session, apply=True, now_utc=now
-        )
+        report = reconcile_legacy_mt5_timestamps(session, apply=True, now_utc=now)
         session.commit()
 
         assert report.candidates == 1
