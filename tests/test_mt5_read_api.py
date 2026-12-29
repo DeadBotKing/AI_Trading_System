@@ -16,6 +16,10 @@ from app.domain.enums import TradeMode
 class ApiFakeMt5:
     ACCOUNT_TRADE_MODE_DEMO = 0
     TIMEFRAME_M5 = 5
+    __version__ = "5.0.test"
+
+    def version(self) -> tuple[int, int, int]:
+        return (500, 6231, 0)
 
     def initialize(self) -> bool:
         return True
@@ -24,7 +28,19 @@ class ApiFakeMt5:
         return None
 
     def terminal_info(self) -> object:
-        return type("Terminal", (), {"connected": True, "maxbars": 1000})()
+        return type(
+            "Terminal",
+            (),
+            {
+                "connected": True,
+                "maxbars": 1000,
+                "name": "MetaTrader 5",
+                "company": "Broker",
+                "path": "C:/MT5/terminal64.exe",
+                "data_path": "C:/MT5/data",
+                "build": 6416,
+            },
+        )()
 
     def account_info(self) -> object:
         return type(
@@ -142,6 +158,36 @@ def test_read_api_requires_bearer_token_and_serves_get_only() -> None:
         with pytest.raises(HTTPError) as forbidden:
             urlopen(post, timeout=3)
         assert forbidden.value.code == 405
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        mt5.close()
+
+
+
+def test_read_api_exposes_terminal_diagnostics_and_read_only_account_metrics() -> None:
+    token = "v" * 40
+    mt5 = client()
+    server = create_read_only_server(mt5, access_token=token, port=0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with urlopen(Request(f"{base}/v1/terminal", headers=headers), timeout=3) as response:
+            terminal = json.loads(response.read())
+        assert terminal["connected"] is True
+        assert terminal["build"] == 6416
+        assert terminal["package_version"] == "5.0.test"
+        assert terminal["terminal_version"] == [500, 6231, 0]
+        with urlopen(
+            Request(f"{base}/v1/account/metrics", headers=headers), timeout=3
+        ) as response:
+            metrics = json.loads(response.read())
+        assert metrics["login"] == 123456
+        assert metrics["balance"] == "10000.0"
+        assert metrics["currency"] == "USD"
     finally:
         server.shutdown()
         server.server_close()
