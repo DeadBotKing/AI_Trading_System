@@ -246,7 +246,9 @@ class Mt5ReadOnlyClient:
         try:
             ZoneInfo(broker_timezone)
         except (KeyError, ValueError) as exc:
-            raise ValueError(f"MT5_BROKER_TIMEZONE is not a valid IANA timezone: {broker_timezone}") from exc
+            raise ValueError(
+                f"MT5_BROKER_TIMEZONE is not a valid IANA timezone: {broker_timezone}"
+            ) from exc
         self._broker_timezone = broker_timezone
         self._connected = False
         self._initialized = False
