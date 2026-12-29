@@ -1,0 +1,165 @@
+"""Append-only correction tests for legacy MT5 broker-wall-time imports."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.dashboard.queries import market_records as dashboard_market_records
+from app.data.models import Base, MarketRecord
+from app.data.point_in_time import PointInTimeDataService
+from app.domain.enums import Timeframe
+from app.services.mt5_data_bridge import export_bars_csv
+from app.services.mt5_timestamp_repair import reconcile_legacy_mt5_timestamps
+
+
+def _session() -> tuple[object, Session]:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    return engine, Session(engine)
+
+
+def _legacy_bar() -> MarketRecord:
+    source_epoch = int(datetime(2026, 1, 1, 0, 0, tzinfo=UTC).timestamp())
+    broker_wall = datetime.fromtimestamp(source_epoch, tz=UTC).replace(tzinfo=None)
+    legacy_event = broker_wall.replace(tzinfo=ZoneInfo("Europe/Athens")).astimezone(UTC)
+    return MarketRecord(
+        record_key=f"mt5:EURUSD:M5:{legacy_event.isoformat()}",
+        revision_no=1,
+        record_kind="bar",
+        instrument="EURUSD",
+        timeframe="M5",
+        event_time_utc=legacy_event,
+        available_at_utc=datetime(2026, 1, 2, 0, 0, tzinfo=UTC),
+        open=Decimal("1.1"),
+        high=Decimal("1.2"),
+        low=Decimal("1.0"),
+        close=Decimal("1.15"),
+        volume=Decimal("0"),
+        tick_volume=100,
+        spread_points=2,
+        source="MetaTrader5",
+        quality_flags=[],
+        source_metadata={
+            "source_time_epoch": source_epoch,
+            "broker_timezone": "Europe/Athens",
+            "bar_status": "closed",
+        },
+    )
+
+
+def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> None:
+    engine, session = _session()
+    now = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)
+    try:
+        old = _legacy_bar()
+        old_key = old.record_key
+        session.add(old)
+        session.commit()
+
+        dry_run = reconcile_legacy_mt5_timestamps(
+            session, apply=False, now_utc=now
+        )
+        assert dry_run.applied is False
+        assert dry_run.candidates == 1
+        assert dry_run.corrected_records == 0
+        assert dry_run.superseded_records == 0
+        assert len(session.scalars(select(MarketRecord)).all()) == 1
+
+        applied = reconcile_legacy_mt5_timestamps(
+            session, apply=True, now_utc=now
+        )
+        session.commit()
+        assert applied.applied is True
+        assert applied.candidates == 1
+        assert applied.corrected_records == 1
+        assert applied.superseded_records == 1
+
+        old_revisions = session.scalars(
+            select(MarketRecord)
+            .where(MarketRecord.record_key == old_key)
+            .order_by(MarketRecord.revision_no)
+        ).all()
+        assert [row.revision_no for row in old_revisions] == [1, 2]
+        assert old_revisions[1].source_metadata["timestamp_superseded"] is True
+        assert "MT5_LEGACY_TIMESTAMP_SUPERSEDED" in old_revisions[1].quality_flags
+
+        corrected_key = (
+            "mt5:EURUSD:M5:2026-01-01T00:00:00+00:00"
+        )
+        corrected = session.scalar(
+            select(MarketRecord).where(MarketRecord.record_key == corrected_key)
+        )
+        assert corrected is not None
+        assert corrected.event_time_utc == datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+        assert corrected.available_at_utc == now
+        assert corrected.source_metadata["timestamp_policy"] == "mt5_utc_epoch_v1"
+        assert corrected.source_metadata["timestamp_corrected_from_record_key"] == old_key
+
+        observed = PointInTimeDataService(session).market_records(
+            as_of_utc=now + timedelta(seconds=1),
+            instrument="EURUSD",
+            timeframe="M5",
+        )
+        assert [row.record_key for row in observed] == [corrected_key]
+
+        before_repair = PointInTimeDataService(session).market_records(
+            as_of_utc=datetime(2026, 1, 10, tzinfo=UTC),
+            instrument="EURUSD",
+            timeframe="M5",
+        )
+        assert before_repair == []
+
+        replay = PointInTimeDataService(session).market_records(
+            as_of_utc=datetime(2026, 1, 1, 0, 5, 2, tzinfo=UTC),
+            instrument="EURUSD",
+            timeframe="M5",
+            availability_mode="bar_close_replay",
+        )
+        assert [row.record_key for row in replay] == [corrected_key]
+
+        assert len(dashboard_market_records(session, instrument="EURUSD")) == 1
+        export = export_bars_csv(
+            session,
+            "EURUSD",
+            Timeframe.M5,
+            tmp_path / "repaired.csv",
+        )
+        assert export.rows_exported == 1
+
+        repeated = reconcile_legacy_mt5_timestamps(
+            session, apply=True, now_utc=now + timedelta(minutes=1)
+        )
+        assert repeated.candidates == 0
+        assert repeated.corrected_records == 0
+        assert repeated.superseded_records == 0
+        assert repeated.already_superseded == 1
+        assert repeated.already_correct == 1
+        assert len(session.scalars(select(MarketRecord)).all()) == 3
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_mt5_repair_skips_rows_not_matching_the_old_policy() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        row.event_time_utc += timedelta(minutes=1)
+        session.add(row)
+        session.commit()
+        report = reconcile_legacy_mt5_timestamps(
+            session,
+            apply=True,
+            now_utc=datetime(2026, 2, 1, tzinfo=UTC),
+        )
+        assert report.candidates == 0
+        assert report.corrected_records == 0
+        assert report.superseded_records == 0
+        assert report.skipped == 1
+        assert len(session.scalars(select(MarketRecord)).all()) == 1
+    finally:
+        session.close()
+        engine.dispose()

@@ -23,6 +23,7 @@ from app.adapters.mt5.client import (
     Mt5ReadOnlyClient,
 )
 from app.data.models import Instrument, InstrumentContractRevision, MarketRecord
+from app.data.point_in_time import active_market_record_key_filter
 from app.data.repositories import DuplicateRecord, MarketRepository
 from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
@@ -608,6 +609,7 @@ def export_bars_csv(
     statement = (
         select(MarketRecord)
         .where(
+            active_market_record_key_filter(),
             MarketRecord.record_kind == "bar",
             MarketRecord.instrument == instrument,
             MarketRecord.timeframe == timeframe.value,

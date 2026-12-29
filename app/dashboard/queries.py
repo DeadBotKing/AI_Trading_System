@@ -27,6 +27,7 @@ from app.data.models import (
     TradeProposalRecord,
     TradingEvent,
 )
+from app.data.point_in_time import active_market_record_key_filter
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -50,7 +51,7 @@ def market_records(
     timeframe: str | None = None,
     limit: int = 50,
 ) -> list[dict[str, Any]]:
-    statement = select(MarketRecord).order_by(
+    statement = select(MarketRecord).where(active_market_record_key_filter()).order_by(
         MarketRecord.available_at_utc.desc(),
         MarketRecord.id.desc(),
     )

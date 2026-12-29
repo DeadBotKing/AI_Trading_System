@@ -5,6 +5,7 @@ from typing import Literal
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.data.models import MarketRecord, NewsArticleRevision
 
@@ -20,6 +21,14 @@ _TIMEFRAME_LENGTHS = {
     "D1": timedelta(days=1),
     "W1": timedelta(days=7),
 }
+
+
+def active_market_record_key_filter() -> ColumnElement[bool]:
+    """Exclude every revision of a logical key explicitly superseded by a repair."""
+    superseded_keys = select(MarketRecord.record_key).where(
+        MarketRecord.source_metadata["timestamp_superseded"].as_boolean().is_(True)
+    )
+    return MarketRecord.record_key.not_in(superseded_keys)
 
 
 class InvalidAsOf(ValueError):
@@ -64,6 +73,7 @@ class PointInTimeDataService:
             raise ValueError(f"unsupported market availability mode: {availability_mode!r}")
 
         filters = [
+            active_market_record_key_filter(),
             MarketRecord.event_time_utc <= as_of_utc,
             MarketRecord.instrument == instrument,
         ]
