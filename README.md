@@ -21,6 +21,12 @@ A local-first, multi-agent trading research and demo-execution platform for Wind
 - This repository is intentionally public by operator decision. Treat all repository contents as public.
 - Never expose MT5 or database ports to public networks.
 
+## License and repository use
+
+This repository is public for viewing, but it is **not open-source software** and is not released under an OSI-approved open-source license. All rights are reserved by the copyright owner. Without prior express written permission, copying, reproduction, modification, redistribution, sublicensing, and commercial use of this repository or its substantial contents are prohibited. Public visibility does not grant permission to use the code.
+
+See the [LICENSE](LICENSE) file for the full proprietary terms. Third-party components remain subject to their own licenses.
+
 ## Start work by phase
 
 The authoritative execution map is [Phased Execution Roadmap](docs/PHASED_EXECUTION_ROADMAP.md). It links to one detailed document per phase, with work packages, dependencies, checklists and exit criteria. Work only on the authorized phase and do not mark a phase complete without evidence.
