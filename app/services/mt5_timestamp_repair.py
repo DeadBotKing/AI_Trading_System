@@ -50,6 +50,66 @@ def _legacy_wall_epoch_to_utc(epoch: float, timezone_name: str) -> datetime | No
     return candidate.astimezone(UTC)
 
 
+def _canonical_record_key(record: MarketRecord, event_time_utc: datetime) -> str:
+    """Build the only accepted MT5 key for a record identity and UTC event time."""
+    if record.record_kind == "bar":
+        if not record.timeframe:
+            raise ValueError("bar timeframe is required for a canonical key")
+        return f"mt5:{record.instrument}:{record.timeframe}:{event_time_utc.isoformat()}"
+    if record.record_kind == "tick":
+        return f"mt5:{record.instrument}:tick:{event_time_utc.isoformat()}"
+    raise ValueError("unsupported MT5 record kind")
+
+
+def _source_epoch_utc(record: MarketRecord, metadata: dict[str, Any]) -> datetime | None:
+    """Decode the immutable MT5 source epoch without trusting policy metadata."""
+    field_name = "source_time_epoch" if record.record_kind == "bar" else "source_time_epoch_ms"
+    raw_epoch = metadata.get(field_name)
+    if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, (int, float)):
+        return None
+    epoch = float(raw_epoch) / (1000.0 if record.record_kind == "tick" else 1.0)
+    if not math.isfinite(epoch):
+        return None
+    try:
+        return datetime.fromtimestamp(epoch, tz=UTC)
+    except (OverflowError, OSError, TypeError, ValueError):
+        return None
+
+
+def _verified_utc_policy_record(
+    record: MarketRecord, metadata: dict[str, Any], event_time_utc: datetime
+) -> bool:
+    """Verify policy, source epoch, canonical key and correction provenance together."""
+    if metadata.get("timestamp_policy") != "mt5_utc_epoch_v1":
+        return False
+    if metadata.get("timestamp_correction") != "legacy_broker_wall_time_reinterpretation":
+        return False
+    if _source_epoch_utc(record, metadata) != event_time_utc:
+        return False
+    try:
+        if record.record_key != _canonical_record_key(record, event_time_utc):
+            return False
+        original_event_raw = metadata.get("original_event_time_utc")
+        original_event = datetime.fromisoformat(original_event_raw)
+        original_event = _utc(original_event)
+        source_key = metadata.get("timestamp_corrected_from_record_key")
+        if source_key != _canonical_record_key(record, original_event):
+            return False
+    except (TypeError, ValueError):
+        return False
+    corrected_key = metadata.get("corrected_record_key")
+    corrected_event_raw = metadata.get("corrected_event_time_utc")
+    if corrected_key is not None and corrected_key != record.record_key:
+        return False
+    if corrected_event_raw is not None:
+        try:
+            if _utc(datetime.fromisoformat(corrected_event_raw)) != event_time_utc:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
 def _same_payload(left: MarketRecord, right: MarketRecord) -> bool:
     if (
         left.record_kind != right.record_kind
@@ -142,42 +202,58 @@ def reconcile_legacy_mt5_timestamps(
         if metadata.get("timestamp_superseded") is True:
             already_superseded += 1
             continue
+        old_event = _utc(old.event_time_utc)
         if metadata.get("timestamp_policy") == "mt5_utc_epoch_v1":
-            already_correct += 1
+            if _verified_utc_policy_record(old, metadata, old_event):
+                already_correct += 1
+            else:
+                skip("invalid_timestamp_policy_provenance")
             continue
         if old.record_kind == "bar":
             if metadata.get("bar_status") != "closed" or not old.timeframe:
                 skip("bar_not_closed_or_missing_timeframe")
                 continue
-            raw_epoch = metadata.get("source_time_epoch")
-            if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, (int, float)):
-                skip("bar_epoch_missing_or_invalid")
-                continue
-            epoch = float(raw_epoch)
-        elif old.record_kind == "tick":
-            raw_epoch_ms = metadata.get("source_time_epoch_ms")
-            if isinstance(raw_epoch_ms, bool) or not isinstance(raw_epoch_ms, (int, float)):
-                skip("tick_epoch_missing_or_invalid")
-                continue
-            epoch = float(raw_epoch_ms) / 1000.0
-        else:
+        elif old.record_kind != "tick":
             skip("unsupported_record_kind")
             continue
+        source_event = _source_epoch_utc(old, metadata)
+        if source_event is None:
+            skip(
+                "bar_epoch_missing_or_invalid"
+                if old.record_kind == "bar"
+                else "tick_epoch_missing_or_invalid"
+            )
+            continue
         timezone_name = metadata.get("broker_timezone")
-        if not math.isfinite(epoch) or not isinstance(timezone_name, str) or not timezone_name:
+        if not isinstance(timezone_name, str) or not timezone_name:
             skip("invalid_epoch_or_missing_broker_timezone")
             continue
         try:
             zone = ZoneInfo(timezone_name)
-            corrected_event = datetime.fromtimestamp(epoch, tz=UTC)
-        except (KeyError, OverflowError, OSError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError):
             skip("invalid_broker_timezone_or_epoch")
             continue
-        old_event = _utc(old.event_time_utc)
-        legacy_event = _legacy_wall_epoch_to_utc(epoch, timezone_name)
+        corrected_event = source_event
         if old_event == corrected_event:
+            try:
+                canonical_key = _canonical_record_key(old, old_event)
+            except ValueError:
+                skip("invalid_source_record_key")
+                continue
+            if old.record_key != canonical_key:
+                skip("invalid_source_record_key")
+                continue
             already_correct += 1
             continue
+        try:
+            if old.record_key != _canonical_record_key(old, old_event):
+                skip("invalid_source_record_key")
+                continue
+        except ValueError:
+            skip("invalid_source_record_key")
+            continue
+        epoch = corrected_event.timestamp()
+        legacy_event = _legacy_wall_epoch_to_utc(epoch, timezone_name)
         # Only repair rows that exactly match the old conversion algorithm.
         # Unknown timestamp transformations are reported, never guessed.
         if legacy_event is None or old_event != legacy_event:
@@ -187,11 +263,7 @@ def reconcile_legacy_mt5_timestamps(
             skip("future_timestamp")
             continue
 
-        corrected_key = (
-            f"mt5:{old.instrument}:{old.timeframe}:{corrected_event.isoformat()}"
-            if old.record_kind == "bar"
-            else f"mt5:{old.instrument}:tick:{corrected_event.isoformat()}"
-        )
+        corrected_key = _canonical_record_key(old, corrected_event)
         target = session.scalar(
             select(MarketRecord)
             .where(MarketRecord.record_key == corrected_key)
@@ -234,6 +306,8 @@ def reconcile_legacy_mt5_timestamps(
                     "timestamp_policy": "mt5_utc_epoch_v1",
                     "timestamp_correction": "legacy_broker_wall_time_reinterpretation",
                     "timestamp_corrected_from_record_key": old.record_key,
+                    "corrected_record_key": corrected_key,
+                    "corrected_event_time_utc": corrected_event.isoformat(),
                     "timestamp_corrected_at_utc": now.isoformat(),
                     "original_event_time_utc": old_event.isoformat(),
                     "original_available_at_utc": _utc(old.available_at_utc).isoformat(),
