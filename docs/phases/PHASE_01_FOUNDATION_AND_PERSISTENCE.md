@@ -3,7 +3,7 @@
 **Goal:** Deliver the typed, secure, auditable runtime and persistence foundation used by all agents.  
 **Dependencies:** Phase 00 repository audit.  
 **Status:** VERIFIED COMPLETE — source-level exit criteria passed.  
-**Current main baseline:** `29301abd4841a42564d669c95be70e5af55d794d`  
+**Implementation baseline (code):** `29301abd4841a42564d669c95be70e5af55d794d`  
 **CI evidence:** [Run 52453709172](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52453709172) — all four jobs succeeded.
 
 ## Work packages
