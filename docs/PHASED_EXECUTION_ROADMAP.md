@@ -34,7 +34,7 @@
 |---|---|---|---|
 | 0 | Repository audit and execution baseline | Reconcile source, tests, documents, environment and decisions | VERIFIED COMPLETE — see PHASE_00_AUDIT_REPORT.md; target-only blockers remain open |
 | 1 | Core foundation and persistence | Contracts, safety core, configuration, PostgreSQL, migrations, audit and point-in-time data | VERIFIED COMPLETE — source-level gates passed; worker-host/target operations remain later-phase gates |
-| 2 | MT5 read-only data bridge | Demo identity, broker metadata, quotes, history ingestion and target-terminal commissioning | PARTIAL — target PC evidence remains |
+| 2 | MT5 read-only data bridge | Demo identity, broker metadata, quotes, UTC-correct history ingestion, read-only API and target-terminal commissioning | SOURCE-LEVEL VERIFIED — target-PC commissioning and session-calendar evidence remain blocked |
 | 3 | Agents 01–04: market and news intelligence | Market data, quantitative features, news collection and news analysis | PARTIAL — full acceptance and external approvals remain |
 | 4 | Agents 05–06: forecasting and trading decisions | Forecasts, calibration, multi-timeframe consensus and abstention | IMPLEMENTED COMPONENTS — product-level evaluation remains |
 | 5 | Agents 09–10: research and independent evaluation | Walk-forward replay, leakage prevention, cost model, research and candidate evaluation | SOURCE EXISTS — reconcile and complete acceptance |

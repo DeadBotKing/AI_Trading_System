@@ -9,7 +9,7 @@ Each agent is a bounded component with typed inputs/outputs, deterministic error
 **Responsibilities**
 - Connect to the configured MT5 terminal and verify terminal/account state.
 - Discover actual broker symbol names and contract metadata.
-- Collect ticks, Bid/Ask, OHLC bars, spread, available volume fields and session metadata.
+- Collect the latest tick/Bid/Ask, OHLC bars, spread and available volume fields. Capture session-window metadata only if the installed Python binding exposes an authoritative interface; otherwise record the limitation and keep gap candidates unclassified until an approved calendar is supplied.
 - Support M1, M5, M15, M30, H1, H4, D1 and W1 where the broker provides them.
 - Store source timestamp, receive timestamp, timezone normalization, quality flags and raw provenance.
 - Detect gaps, duplicate/out-of-order records and stale feeds.

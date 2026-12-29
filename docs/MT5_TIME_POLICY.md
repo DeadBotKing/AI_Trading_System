@@ -2,30 +2,38 @@
 
 ## Canonical time model
 
-- Persisted event, availability, ingestion, orchestration, and evaluation timestamps are UTC.
-- Market-session boundaries and candle alignment use the configured broker IANA timezone.
-- UI presentation may show UTC, broker-local time, or the operator's local timezone.
-- The Windows timezone is not used to interpret MT5 timestamps.
+- MetaTrader 5 Python API bar/tick epoch fields are Unix timestamps in **UTC**. Convert them directly with `datetime.fromtimestamp(epoch, tz=UTC)`.
+- Date arguments passed to MT5 range/history APIs must be UTC-aware. Do not shift them to broker-local time or strip a local timezone before calling MT5.
+- Persisted event, availability, ingestion, orchestration and evaluation timestamps are UTC.
+- Broker-local time is derived from the UTC instant using the configured IANA zone. It is presentation/session metadata only; it is never used to reinterpret an MT5 epoch.
+- UI presentation may show UTC, broker-local time or the operator's local timezone. The Windows host timezone must not affect data interpretation.
 
-## Alpari v1 configuration
+Official API references:
+- [MQL5 Python copy_rates_range](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py) — explicitly states returned data are UTC and request datetimes should be UTC.
+- [MQL5 Python copy_rates_from_pos](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesfrompos_py) — bar index zero is the current bar; index one is the most recent completed bar.
 
-The initial broker timezone is `Europe/Athens`, matching the observed Alpari server schedule (UTC+2 winter / UTC+3 summer). It is an explicit adapter setting, not a hard-coded offset. If broker documentation or observed server behavior changes, update the configured IANA zone.
+## Broker timezone configuration
 
-## Source provenance
+`MT5_BROKER_TIMEZONE` is an IANA timezone setting used only to render broker-local timestamps and retain provenance. The default v1 value is `Europe/Athens`, based on the observed Alpari server schedule (UTC+2 winter / UTC+3 summer). It is configurable; it is not an epoch offset. Change it only after confirming the broker's timezone. Invalid IANA zones fail at client construction.
 
-MT5 epoch values are retained in market-record `source_metadata`, alongside the broker timezone and broker-local timestamp. Normalized UTC values are used for database ordering and point-in-time queries.
+The adapter retains:
+- original MT5 epoch (`source_time_epoch` / `source_time_epoch_ms`);
+- normalized UTC event timestamp;
+- actual UTC receive/availability timestamp;
+- broker-local timestamp rendered from the UTC instant;
+- configured broker IANA timezone.
 
 ## DST safety
 
-Nonexistent and ambiguous broker wall-clock timestamps are rejected rather than guessed. This deliberately fails closed during DST transition ambiguity; it avoids silently shifting a candle by an hour. A later broker-specific sequence reconciliation may resolve repeated-hour data using additional authoritative metadata.
+A Unix epoch identifies one absolute instant and is not ambiguous at a DST fold. Therefore, MT5 epoch conversion must not reject valid UTC timestamps merely because their broker-local rendering occurs in a repeated or skipped wall-clock hour. Ambiguity exists only when converting a *naive local wall-clock value* to an instant; the adapter does not perform that conversion. `zoneinfo` handles broker-local display from UTC correctly.
 
 ## Point-in-time safety
 
 - A bar whose normalized open time is later than the adapter's UTC observation time is rejected.
 - `available_at_utc` is the actual UTC observation/ingestion time, never rewritten to satisfy a database constraint.
 - The database check `available_at_utc >= event_time_utc` remains mandatory.
-- Historical tests must cover winter, summer, DST gaps/folds, future bars, and provenance persistence.
-
+- The current forming candle (MT5 bar index 0) is excluded from historical ingestion; `copy_rates_from_pos` starts at index 1 and a second close-time check protects against inconsistent terminal responses.
+- Historical tests cover UTC epochs, winter/summer broker-local rendering, range-request UTC arguments, future bars, closed-candle selection and provenance persistence.
 
 ## Historical replay availability policy
 

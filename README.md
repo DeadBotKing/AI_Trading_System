@@ -89,7 +89,7 @@ Copy `.env.example` to `.env` only for local configuration. Do not put secrets i
 
 For a source-reconciled repository map, agent-by-agent implementation guidance, safety constraints, development workflow and handoff acceptance criteria, read [docs/DEVELOPER_BUILD_MANUAL.md](docs/DEVELOPER_BUILD_MANUAL.md). The milestone summary below is not a complete inventory of every module currently present; use the completion checklist and source-linked manual for task-level status.
 
-M0–M2 foundations are implemented. M3 includes a read-only MT5 adapter, exact DEMO identity verification, broker contract metadata, quotes, ranged bars, maximum-available-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, and an authenticated loopback-only GET API. M3 CI checks have passed; real broker/terminal validation remains operator-run on the target Windows 11 PC. The adapter exposes no order submission or modification method.
+M0–M2 foundations are implemented. M3 source scope includes a read-only MT5 adapter, exact DEMO identity verification, terminal/build diagnostics, broker contract metadata, quotes, UTC-correct ranged bars, closed-bar maximum-history discovery, bounded idempotent PostgreSQL history ingestion, coverage reporting, CSV export and an authenticated loopback-only GET API. The adapter exposes no order submission or modification method. The real broker/terminal commissioning and broker session-calendar evidence remain operator-run on the target Windows 11 PC.
 
 M4 is still in progress. Agent 2 has a quant-v5 implementation with point-in-time feature calculations, market-structure diagnostics and immutable feature/snapshot persistence. Agent 3 now has a TOML registry of free official RSS sources, allowlisted batch collection and a one-shot scheduler-friendly CLI; Forex Factory remains manual-reference-only pending permitted automated access. CI validates the current implemented scopes, but M4 is not complete: Agents 01–04 still require full acceptance-matrix reconciliation, and target-Windows MT5/local-model commissioning plus news-source approval remain open.
 
@@ -103,7 +103,7 @@ PostgreSQL is mandatory for v1; Redis and TimescaleDB are not required. Configur
 
 ## MT5 read-only bridge (M3)
 
-Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install -e ".[mt5]"`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER` and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password.
+Install the Windows-only MT5 Python package in the project virtual environment with `python -m pip install -e ".[mt5]"`. Open the MetaTrader 5 terminal and log in manually to the configured demo account. Set `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER`, `MT5_BROKER_TIMEZONE` (IANA display zone; default `Europe/Athens`) and, if needed, `MT5_TERMINAL_PATH` in the local `.env`; do not store the broker password.
 
 Run the connection and symbol check:
 

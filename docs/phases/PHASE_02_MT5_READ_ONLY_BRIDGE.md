@@ -2,36 +2,63 @@
 
 **Goal:** Reliably discover and ingest broker market data without any order capability.  
 **Dependencies:** Phases 00–01.  
-**Initial status:** PARTIAL — mocked CI coverage exists; target-terminal commissioning remains external.
+**Status:** SOURCE-LEVEL IMPLEMENTATION VERIFIED; TARGET-PC ACCEPTANCE BLOCKED pending operator-run Windows MT5 commissioning.  
+**Code scope:** terminal lifecycle and diagnostics, exact demo identity, broker metadata/quotes/bars, UTC provenance, closed-bar history, PostgreSQL ingestion, export and authenticated loopback GET API.
 
 ## Work packages
 
 ### 02.1 Terminal and account identity
-- [ ] Verify terminal discovery, initialization, shutdown, reconnect and restart behavior.
-- [ ] Positively identify the configured demo account and broker server.
-- [ ] Reject unknown, ambiguous or live account state.
-- [ ] Record target terminal/build, Python package version and broker identity evidence without secrets.
+
+- [x] Implement lazy MT5 package loading and explicit/automatic terminal initialization.
+- [x] Verify connection lifecycle: idempotent connect, account revalidation on reads, cleanup after initialization/read failure, retryable shutdown and explicit reconnect after close.
+- [x] Require exact configured demo login/server and positively identified DEMO account; reject unknown, contest, real, disconnected or mismatched identity.
+- [x] Keep `LIVE_TRADING_ENABLED=false`; allow read-only collection when the execution kill switch is active.
+- [x] Capture non-secret terminal executable/data paths, name/company, build, terminal version, Python package version, max-bars setting and broker timezone in `terminal_snapshot()` and doctor output.
+- [!] Verify the actual installed terminal path, build, package version, login and server on the operator's Windows 11 workstation.
 
 ### 02.2 Broker metadata and market data
-- [ ] Discover actual symbol names, suffixes, contract specifications and trading sessions.
-- [ ] Validate Bid/Ask, ticks, closed OHLC bars, spread and available volume fields.
-- [ ] Preserve broker time, receive time, UTC conversion and DST ambiguity handling.
-- [ ] Validate stale, duplicate, malformed, out-of-order and forming-candle behavior.
+
+- [x] Discover actual symbol names and retrieve broker contract metadata: currencies, contract size, point/digits, tick size/value, volume min/max/step, stop/freeze levels and trade mode.
+- [x] Validate positive Bid/Ask, `ask >= bid`, UTC event time, separate receive/availability time and source epoch provenance.
+- [x] Normalize MT5 Unix epochs directly to UTC; derive broker-local display time from the configured IANA zone without shifting the epoch.
+- [x] Request date-range bars with UTC-aware datetimes; normalize and sort OHLC data; reject duplicate/future timestamps and preserve quality flags for malformed OHLC/volume/spread.
+- [x] Exclude the current forming candle from both range reads and maximum-history reads. Maximum-history retrieval starts at MT5 bar index 1 and retains a close-time guard.
+- [x] Validate stale quotes, duplicates, gap candidates, malformed data, out-of-order batches and append-only correction/revision handling.
+- [~] Trading-session windows are not claimed: the official Python API does not document a stable weekday-session enumeration method. Do not infer sessions from `symbol_info.session_open/session_close` price fields; use an operator-approved external calendar before session-aware gap classification.
+- [!] Confirm actual Alpari symbol contract fields and broker-local display timezone against the live demo terminal.
 
 ### 02.3 History ingestion and read API
-- [ ] Verify maximum available history discovery and terminal/request limits per symbol/timeframe.
-- [ ] Verify bounded/idempotent PostgreSQL ingestion, transaction rollback and coverage reporting.
-- [ ] Verify authenticated loopback-only GET API and absence of order endpoints.
-- [ ] Verify export/replay preserves timestamps, volume, spread and quality flags.
+
+- [x] Discover bounded maximum history and report requested limit, terminal `maxbars`, returned count, oldest/newest timestamps and limit status.
+- [x] Fetch all requested symbol/timeframe pairs before persistence in Agent 01; validate batch envelopes before any write.
+- [x] Persist bounded, idempotent PostgreSQL bar revisions and instrument contract revisions; preserve tick volume, spread, real volume, source epochs, broker-local timestamps and quality flags.
+- [x] Keep broker/network calls outside caller-owned DB transactions; persist the multi-pair write phase in one savepoint and verify rollback behavior.
+- [x] Persist collection lifecycle audit events independently of the caller transaction, including committed/rolled-back outcomes.
+- [x] Export stored bars atomically to CSV, streaming rows and preserving timestamps, volume, spread, revisions and quality/provenance metadata.
+- [x] Provide bearer-authenticated loopback-only GET routes for account identity/metrics, terminal diagnostics, symbols, contract metadata, quote, history coverage and closed bars.
+- [x] Reject non-loopback binding, weak tokens and write methods; no order endpoint or order method exists in the read-only adapter.
 
 ### 02.4 Target-PC acceptance
-- [ ] Run read-only doctor against the actual Windows MT5 terminal.
-- [ ] Record discovered broker symbols and contract metadata.
-- [ ] Sync configured history and inspect coverage/gaps/limits.
-- [ ] Exercise reconnect, terminal restart, unavailable symbol and broker/network failure.
+
+- [!] Run read-only doctor against the actual Windows MT5 terminal and retain sanitized output.
+- [!] Record the three configured instruments' exact broker symbols and contract metadata.
+- [!] Sync configured history and inspect actual coverage, gaps, session-calendar caveats and terminal/request limits.
+- [!] Exercise terminal restart/reconnect, unavailable symbol, account switch, network/broker outage and shutdown recovery.
+- [!] Compare UTC epochs, broker-local display times, quotes and OHLC bars against the terminal UI and official API contract.
+- [!] Confirm the target API is loopback-only and no broker order/position/account state is modified.
+
+## Verification evidence
+
+- Source and tests: `app/adapters/mt5/client.py`, `app/adapters/mt5/read_api.py`, `app/services/broker_time.py`, `app/services/mt5_data_bridge.py`, `app/agents/agent_01_market_data/collector.py`, `scripts/mt5_common.py`, `scripts/mt5_readonly_doctor.py`, `scripts/mt5_history_sync.py`, `scripts/mt5_history_export.py`, `tests/test_mt5_read_only.py`, `tests/test_mt5_read_api.py`, `tests/test_mt5_execution.py`.
+- PostgreSQL append-only contract revisions and market-data/audit protections are covered by the dedicated PostgreSQL migration/integration job.
+- CI uses injected fake MT5 modules. It cannot prove a real broker connection, target terminal behavior, actual broker symbols/contracts, broker session schedules or history coverage.
+- Official UTC semantics: [copy_rates_range](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py), [copy_rates_from_pos](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesfrompos_py).
 
 ## Exit criteria
-Mocked tests and PostgreSQL integration pass; actual target terminal is verified as demo; history coverage is measured and reported; read-only boundary is confirmed by source/API tests and operator inspection.
+
+**Source-level exit:** code contracts, focused tests, PostgreSQL integration, API safety and documentation must all pass CI on the final commit.  
+**Full phase exit:** source-level exit plus every 02.4 target-PC item and operator review. Until target evidence is recorded, Phase 02 remains **BLOCKED/PARTIAL**, not complete.
 
 ## Safety gate
-This phase must remain strictly read-only. Do not add order_send, order modification or order-close behavior to Agent 01 or the read API.
+
+This phase remains strictly read-only. Do not add `order_send`, order modification, order close/cancel or any order endpoint to Agent 01 or the read API. The separate execution adapter remains behind its independent operator authorization gate.

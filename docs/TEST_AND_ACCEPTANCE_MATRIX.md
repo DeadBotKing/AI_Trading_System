@@ -34,7 +34,7 @@ This run does not publish test counts in the job summary shown here. Do not infe
 | Shared schemas, UTC and safety contracts | `app/domain/contracts.py`, `app/domain/enums.py`, `app/core/safety.py` | `tests/test_domain_contracts.py`, `tests/test_safety.py` | Review semantic units and compatibility for each schema change |
 | Database models, repositories, UoW | `app/data/models.py`, `repositories.py`, `unit_of_work.py`, `db.py` | `tests/test_repositories.py`, `tests/test_postgres_migrations.py` | Backup/restore on target database |
 | Point-in-time selection and snapshot integrity | `app/data/point_in_time.py`, `snapshots.py`, `quality.py` | `tests/test_point_in_time.py`, `tests/test_snapshot.py`, `tests/test_data_quality.py` | Independent leakage review against real historical datasets |
-| Agent 01 MT5 read-only data | `app/adapters/mt5/client.py`, `read_api.py`, `app/agents/agent_01_market_data/collector.py`, `app/services/mt5_data_bridge.py` | `tests/test_mt5_read_only.py`, `test_mt5_read_api.py`, relevant cases in `test_agents_m4.py` | Real Alpari demo terminal, reconnect/restart, symbol/timeframe and history-coverage report |
+| Agent 01 MT5 read-only data | `app/adapters/mt5/client.py`, `read_api.py`, `app/agents/agent_01_market_data/collector.py`, `app/services/mt5_data_bridge.py`, `app/services/broker_time.py` | `tests/test_mt5_read_only.py`, `tests/test_mt5_read_api.py`, relevant cases in `test_agents_m4.py` | Real Alpari demo terminal, exact symbols/contracts, UTC-vs-terminal comparison, reconnect/restart and history-coverage report; session-window calendar remains unavailable from a documented Python binding |
 | Agent 02 quant features | `app/agents/agent_02_quant_analysis/indicators.py`, `service.py` | `tests/test_quant_analysis_service.py`, `test_ichimoku_features.py`, `test_point_in_time.py` | Independent numerical review and target dataset replay |
 | Agent 03 news collection | `app/agents/agent_03_news_collector/`, `config/news_sources.toml` | `tests/test_agents_m4.py`, `test_agent_03_runner_fault_isolation.py`, PostgreSQL tests | Operator approval of each source's terms, rate limits and production use |
 | Agent 04 local news analysis | `app/agents/agent_04_news_intelligence/`, `app/adapters/llm/` | `tests/test_agents_m4.py`, `test_local_llm_provider.py`, `test_local_llm_factory.py` | Unsloth runtime health, model identity, Persian/English quality, latency, canonical symbol mapping and calibration |
@@ -65,8 +65,9 @@ This run does not publish test counts in the job summary shown here. Do not infe
 
 - [ ] Python environment installs from a clean checkout.
 - [ ] PostgreSQL service starts; migration and backup/restore are verified.
-- [ ] MT5 read-only doctor verifies exact demo identity.
-- [ ] Real broker symbol/timeframe/history coverage is measured.
+- [ ] MT5 read-only doctor verifies exact demo identity, terminal path/build and package version.
+- [ ] Real broker symbol/timeframe/history coverage and contract metadata are measured.
+- [ ] Broker UTC epoch handling is compared with terminal timestamps; broker-local time is display-only.
 - [ ] Local Unsloth endpoint and selected model identity are verified.
 - [ ] Model quality, response schema reliability, latency and resource consumption are benchmarked.
 - [ ] Dashboard login, CSRF, session expiry and loopback restriction are exercised in a real browser.

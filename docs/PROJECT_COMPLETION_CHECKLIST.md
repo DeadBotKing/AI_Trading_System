@@ -42,12 +42,12 @@ Do not change a task to complete merely because its heading or design is documen
 ## 1. Agents 01–04 — completion and acceptance
 
 ### 1.1 Agent 01 — Market Data Collector
-- [~] Audit MT5 connection lifecycle and terminal discovery.
+- [x] Audit MT5 connection lifecycle, explicit/automatic terminal initialization and terminal diagnostics; actual target path/build confirmation remains external.
 - [x] Audit account-mode and demo-identity verification.
 - [x] Audit broker symbol discovery and contract metadata.
 - [x] Audit Bid/Ask, ticks, OHLC bars, spread and available volume fields.
-- [~] Audit supported timeframe coverage and broker availability handling.
-- [~] Audit maximum available history retrieval and pagination/limits.
+- [x] Audit supported timeframe mapping, unsupported-timeframe failure and broker availability handling; actual broker availability remains target evidence.
+- [x] Audit bounded maximum available history, MT5 closed-bar index, terminal/request limits and coverage reporting; actual target history depth remains external.
 - [x] Audit source time, receive time, broker time and UTC provenance.
 - [x] Audit duplicate, gap, stale, malformed and out-of-order data handling.
 - [x] Audit append-only bar revisions and correction handling.
@@ -55,11 +55,11 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Audit transaction boundaries; broker/network calls must not run inside caller-owned DB transactions.
 - [x] Audit reconnect, timeout, retry and terminal-shutdown behavior.
 - [x] Audit metrics, structured logs and durable collection-run audit records.
-- [~] Run unit, integration, failure/restart and concurrency acceptance tests.
+- [x] Run mocked lifecycle/failure, ingestion, API and PostgreSQL acceptance tests; actual terminal restart/network recovery remains external.
 
 
 **Verified/partial evidence — 2026-12-27 (commit `a648cb0`, CI run [52075033569](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52075033569)):**
-- Verified demo identity/account-mode checks, read-only quote/OHLC contracts, tick-volume/spread fields, winter/summer broker-time normalization and DST gap/fold rejection.
+- Verified demo identity/account-mode checks, read-only quote/OHLC contracts, tick-volume/spread fields, UTC epoch normalization, broker-local winter/summer display conversion and DST-safe UTC instant handling.
 - Verified bounded terminal-history retrieval, live-candle exclusion, closed-bar append-only revisions, duplicate/gap/stale/malformed-data handling, and fetch-all-before-persist/transaction-boundary behavior.
 - Added `_validate_history_batch` at both fetch and persistence boundaries. It rejects mismatched broker symbol metadata, mismatched batch instrument/timeframe, mismatched bar identities, invalid limits, non-UTC timestamps, future-open-vs-availability timestamps, and non-chronological/duplicate rows before any DB write.
 - New tests: metadata-symbol mismatch, batch-envelope mismatch and bar-identity mismatch with zero database writes. Existing Agent 01 tests cover fetch failure/no partial persistence and pre-existing transaction fail-fast.
@@ -79,7 +79,7 @@ Do not change a task to complete merely because its heading or design is documen
 - Migration `0009_audit_append_only` installs a PostgreSQL trigger rejecting UPDATE/DELETE on `audit_events`. Tests cover start-audit fail-closed behavior, fetch and persistence failures, successful commit/rollback, staged-audit failure followed by caller commit/rollback, and a real PostgreSQL independent-session rollback.
 - CI run [52080895839](https://github.com/DeadBotKing/AI_Trading_System/actions/runs/52080895839), commit `e96144a4ad6f12d2ce8a428336c824eec2ecf53d`: each Windows Python version completed **425 passed, 12 skipped**; Ruff, strict mypy and dashboard JavaScript checks passed. PostgreSQL migration/integration completed **12 passed**.
 
-**Still open in 1.1:** target-terminal path discovery and actual broker reconnect/restart commissioning; full broker/timeframe availability and whether bounded history requires paging on the actual Alpari terminal; and real-terminal failure/restart acceptance. The audit ledger and caller outcome lifecycle are implemented and CI-verified, but CI uses mocked MT5 and does not commission the user's real terminal. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed.
+**Still open in 1.1:** target-terminal path/build/login verification and actual broker reconnect/restart commissioning; full broker/timeframe availability and actual Alpari history-depth coverage; broker session-window calendar (not exposed by a documented stable Python API); and real-terminal failure/restart acceptance. The audit ledger and caller outcome lifecycle are implemented and CI-verified, but CI uses mocked MT5 and does not commission the user's real terminal. The new `instrument_contract_revisions` table is the authoritative append-only observation history; `Instrument.contract_spec` remains a mutable current snapshot for compatibility. Legacy instruments are backfilled at migration time only (not retroactively at their original `effective_from_utc`), and their pre-migration contract-change history cannot be reconstructed.
 ### 1.2 Agent 02 — Quantitative Analysis
 - [x] Audit point-in-time input selection and closed-bar policy.
 - [x] Audit immutable dataset snapshots and content-hash verification.
@@ -180,16 +180,16 @@ Do not change a task to complete merely because its heading or design is documen
 **Still open:** full M4 acceptance-matrix reconciliation; actual target-Windows MT5 commissioning; real local-model quality/latency validation on target hardware; and operator approval of the source allowlist/terms. These are not proven by mocked provider tests or CI.
 
 ## 2. MT5 connection and target-environment commissioning
-- [~] Detect and validate the installed MT5 terminal path.
-- [~] Verify terminal startup, login state and connection health.
-- [~] Verify demo account identity and reject unknown/live account modes.
-- [~] Read account metadata, balance, equity, free margin and currency.
-- [~] Discover actual broker symbols; never assume broker suffixes.
-- [~] Discover contract size, digits, point, tick size/value, volume limits and trading sessions.
-- [~] Read Bid/Ask, spread and quote timestamps.
-- [~] Retrieve bars and available history for approved symbols/timeframes.
-- [!] Verify broker-server time semantics and UTC conversion against real terminal data.
-- [~] Verify reconnect behavior, terminal restart and stale-quote handling.
+- [x] Implement explicit/automatic terminal initialization and capture the actual terminal executable/data paths; target-path confirmation remains [!].
+- [x] Verify mocked terminal initialization, connection state and account identity lifecycle; target startup/login evidence remains [!].
+- [x] Verify exact demo identity and fail-closed rejection of unknown, contest, real and mismatched accounts.
+- [x] Read account identity plus balance, equity, margin, free margin, currency, leverage and floating P/L through read-only contracts.
+- [x] Enumerate actual broker symbols and use exact broker names; target symbol aliases/suffixes remain [!].
+- [~] Read contract size, digits, point, tick size/value, volume limits and stop/freeze levels. Weekday trading-session windows are not exposed by a documented stable Python binding and remain unresolved; do not infer them.
+- [x] Read validated positive Bid/Ask, derived spread and UTC tick event timestamp with separate receive/availability time.
+- [x] Retrieve bounded closed bars and report available history/terminal limits; actual target symbols, timeframes and depth remain [!].
+- [!] Compare the official UTC epoch contract and broker-local display against real terminal data. Code now treats MT5 epochs as UTC and never applies a second broker offset.
+- [x] Verify explicit reconnect/lifecycle and stale/future quote behavior with mocks; actual terminal restart and broker/network outage tests remain [!].
 - [x] Verify MT5 read-only mode cannot submit or modify orders.
 - [!] Run the documented operator commissioning procedure on the target Windows machine.
 - [!] Store sanitized commissioning evidence and record any broker-specific limitations.

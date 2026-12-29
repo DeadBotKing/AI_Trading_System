@@ -49,7 +49,7 @@ Do not install MetaTrader5 globally or into a different Python environment.
 3. Set `DATABASE_URL` to the local PostgreSQL database.
 4. For local LLM calls, configure `LOCAL_LLM_BASE_URL` and `LOCAL_LLM_MODEL`; optional `LOCAL_LLM_API_KEY`, `LOCAL_LLM_TIMEOUT_SECONDS` and `LOCAL_LLM_MAX_RESPONSE_BYTES` follow `app/core/settings.py`.
 5. `DATABASE_POOL_SIZE` (default 5, allowed 1–50) and `DATABASE_MAX_OVERFLOW` (default 5, allowed 0–100) are validated and applied by `app/data/db.py`.
-6. For MT5 read-only operations, set the expected demo login/server and terminal path only as required by the MT5 client configuration. The broker password stays inside the MT5 terminal; do not put it in `.env`.
+6. For MT5 read-only operations, set the expected demo login/server, optional terminal path and `MT5_BROKER_TIMEZONE` (IANA zone used only for broker-local display). MT5 Python epoch values are UTC and must not be shifted by this setting. The broker password stays inside the MT5 terminal; do not put it in `.env`.
 7. For the operator workspace, set `DASHBOARD_USERNAME`, a generated `DASHBOARD_PASSWORD_HASH`, and a random `DASHBOARD_SESSION_SECRET`. Keep `APP_HOST=127.0.0.1`.
 8. Keep `TRADING_MODE=demo` and `LIVE_TRADING_ENABLED=false`. Do not create a configuration that enables live execution.
 
@@ -114,7 +114,7 @@ The Ruff and mypy CI commands use explicit path scopes. A developer should still
 python -m scripts.mt5_readonly_doctor
 ~~~
 
-Expected successful output includes `status=connected`, `demo_identity_verified=true`, discovered broker symbols and `order_methods_available=false`.
+Expected successful output includes `status=connected`, `demo_identity_verified=true`, terminal executable/data paths, terminal build, package version, configured broker timezone, discovered broker symbols and `order_methods_available=false`.
 
 Probe history coverage for an actual discovered symbol:
 

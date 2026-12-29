@@ -102,3 +102,14 @@ Agents 05–10, Supervisor and dashboard source/tests exist, but their scope is 
 **Required before concurrent long-running worker activation:** add an attempt/owner fencing token checked atomically by completion and retry, lease heartbeat/renewal, and cooperative cancellation/worker supervision. Until then, the queue/scheduler are source-level infrastructure primitives only; do not use them to run concurrent external side effects.
 
 **Evidence:** `app/data/repositories.py`, `app/orchestration/scheduler.py`, `tests/test_postgres_migrations.py`; tracked as a later worker-host/integration acceptance gate.
+
+
+### B-19 — MT5 Python timestamps are UTC epochs; broker timezone is display-only
+
+**Correction:** The official MetaTrader5 Python API specifies that returned bar/tick timestamps are UTC and that date arguments should be UTC-aware. The earlier adapter policy reinterpreted epoch components as broker wall time, which could shift every event timestamp by the broker UTC offset and reject otherwise valid epochs during DST transitions. The adapter now converts Unix epochs directly to UTC, passes UTC-aware range bounds to MT5, and derives broker-local display values from the resulting UTC instant. `MT5_BROKER_TIMEZONE` is an explicit IANA display/provenance setting, not a timestamp offset.
+
+**Evidence:** `app/services/broker_time.py`, `app/adapters/mt5/client.py`, `tests/test_mt5_read_only.py`, `docs/MT5_TIME_POLICY.md`; official references: https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py and https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesfrompos_py.
+
+### B-20 — MT5 Python session-window enumeration is not a verified capability
+
+The official Python integration reference does not document a stable `symbol_info_session_trade`/weekday session-window API. Do not treat `symbol_info.session_open` or `session_close` price fields as time windows, and do not infer broker sessions from gaps in bars. Keep gap candidates advisory until a broker-approved session calendar or verified supported binding is available. Target terminal inspection must record this limitation explicitly.
