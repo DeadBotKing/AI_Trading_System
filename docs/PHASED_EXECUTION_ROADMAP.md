@@ -36,7 +36,7 @@
 | 1 | Core foundation and persistence | Contracts, safety core, configuration, PostgreSQL, migrations, audit and point-in-time data | VERIFIED COMPLETE — source-level gates passed; worker-host/target operations remain later-phase gates |
 | 2 | MT5 read-only data bridge | Demo identity, broker metadata, quotes, UTC-correct history ingestion, read-only API and target-terminal commissioning | SOURCE-LEVEL VERIFIED — target-PC commissioning and session-calendar evidence remain blocked |
 | 3 | Agents 01–04: market and news intelligence | Market data, quantitative features, news collection and news analysis | PARTIAL — full acceptance and external approvals remain |
-| 4 | Agents 05–06: forecasting and trading decisions | Forecasts, calibration, multi-timeframe consensus and abstention | IMPLEMENTED COMPONENTS — product-level evaluation remains |
+| 4 | Agents 05–06: forecasting and trading decisions | Forecasts, calibration, multi-timeframe consensus and abstention | SOURCE AUDIT RECORDED — product-level evaluation and Phase 03/05 dependencies remain open |
 | 5 | Agents 09–10: research and independent evaluation | Walk-forward replay, leakage prevention, cost model, research and candidate evaluation | SOURCE EXISTS — reconcile and complete acceptance |
 | 6 | Agent 08: deterministic portfolio risk | Sizing, exposure limits, approval tokens, daily baseline and kill controls | SOURCE EXISTS — risk acceptance gate remains |
 | 7 | Agent 07: MT5 demo execution | Demo-only order validation, submission, reconciliation and protective stops | NOT AUTHORIZED FOR ACTIVATION — operator gate required |
