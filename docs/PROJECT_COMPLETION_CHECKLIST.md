@@ -600,4 +600,4 @@ The following documentation artifacts are present on `main` and linked from `REA
 - [x] Include Phase 01 core settings, database, repository, scheduler and test scopes in CI Ruff/mypy gates.
 - [x] Update phase roadmap, database/schema references, architecture and operations runbook.
 
-**Explicitly not claimed by Phase 01:** background worker hosting, cooperative cancellation of already-running work, cross-agent scheduling/dependency graph, target-PC PostgreSQL backup/restore and MT5/Unsloth commissioning remain later-phase or operator acceptance tasks. A queue lease is a reclaim timeout, not a hard job execution deadline.
+**Explicitly not claimed by Phase 01:** background worker hosting, cooperative cancellation of already-running work, cross-agent scheduling/dependency graph, claim-attempt fencing/heartbeat before concurrent long-running workers, target-PC PostgreSQL backup/restore and MT5/Unsloth commissioning remain later-phase or operator acceptance tasks. A queue lease is a reclaim timeout, not a hard job execution deadline.

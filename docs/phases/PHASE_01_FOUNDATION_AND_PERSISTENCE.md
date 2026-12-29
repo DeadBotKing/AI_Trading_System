@@ -52,7 +52,7 @@
 The 17 Windows skips are PostgreSQL-only integration tests; those execute in the dedicated PostgreSQL job. The Windows pytest runs each emitted one non-blocking Starlette/httpx deprecation warning.
 
 ## Deferred and external evidence
-- The scheduler is a queue producer, not a worker daemon. The host loop, worker supervision, cooperative cancellation and cross-agent dependency orchestration remain in later orchestration/integration phases.
+- The scheduler is a queue producer, not a worker daemon. The host loop, worker supervision, cooperative cancellation and cross-agent dependency orchestration remain in later orchestration/integration phases. Before enabling concurrent long-running workers, add attempt/owner fencing to completion and retry plus lease heartbeat: the current lease permits stale-job reclamation but does not terminate the original worker or prove that a later completion still belongs to the current claim.
 - The CI PostgreSQL instance is disposable. Backup/restore against the operator's actual Windows PostgreSQL installation is still an operations acceptance task.
 - MT5 terminal commissioning, actual Unsloth model installation/quality, target-PC resource tests and all broker demo-account approvals remain separate target-environment gates.
 

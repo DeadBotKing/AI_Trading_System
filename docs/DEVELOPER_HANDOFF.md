@@ -72,7 +72,7 @@ Do not copy an old CI result forward as proof for a newer commit. For every hand
 
 ## First engineering priorities
 
-Phase 00 and Phase 01 are source-level complete. The next eligible engineering area is Phase 02 (MT5 read-only bridge), subject to explicit operator authorization. Remaining product gates include target-machine MT5 commissioning, Unsloth runtime/model quality, Agent 05/06 out-of-sample acceptance, Agent 08 risk acceptance, Agent 07 explicit activation gate, installer/updater and backup/restore acceptance.
+Phase 00 and Phase 01 are source-level complete. The next eligible engineering area is Phase 02 (MT5 read-only bridge), subject to explicit operator authorization. Remaining product gates include target-machine MT5 commissioning, Unsloth runtime/model quality, Agent 05/06 out-of-sample acceptance, Agent 08 risk acceptance, Agent 07 explicit activation gate, queue claim fencing/heartbeat before concurrent worker activation, installer/updater and backup/restore acceptance.
 
 ## How to report work
 

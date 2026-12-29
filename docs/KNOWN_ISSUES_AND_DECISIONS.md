@@ -93,3 +93,12 @@ Agents 05–10, Supervisor and dashboard source/tests exist, but their scope is 
 **Decision:** The v1 interval scheduler is an in-process queue producer backed by PostgreSQL. It coalesces missed intervals to the latest due slot and uses deterministic schedule/slot idempotency keys. It does not spawn a background thread or execute queued work. The host must register schedule definitions and invoke `run_due()`; worker supervision, cooperative cancellation, dependency graphs and dead-letter policy remain later orchestration/integration work. A claim lease enables stale-job reclamation but does not kill a stuck worker process.
 
 **Evidence:** `app/orchestration/scheduler.py`, `app/data/repositories.py`, `tests/test_scheduler.py`, `tests/test_postgres_migrations.py`, CI run 52453709172.
+
+
+### B-18 — Durable queue claim fencing before worker activation
+
+**Risk:** PostgreSQL `SKIP LOCKED` prevents two workers from claiming the same row while the first claim transaction holds the row lock. After the claim transaction commits and its lease expires, a second worker may reclaim the job even if the original process is still alive. The current `complete(job_id)` and `retry(job_id, ...)` methods do not yet require a claim-attempt/owner token, and the queue has no lease-heartbeat method. A stale worker could therefore race a reclaimed attempt.
+
+**Required before concurrent long-running worker activation:** add an attempt/owner fencing token checked atomically by completion and retry, lease heartbeat/renewal, and cooperative cancellation/worker supervision. Until then, the queue/scheduler are source-level infrastructure primitives only; do not use them to run concurrent external side effects.
+
+**Evidence:** `app/data/repositories.py`, `app/orchestration/scheduler.py`, `tests/test_postgres_migrations.py`; tracked as a later worker-host/integration acceptance gate.
