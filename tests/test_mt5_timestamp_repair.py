@@ -222,6 +222,7 @@ def test_legacy_mt5_repair_skips_rows_not_matching_the_old_policy() -> None:
         session.close()
         engine.dispose()
 
+
 def test_existing_corrected_tick_payload_is_accepted_and_old_key_is_superseded() -> None:
     engine, session = _session()
     now = datetime(2026, 2, 1, 0, 0, tzinfo=UTC)
