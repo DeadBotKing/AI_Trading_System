@@ -340,9 +340,7 @@ def test_timestamp_policy_rejects_mismatched_canonical_key_and_event_metadata() 
         session.add(row)
         session.commit()
 
-        report = reconcile_legacy_mt5_timestamps(
-            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
-        )
+        report = reconcile_legacy_mt5_timestamps(session, now_utc=datetime(2026, 2, 1, tzinfo=UTC))
 
         assert report.already_correct == 0
         assert report.skipped == 1
