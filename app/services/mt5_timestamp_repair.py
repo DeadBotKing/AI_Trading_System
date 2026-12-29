@@ -90,8 +90,9 @@ def _verified_utc_policy_record(
         if record.record_key != _canonical_record_key(record, event_time_utc):
             return False
         original_event_raw = metadata.get("original_event_time_utc")
-        original_event = datetime.fromisoformat(original_event_raw)
-        original_event = _utc(original_event)
+        if not isinstance(original_event_raw, str):
+            return False
+        original_event = _utc(datetime.fromisoformat(original_event_raw))
         source_key = metadata.get("timestamp_corrected_from_record_key")
         if source_key != _canonical_record_key(record, original_event):
             return False
@@ -102,6 +103,8 @@ def _verified_utc_policy_record(
     if corrected_key is not None and corrected_key != record.record_key:
         return False
     if corrected_event_raw is not None:
+        if not isinstance(corrected_event_raw, str):
+            return False
         try:
             if _utc(datetime.fromisoformat(corrected_event_raw)) != event_time_utc:
                 return False
