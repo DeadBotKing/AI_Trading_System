@@ -186,9 +186,7 @@ def reconcile_legacy_mt5_timestamps(
             .order_by(MarketRecord.revision_no.desc())
             .limit(1)
         )
-        if target is not None and (
-            target.source_metadata or {}
-        ).get("timestamp_superseded") is True:
+        if target is not None and (target.source_metadata or {}).get("timestamp_superseded") is True:
             skipped += 1
             continue
         if target is not None and not _same_payload(old, target):

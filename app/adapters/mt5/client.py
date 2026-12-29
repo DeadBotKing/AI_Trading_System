@@ -741,11 +741,9 @@ class Mt5ReadOnlyClient:
             if bar.open_time_utc + _TIMEFRAME_INTERVALS[timeframe] <= as_of_utc
         )
         terminal_closed_limit = max(0, terminal_limit - 1) if terminal_limit else None
-        effective_limit = (
-            min(max_bars, terminal_closed_limit)
-            if terminal_closed_limit is not None
-            else max_bars
-        )
+        effective_limit = max_bars
+        if terminal_closed_limit is not None:
+            effective_limit = min(max_bars, terminal_closed_limit)
         return HistoryBatch(
             instrument=symbol,
             timeframe=timeframe,

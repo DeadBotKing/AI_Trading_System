@@ -208,7 +208,6 @@ def config() -> DemoOnlyConfig:
     )
 
 
-
 def test_client_rejects_invalid_broker_timezone_at_construction() -> None:
     with pytest.raises(ValueError, match="MT5_BROKER_TIMEZONE"):
         Mt5ReadOnlyClient(config(), mt5_module=FakeMt5(), broker_timezone="Not/A_Real_Zone")
@@ -423,7 +422,6 @@ def test_client_exposes_no_order_submission_method() -> None:
     client = Mt5ReadOnlyClient(config(), mt5_module=FakeMt5())
     assert not hasattr(client, "order_send")
     assert not hasattr(client, "order_check")
-
 
 
 def test_range_history_excludes_current_forming_bar_and_uses_utc_request_times() -> None:

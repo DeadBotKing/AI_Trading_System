@@ -51,9 +51,13 @@ def market_records(
     timeframe: str | None = None,
     limit: int = 50,
 ) -> list[dict[str, Any]]:
-    statement = select(MarketRecord).where(active_market_record_key_filter()).order_by(
-        MarketRecord.available_at_utc.desc(),
-        MarketRecord.id.desc(),
+    statement = (
+        select(MarketRecord)
+        .where(active_market_record_key_filter())
+        .order_by(
+            MarketRecord.available_at_utc.desc(),
+            MarketRecord.id.desc(),
+        )
     )
     if instrument:
         statement = statement.where(MarketRecord.instrument == instrument.strip())

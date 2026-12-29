@@ -165,7 +165,6 @@ def test_read_api_requires_bearer_token_and_serves_get_only() -> None:
         mt5.close()
 
 
-
 def test_read_api_exposes_terminal_diagnostics_and_read_only_account_metrics() -> None:
     token = "v" * 40
     mt5 = client()
