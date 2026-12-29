@@ -106,9 +106,7 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         assert old_revisions[1].source_metadata["timestamp_superseded"] is True
         assert "MT5_LEGACY_TIMESTAMP_SUPERSEDED" in old_revisions[1].quality_flags
 
-        corrected_key = (
-            "mt5:EURUSD:M5:2026-01-01T00:00:00+00:00"
-        )
+        corrected_key = "mt5:EURUSD:M5:2026-01-01T00:00:00+00:00"
         corrected = session.scalar(
             select(MarketRecord).where(MarketRecord.record_key == corrected_key)
         )
