@@ -208,6 +208,12 @@ def config() -> DemoOnlyConfig:
     )
 
 
+
+def test_client_rejects_invalid_broker_timezone_at_construction() -> None:
+    with pytest.raises(ValueError, match="MT5_BROKER_TIMEZONE"):
+        Mt5ReadOnlyClient(config(), mt5_module=FakeMt5(), broker_timezone="Not/A_Real_Zone")
+
+
 def test_client_initialize_false_attempts_shutdown_and_keeps_retryable_cleanup() -> None:
     class InitializeFalseAndFlakyShutdown(FakeMt5):
         def initialize(self, **kwargs: object) -> bool:

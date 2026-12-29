@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from app.adapters.mt5.client import Mt5ReadOnlyClient
+from app.services.broker_time import DEFAULT_BROKER_TIMEZONE
 from app.core.safety import DemoOnlyConfig
 from app.domain.enums import TradeMode
 
@@ -62,4 +63,9 @@ def build_read_only_client() -> Mt5ReadOnlyClient:
         expected_demo_server=server,
     )
     terminal_path = os.getenv("MT5_TERMINAL_PATH", "").strip() or None
-    return Mt5ReadOnlyClient(config, terminal_path=terminal_path)
+    broker_timezone = os.getenv("MT5_BROKER_TIMEZONE", DEFAULT_BROKER_TIMEZONE).strip()
+    return Mt5ReadOnlyClient(
+        config,
+        terminal_path=terminal_path,
+        broker_timezone=broker_timezone,
+    )

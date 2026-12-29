@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from importlib import import_module
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.core.safety import AccountSnapshot, DemoOnlyConfig, DemoOnlyGuard
 from app.data.quality import validate_ohlc
@@ -242,6 +243,10 @@ class Mt5ReadOnlyClient:
         self._config = config
         self._mt5 = mt5_module
         self._terminal_path = terminal_path
+        try:
+            ZoneInfo(broker_timezone)
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"MT5_BROKER_TIMEZONE is not a valid IANA timezone: {broker_timezone}") from exc
         self._broker_timezone = broker_timezone
         self._connected = False
         self._initialized = False
