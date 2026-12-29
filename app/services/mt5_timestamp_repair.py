@@ -206,8 +206,7 @@ def reconcile_legacy_mt5_timestamps(
             skip("corrected_key_already_superseded")
             continue
         if target is not None and (
-            _utc(target.event_time_utc) != corrected_event
-            or not _same_payload(old, target)
+            _utc(target.event_time_utc) != corrected_event or not _same_payload(old, target)
         ):
             skip("corrected_key_payload_conflict")
             continue
