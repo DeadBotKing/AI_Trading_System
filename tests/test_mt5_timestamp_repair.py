@@ -332,7 +332,9 @@ def test_timestamp_policy_rejects_mismatched_canonical_key_and_event_metadata() 
                     f"mt5:{row.instrument}:{row.timeframe}:{original_event.isoformat()}"
                 ),
                 "original_event_time_utc": original_event.isoformat(),
-                "corrected_record_key": f"mt5:{row.instrument}:{row.timeframe}:{source_event.isoformat()}",
+                "corrected_record_key": (
+                    f"mt5:{row.instrument}:{row.timeframe}:{source_event.isoformat()}"
+                ),
                 "corrected_event_time_utc": "1999-01-01T00:00:00+00:00",
             }
         )
