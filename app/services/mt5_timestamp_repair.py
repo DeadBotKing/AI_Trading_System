@@ -226,9 +226,7 @@ def reconcile_legacy_mt5_timestamps(
                 }
             )
             if old.record_kind == "bar":
-                corrected_metadata["broker_open_time"] = (
-                    corrected_event.astimezone(zone).isoformat()
-                )
+                corrected_metadata["broker_open_time"] = corrected_event.astimezone(zone).isoformat()
                 corrected_metadata["bar_status"] = "closed"
             else:
                 corrected_metadata["broker_time"] = corrected_event.astimezone(zone).isoformat()

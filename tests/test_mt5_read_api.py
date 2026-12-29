@@ -180,9 +180,7 @@ def test_read_api_exposes_terminal_diagnostics_and_read_only_account_metrics() -
         assert terminal["build"] == 6416
         assert terminal["package_version"] == "5.0.test"
         assert terminal["terminal_version"] == [500, 6231, 0]
-        with urlopen(
-            Request(f"{base}/v1/account/metrics", headers=headers), timeout=3
-        ) as response:
+        with urlopen(Request(f"{base}/v1/account/metrics", headers=headers), timeout=3) as response:
             metrics = json.loads(response.read())
         assert metrics["login"] == 123456
         assert metrics["balance"] == "10000.0"

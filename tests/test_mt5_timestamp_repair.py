@@ -51,9 +51,7 @@ def _legacy_bar() -> MarketRecord:
 
 def _legacy_tick() -> MarketRecord:
     source_epoch_ms = int(datetime(2026, 1, 1, 0, 0, tzinfo=UTC).timestamp() * 1000)
-    broker_wall = datetime.fromtimestamp(source_epoch_ms / 1000.0, tz=UTC).replace(
-        tzinfo=None
-    )
+    broker_wall = datetime.fromtimestamp(source_epoch_ms / 1000.0, tz=UTC).replace(tzinfo=None)
     legacy_event = broker_wall.replace(tzinfo=ZoneInfo("Europe/Athens")).astimezone(UTC)
     return MarketRecord(
         record_key=f"mt5:EURUSD:tick:{legacy_event.isoformat()}",
