@@ -13,7 +13,6 @@ from app.data.point_in_time import PointInTimeDataService
 from app.domain.enums import Timeframe
 from app.services.mt5_data_bridge import export_bars_csv
 from app.services.mt5_timestamp_repair import reconcile_legacy_mt5_timestamps
-from scripts.run_forecast_cycle import latest_quote
 
 
 def _session() -> tuple[object, Session]:
@@ -181,6 +180,8 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
             corrected_key,
             corrected_tick_key,
         }
+
+        from scripts.run_forecast_cycle import latest_quote
 
         quote, quote_as_of = latest_quote(
             session,
