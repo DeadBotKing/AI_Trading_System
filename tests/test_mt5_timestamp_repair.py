@@ -328,6 +328,13 @@ def test_legacy_bar_series_repairs_shifted_key_collisions_without_losing_rows() 
         repaired = next(
             row for row in corrected_rows if row.record_key.startswith("mt5:utc-repair-v1:")
         )
+        assert repaired.open is not None
+        assert repaired.high is not None
+        assert repaired.low is not None
+        assert repaired.close is not None
+        assert repaired.volume is not None
+        assert repaired.tick_volume is not None
+        assert repaired.spread_points is not None
         repeated_bar = Mt5Bar(
             instrument=repaired.instrument,
             timeframe=Timeframe.M5,
