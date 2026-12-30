@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from app.dashboard.queries import market_records as dashboard_market_records
 from app.adapters.mt5.client import Mt5Bar
+from app.dashboard.queries import market_records as dashboard_market_records
 from app.data.models import Base, MarketRecord
 from app.data.point_in_time import PointInTimeDataService
 from app.domain.enums import Timeframe
