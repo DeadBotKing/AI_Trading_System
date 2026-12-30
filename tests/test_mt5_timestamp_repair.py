@@ -270,7 +270,9 @@ def test_legacy_daily_bar_without_explicit_closed_status_is_not_repaired() -> No
     try:
         row = _legacy_bar()
         row.timeframe = "D1"
-        row.record_key = f"mt5:{row.instrument}:D1:{row.event_time_utc.replace(tzinfo=UTC).isoformat()}"
+        row.record_key = (
+            f"mt5:{row.instrument}:D1:{row.event_time_utc.replace(tzinfo=UTC).isoformat()}"
+        )
         row.source_metadata.pop("bar_status")
         session.add(row)
         session.commit()
