@@ -55,11 +55,14 @@ The previous adapter release reinterpreted the UTC-shaped components of MT5 epoc
 
 The repair is append-only and idempotent:
 - Default mode is a dry run; it reports candidate rows and sample old/new timestamps without writing.
-- `--apply` appends corrected bar/tick rows with canonical UTC record keys and `available_at_utc` equal to repair time.
+- `--apply` appends corrected bar/tick rows with UTC event times and `available_at_utc` equal to repair time.
+- If a corrected canonical key is occupied by another row independently proven to be part of the same legacy shift, the corrected row uses a deterministic `mt5:utc-repair-v1:` key namespace. This prevents a shifted time series from colliding with itself while preserving the original rows.
 - It appends a new revision to each old logical key with `timestamp_superseded=true` and a supersession pointer.
-- Point-in-time queries, dashboard market-data queries, latest-quote reads and CSV export exclude every revision of a superseded key.
+- Point-in-time queries, dashboard market-data queries, latest-quote reads and CSV export exclude keys whose latest revision is a supersession marker.
+- A later fresh broker ingestion can reactivate a superseded canonical key by appending a newer non-superseded revision; older markers do not hide that new revision.
 - Original rows and revisions are never updated or deleted.
-- Rows that do not exactly match the old conversion algorithm, have invalid/missing provenance, or conflict with an existing corrected key are skipped for manual review.
+- Rows that do not exactly match the old conversion algorithm, have invalid/missing provenance, or conflict with a non-legacy corrected key are skipped for manual review.
+- A canonical destination occupied by another row is movable only when that destination row is independently proven to match the same legacy conversion; otherwise it remains a hard conflict.
 - The JSON report includes `candidates_by_kind` and `skipped_by_reason`, so operators can distinguish bars from ticks and see why each non-candidate was excluded.
 
 **Before applying:** take a PostgreSQL backup and inspect the dry-run output.
