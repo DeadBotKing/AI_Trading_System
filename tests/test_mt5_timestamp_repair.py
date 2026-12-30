@@ -5,10 +5,11 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from app.dashboard.queries import market_records as dashboard_market_records
+from app.adapters.mt5.client import Mt5Bar
 from app.data.models import Base, MarketRecord
 from app.data.point_in_time import PointInTimeDataService
 from app.domain.enums import Timeframe
-from app.services.mt5_data_bridge import export_bars_csv
+from app.services.mt5_data_bridge import export_bars_csv, persist_bars
 from app.services.mt5_timestamp_repair import reconcile_legacy_mt5_timestamps
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -323,6 +324,30 @@ def test_legacy_bar_series_repairs_shifted_key_collisions_without_losing_rows() 
         assert len(corrected_rows) == 49
         assert len({row.event_time_utc for row in corrected_rows}) == 49
         assert sum(row.record_key.startswith("mt5:utc-repair-v1:") for row in corrected_rows) == 25
+
+        repaired = next(
+            row for row in corrected_rows if row.record_key.startswith("mt5:utc-repair-v1:")
+        )
+        repeated_bar = Mt5Bar(
+            instrument=repaired.instrument,
+            timeframe=Timeframe.M5,
+            open_time_utc=repaired.event_time_utc.replace(tzinfo=UTC),
+            available_at_utc=now + timedelta(minutes=1),
+            open=repaired.open,
+            high=repaired.high,
+            low=repaired.low,
+            close=repaired.close,
+            tick_volume=repaired.tick_volume,
+            spread_points=repaired.spread_points,
+            real_volume=repaired.volume,
+            quality_flags=(),
+            source_time_epoch=int(repaired.source_metadata["source_time_epoch"]),
+            broker_open_time=None,
+            broker_timezone="Europe/Athens",
+        )
+        reingestion = persist_bars(session, [repeated_bar])
+        assert reingestion.duplicates == 1
+        assert reingestion.revised == 0
     finally:
         session.close()
         engine.dispose()
