@@ -203,6 +203,88 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         engine.dispose()
 
 
+def test_legacy_bar_without_status_uses_availability_as_close_evidence() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        source_event = datetime.fromtimestamp(row.source_metadata["source_time_epoch"], tz=UTC)
+        row.source_metadata.pop("bar_status")
+        row.available_at_utc = source_event + timedelta(minutes=5)
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.candidates == 1
+        assert report.skipped == 0
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_bar_without_status_before_close_is_not_repaired() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        source_event = datetime.fromtimestamp(row.source_metadata["source_time_epoch"], tz=UTC)
+        row.source_metadata.pop("bar_status")
+        row.available_at_utc = source_event + timedelta(minutes=4)
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.candidates == 0
+        assert report.skipped_by_reason == {"bar_not_proven_closed_or_invalid_timeframe": 1}
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_bar_forming_status_is_never_repaired() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        row.source_metadata["bar_status"] = "forming"
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.candidates == 0
+        assert report.skipped_by_reason == {"bar_not_proven_closed_or_invalid_timeframe": 1}
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_daily_bar_without_explicit_closed_status_is_not_repaired() -> None:
+    engine, session = _session()
+    try:
+        row = _legacy_bar()
+        row.timeframe = "D1"
+        row.record_key = f"mt5:{row.instrument}:D1:{row.event_time_utc.replace(tzinfo=UTC).isoformat()}"
+        row.source_metadata.pop("bar_status")
+        session.add(row)
+        session.commit()
+
+        report = reconcile_legacy_mt5_timestamps(
+            session, now_utc=datetime(2026, 2, 1, tzinfo=UTC)
+        )
+
+        assert report.candidates == 0
+        assert report.skipped_by_reason == {"bar_not_proven_closed_or_invalid_timeframe": 1}
+    finally:
+        session.close()
+        engine.dispose()
+
+
 def test_legacy_bar_series_repairs_shifted_key_collisions_without_losing_rows() -> None:
     engine, session = _session()
     now = datetime(2026, 2, 1, tzinfo=UTC)
