@@ -295,11 +295,9 @@ def persist_bars(
         for bar, canonical_key in zip(batch, keys, strict=True):
             repair_key = canonical_key.replace("mt5:", "mt5:utc-repair-v1:", 1)
             repaired_latest = latest_by_key.get(repair_key)
-            if (
-                repaired_latest is not None
-                and _utc_datetime(repaired_latest.event_time_utc) == bar.open_time_utc
-
-            ):
+            if repaired_latest is not None and _utc_datetime(
+                repaired_latest.event_time_utc
+            ) == bar.open_time_utc:
                 record_key = repair_key
             else:
                 record_key = canonical_key
