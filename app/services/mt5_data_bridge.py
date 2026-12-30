@@ -298,8 +298,7 @@ def persist_bars(
             if (
                 repaired_latest is not None
                 and _utc_datetime(repaired_latest.event_time_utc) == bar.open_time_utc
-                and (repaired_latest.source_metadata or {}).get("timestamp_policy")
-                == "mt5_utc_epoch_v1"
+
             ):
                 record_key = repair_key
             else:
@@ -336,6 +335,29 @@ def persist_bars(
                 revision_no = 1
                 revision_reason = "initial_ingest"
 
+            source_metadata = {
+                "source_time_epoch": bar.source_time_epoch,
+                "broker_open_time": (
+                    bar.broker_open_time.isoformat() if bar.broker_open_time else None
+                ),
+                "broker_timezone": bar.broker_timezone,
+                "bar_status": "closed",
+                "revision_reason": revision_reason,
+            }
+            if record_key.startswith("mt5:utc-repair-v1:") and latest is not None:
+                for provenance_key in (
+                    "timestamp_policy",
+                    "timestamp_correction",
+                    "timestamp_corrected_from_record_key",
+                    "corrected_record_key",
+                    "corrected_event_time_utc",
+                    "timestamp_corrected_at_utc",
+                    "original_event_time_utc",
+                    "original_available_at_utc",
+                ):
+                    if provenance_key in (latest.source_metadata or {}):
+                        source_metadata[provenance_key] = latest.source_metadata[provenance_key]
+
             values = {
                 "record_key": record_key,
                 "revision_no": revision_no,
@@ -353,15 +375,7 @@ def persist_bars(
                 "spread_points": bar.spread_points,
                 "source": "MetaTrader5",
                 "quality_flags": list(bar.quality_flags),
-                "source_metadata": {
-                    "source_time_epoch": bar.source_time_epoch,
-                    "broker_open_time": (
-                        bar.broker_open_time.isoformat() if bar.broker_open_time else None
-                    ),
-                    "broker_timezone": bar.broker_timezone,
-                    "bar_status": "closed",
-                    "revision_reason": revision_reason,
-                },
+                "source_metadata": source_metadata,
             }
             rows.append(values)
             row_revision_kinds[(record_key, revision_no)] = (
