@@ -24,9 +24,27 @@ _TIMEFRAME_LENGTHS = {
 
 
 def active_market_record_key_filter() -> ColumnElement[bool]:
-    """Exclude every revision of a logical key explicitly superseded by a repair."""
-    superseded_keys = select(MarketRecord.record_key).where(
-        MarketRecord.source_metadata["timestamp_superseded"].as_boolean().is_(True)
+    """Exclude keys whose latest revision is a supersession marker.
+
+    A later broker re-ingestion may legitimately reactivate a canonical key after
+    a historical repair; older supersession markers must not hide that new revision.
+    """
+    latest_revision = (
+        select(
+            MarketRecord.record_key,
+            func.max(MarketRecord.revision_no).label("revision_no"),
+        )
+        .group_by(MarketRecord.record_key)
+        .subquery()
+    )
+    superseded_keys = (
+        select(MarketRecord.record_key)
+        .join(
+            latest_revision,
+            (MarketRecord.record_key == latest_revision.c.record_key)
+            & (MarketRecord.revision_no == latest_revision.c.revision_no),
+        )
+        .where(MarketRecord.source_metadata["timestamp_superseded"].as_boolean().is_(True))
     )
     return MarketRecord.record_key.not_in(superseded_keys)
 
