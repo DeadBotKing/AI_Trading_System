@@ -94,7 +94,7 @@ def _repair_record_key(record: MarketRecord, event_time_utc: datetime) -> str:
     return canonical.replace("mt5:", "mt5:utc-repair-v1:", 1)
 
 
-def _is_legacy_candidate(record: MarketRecord) -> bool:
+def _is_legacy_candidate(record: MarketRecord, now_utc: datetime) -> bool:
     """Return whether a row is proven to carry the exact legacy wall-time conversion."""
     metadata = dict(record.source_metadata or {})
     if metadata.get("timestamp_superseded") is True:
@@ -110,6 +110,8 @@ def _is_legacy_candidate(record: MarketRecord) -> bool:
     if source_event is None or not isinstance(timezone_name, str) or not timezone_name:
         return False
     old_event = _utc(record.event_time_utc)
+    if old_event > now_utc or source_event > now_utc:
+        return False
     try:
         if record.record_key != _canonical_record_key(record, old_event):
             return False
@@ -262,7 +264,9 @@ def reconcile_legacy_mt5_timestamps(
 
     repository = MarketRepository(session)
     # Identify the complete proven legacy set before resolving corrected-key collisions.
-    legacy_candidate_keys = {row.record_key for row in rows if _is_legacy_candidate(row)}
+    legacy_candidate_keys = {
+        row.record_key for row in rows if _is_legacy_candidate(row, now)
+    }
 
     for old in rows:
         metadata = dict(old.source_metadata or {})
