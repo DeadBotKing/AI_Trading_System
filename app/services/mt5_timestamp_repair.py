@@ -61,6 +61,39 @@ def _canonical_record_key(record: MarketRecord, event_time_utc: datetime) -> str
     raise ValueError("unsupported MT5 record kind")
 
 
+def _repair_record_key(record: MarketRecord, event_time_utc: datetime) -> str:
+    """Build a collision-free key for a corrected record when its canonical key is occupied."""
+    canonical = _canonical_record_key(record, event_time_utc)
+    return canonical.replace("mt5:", "mt5:utc-repair-v1:", 1)
+
+
+def _is_legacy_candidate(record: MarketRecord) -> bool:
+    """Return whether a row is proven to carry the exact legacy wall-time conversion."""
+    metadata = dict(record.source_metadata or {})
+    if metadata.get("timestamp_superseded") is True:
+        return False
+    if metadata.get("timestamp_policy") == "mt5_utc_epoch_v1":
+        return False
+    if record.record_kind == "bar" and (
+        metadata.get("bar_status") != "closed" or not record.timeframe
+    ):
+        return False
+    if record.record_kind not in {"bar", "tick"}:
+        return False
+    source_event = _source_epoch_utc(record, metadata)
+    timezone_name = metadata.get("broker_timezone")
+    if source_event is None or not isinstance(timezone_name, str) or not timezone_name:
+        return False
+    old_event = _utc(record.event_time_utc)
+    try:
+        if record.record_key != _canonical_record_key(record, old_event):
+            return False
+    except ValueError:
+        return False
+    legacy_event = _legacy_wall_epoch_to_utc(source_event.timestamp(), timezone_name)
+    return legacy_event is not None and legacy_event == old_event and source_event != old_event
+
+
 def _source_epoch_utc(record: MarketRecord, metadata: dict[str, Any]) -> datetime | None:
     """Decode the immutable MT5 source epoch without trusting policy metadata."""
     field_name = "source_time_epoch" if record.record_kind == "bar" else "source_time_epoch_ms"
@@ -79,7 +112,7 @@ def _source_epoch_utc(record: MarketRecord, metadata: dict[str, Any]) -> datetim
 def _verified_utc_policy_record(
     record: MarketRecord, metadata: dict[str, Any], event_time_utc: datetime
 ) -> bool:
-    """Verify policy, source epoch, canonical key and correction provenance together."""
+    """Verify policy, source epoch, record key and correction provenance together."""
     if metadata.get("timestamp_policy") != "mt5_utc_epoch_v1":
         return False
     if metadata.get("timestamp_correction") != "legacy_broker_wall_time_reinterpretation":
@@ -87,7 +120,9 @@ def _verified_utc_policy_record(
     if _source_epoch_utc(record, metadata) != event_time_utc:
         return False
     try:
-        if record.record_key != _canonical_record_key(record, event_time_utc):
+        canonical_key = _canonical_record_key(record, event_time_utc)
+        repair_key = _repair_record_key(record, event_time_utc)
+        if record.record_key not in {canonical_key, repair_key}:
             return False
         original_event_raw = metadata.get("original_event_time_utc")
         if not isinstance(original_event_raw, str):
@@ -199,6 +234,10 @@ def reconcile_legacy_mt5_timestamps(
         skipped_by_reason[reason] = skipped_by_reason.get(reason, 0) + 1
 
     repository = MarketRepository(session)
+    # Identify the complete proven legacy set before resolving corrected-key collisions.
+    legacy_candidate_keys = {
+        row.record_key for row in rows if _is_legacy_candidate(row)
+    }
 
     for old in rows:
         metadata = dict(old.source_metadata or {})
@@ -266,20 +305,38 @@ def reconcile_legacy_mt5_timestamps(
             skip("future_timestamp")
             continue
 
-        corrected_key = _canonical_record_key(old, corrected_event)
-        target = session.scalar(
+        canonical_key = _canonical_record_key(old, corrected_event)
+        canonical_target = session.scalar(
             select(MarketRecord)
-            .where(MarketRecord.record_key == corrected_key)
+            .where(MarketRecord.record_key == canonical_key)
             .order_by(MarketRecord.revision_no.desc())
             .limit(1)
         )
-        target_is_superseded = (
-            target is not None
-            and (target.source_metadata or {}).get("timestamp_superseded") is True
-        )
-        if target_is_superseded:
+        if canonical_target is not None and (
+            canonical_target.source_metadata or {}
+        ).get("timestamp_superseded") is True:
             skip("corrected_key_already_superseded")
             continue
+
+        # A shifted candle may occupy the canonical destination key of another
+        # shifted candle. Preserve both by assigning the correction a versioned key.
+        target_is_legacy = (
+            canonical_target is not None
+            and canonical_target.record_key in legacy_candidate_keys
+        )
+        corrected_key = (
+            _repair_record_key(old, corrected_event) if target_is_legacy else canonical_key
+        )
+        target = (
+            session.scalar(
+                select(MarketRecord)
+                .where(MarketRecord.record_key == corrected_key)
+                .order_by(MarketRecord.revision_no.desc())
+                .limit(1)
+            )
+            if target_is_legacy
+            else canonical_target
+        )
         if target is not None and (
             _utc(target.event_time_utc) != corrected_event or not _same_payload(old, target)
         ):
