@@ -30,6 +30,11 @@ from app.domain.enums import Timeframe
 
 
 @dataclass(frozen=True, slots=True)
+def _utc_datetime(value: datetime) -> datetime:
+    """Normalize a persisted timestamp for comparison across DB dialects."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 class PersistenceResult:
     inserted: int
     duplicates: int
@@ -274,9 +279,10 @@ def persist_bars(
             f"mt5:{bar.instrument}:{bar.timeframe.value}:{bar.open_time_utc.isoformat()}"
             for bar in batch
         ]
+        repair_keys = [key.replace("mt5:", "mt5:utc-repair-v1:", 1) for key in keys]
         existing_rows = session.scalars(
             select(MarketRecord)
-            .where(MarketRecord.record_key.in_(set(keys)))
+            .where(MarketRecord.record_key.in_(set(keys + repair_keys)))
             .order_by(MarketRecord.revision_no)
         ).all()
         latest_by_key: dict[str, MarketRecord] = {}
@@ -286,7 +292,18 @@ def persist_bars(
         rows: list[dict[str, Any]] = []
         row_revision_kinds: dict[tuple[str, int], str] = {}
         seen_keys: set[str] = set()
-        for bar, record_key in zip(batch, keys, strict=True):
+        for bar, canonical_key in zip(batch, keys, strict=True):
+            repair_key = canonical_key.replace("mt5:", "mt5:utc-repair-v1:", 1)
+            repaired_latest = latest_by_key.get(repair_key)
+            if (
+                repaired_latest is not None
+                and _utc_datetime(repaired_latest.event_time_utc) == bar.open_time_utc
+                and (repaired_latest.source_metadata or {}).get("timestamp_policy")
+                == "mt5_utc_epoch_v1"
+            ):
+                record_key = repair_key
+            else:
+                record_key = canonical_key
             if record_key in seen_keys:
                 duplicates += 1
                 continue
