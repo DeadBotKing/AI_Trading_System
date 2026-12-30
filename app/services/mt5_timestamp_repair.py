@@ -264,9 +264,7 @@ def reconcile_legacy_mt5_timestamps(
 
     repository = MarketRepository(session)
     # Identify the complete proven legacy set before resolving corrected-key collisions.
-    legacy_candidate_keys = {
-        row.record_key for row in rows if _is_legacy_candidate(row, now)
-    }
+    legacy_candidate_keys = {row.record_key for row in rows if _is_legacy_candidate(row, now)}
 
     for old in rows:
         metadata = dict(old.source_metadata or {})
