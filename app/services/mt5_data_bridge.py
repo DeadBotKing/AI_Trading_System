@@ -302,14 +302,19 @@ def persist_bars(
                     and latest.tick_volume == bar.tick_volume
                     and latest.spread_points == bar.spread_points
                 )
-                already_marked_closed = (latest.source_metadata or {}).get("bar_status") == "closed"
-                if same_payload and already_marked_closed:
+                latest_metadata = dict(latest.source_metadata or {})
+                already_marked_closed = latest_metadata.get("bar_status") == "closed"
+                was_timestamp_superseded = latest_metadata.get("timestamp_superseded") is True
+                if same_payload and already_marked_closed and not was_timestamp_superseded:
                     duplicates += 1
                     continue
                 revision_no = latest.revision_no + 1
-                revision_reason = (
-                    "closed_bar_reconciliation" if same_payload else "broker_correction"
-                )
+                if was_timestamp_superseded:
+                    revision_reason = "post_timestamp_repair_reingest"
+                else:
+                    revision_reason = (
+                        "closed_bar_reconciliation" if same_payload else "broker_correction"
+                    )
             else:
                 revision_no = 1
                 revision_reason = "initial_ingest"
