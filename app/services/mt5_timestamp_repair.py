@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -61,6 +61,33 @@ def _canonical_record_key(record: MarketRecord, event_time_utc: datetime) -> str
     raise ValueError("unsupported MT5 record kind")
 
 
+_INTRADAY_BAR_INTERVALS = {
+    "M1": timedelta(minutes=1),
+    "M5": timedelta(minutes=5),
+    "M15": timedelta(minutes=15),
+    "M30": timedelta(minutes=30),
+    "H1": timedelta(hours=1),
+    "H4": timedelta(hours=4),
+}
+
+
+def _bar_is_proven_closed(
+    record: MarketRecord, metadata: dict[str, Any], source_event_utc: datetime
+) -> bool:
+    """Require explicit closure or a conservative intraday availability boundary."""
+    if record.record_kind != "bar" or not record.timeframe:
+        return False
+    status = metadata.get("bar_status")
+    if status == "closed":
+        return True
+    if status is not None:
+        return False
+    interval = _INTRADAY_BAR_INTERVALS.get(record.timeframe)
+    if interval is None:
+        return False
+    return _utc(record.available_at_utc) >= source_event_utc + interval
+
+
 def _repair_record_key(record: MarketRecord, event_time_utc: datetime) -> str:
     """Build a collision-free key for a corrected record when its canonical key is occupied."""
     canonical = _canonical_record_key(record, event_time_utc)
@@ -74,9 +101,7 @@ def _is_legacy_candidate(record: MarketRecord) -> bool:
         return False
     if metadata.get("timestamp_policy") == "mt5_utc_epoch_v1":
         return False
-    if record.record_kind == "bar" and (
-        metadata.get("bar_status") != "closed" or not record.timeframe
-    ):
+    if record.record_kind == "bar" and not record.timeframe:
         return False
     if record.record_kind not in {"bar", "tick"}:
         return False
@@ -89,6 +114,10 @@ def _is_legacy_candidate(record: MarketRecord) -> bool:
         if record.record_key != _canonical_record_key(record, old_event):
             return False
     except ValueError:
+        return False
+    if record.record_kind == "bar" and not _bar_is_proven_closed(
+        record, metadata, source_event
+    ):
         return False
     legacy_event = _legacy_wall_epoch_to_utc(source_event.timestamp(), timezone_name)
     return legacy_event is not None and legacy_event == old_event and source_event != old_event
@@ -252,7 +281,7 @@ def reconcile_legacy_mt5_timestamps(
                 skip("invalid_timestamp_policy_provenance")
             continue
         if old.record_kind == "bar":
-            if metadata.get("bar_status") != "closed" or not old.timeframe:
+            if not old.timeframe:
                 skip("bar_not_closed_or_missing_timeframe")
                 continue
         elif old.record_kind != "tick":
@@ -265,6 +294,11 @@ def reconcile_legacy_mt5_timestamps(
                 if old.record_kind == "bar"
                 else "tick_epoch_missing_or_invalid"
             )
+            continue
+        if old.record_kind == "bar" and not _bar_is_proven_closed(
+            old, metadata, source_event
+        ):
+            skip("bar_not_proven_closed_or_invalid_timeframe")
             continue
         timezone_name = metadata.get("broker_timezone")
         if not isinstance(timezone_name, str) or not timezone_name:
