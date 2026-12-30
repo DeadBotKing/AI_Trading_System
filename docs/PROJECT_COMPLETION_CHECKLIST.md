@@ -3,7 +3,7 @@
 **File:** `docs/PROJECT_COMPLETION_CHECKLIST.md`  
 **Purpose:** Detailed, persistent execution checklist for the complete product.  
 **Tracking branch:** `main` only. Do not create a development branch for checklist maintenance or implementation.  
-**Last source reconciliation:** 2026-12-29 against main code baseline 471fe3e9fb7e51f66dc71b25ae611e32b187d4a5; final documentation/CI update recorded separately below.  
+**Last documentation update:** 2026-12-30 — operator-run local Qwen target tests and Chronos-3 Small download status recorded. This does not constitute a full source reconciliation.  
 **Historical baseline commit:** a6beafe11f3bd40bb2e132d348857af7a62e87df (retained for audit history).  
 **Overall completion:** Not recalculated in this document. The previously quoted ~40% is an older engineering estimate, not a verified measurement.
 
@@ -159,6 +159,12 @@ Do not change a task to complete merely because its heading or design is documen
 
 **Still open in 1.4:** target-Windows local model runtime/health validation and model quality/latency benchmarking; canonical instrument-universe resolution; and calibration/acceptance thresholds for relevance, materiality, uncertainty and derived confidence. The semantic scores are currently explicitly uncalibrated. The transport cap and CI tests do not certify the selected model's analytical quality.
 
+**Target-machine evidence added — 2026-12-30:** see [Local Model Evaluation Record](LOCAL_MODEL_EVALUATION_2026-12-30.md).
+- Qwen2.5-Coder-14B Q4_K_M was served locally through the OpenAI-compatible API on the Windows 11 desktop. Health/model discovery, strict JSON/schema, controlled macroeconomic consistency, abstention and one paired Persian/English consistency test passed.
+- The controlled tests are preliminary prompt-level evidence only. They do not establish broad financial-news reasoning quality, evidence fidelity on real Agent 03 articles, calibrated confidence, instrument alias coverage or profitable signals.
+- One short CPU-only request measured 2.69 output tokens/s, 22.66 seconds for 61 output tokens, 8.20 GB peak private memory and 4.81 GB system-available RAM after the request. This is too slow for frequent/latency-sensitive news analysis and leaves limited RAM headroom.
+- **Disposition:** local serving and limited controlled behavior are demonstrated; target-model quality/runtime acceptance remains open. Do not mark Agent 04 or Phase 03 complete.
+
 ### 1.5 Cross-agent M4 acceptance
 - [x] Verify Agent 01 → Agent 02 end-to-end flow using persisted market data.
 - [x] Verify Agent 03 → Agent 04 end-to-end flow using persisted article revisions.
@@ -232,6 +238,7 @@ Do not change a task to complete merely because its heading or design is documen
 - [x] Define point-in-time training/inference data boundaries.
 - [x] Establish simple baseline forecasts for comparison.
 - [~] Evaluate candidate statistical and machine-learning models.
+- [~] Chronos-3 Small candidate downloaded by operator on 2026-12-30. **Download reported; local path, artifact integrity, license, runtime compatibility, model loading, latency/resource use and forecast quality are not yet verified.** Evaluate against naive/statistical baselines using the Phase 05 chronological walk-forward and sealed-holdout protocol; do not treat download/load success as forecasting acceptance.
 - [n] Evaluate deep-learning/LLM-assisted methods only where measurable benefit exists.
 - [x] Implement Ichimoku calculations with documented parameters and warm-up rules.
 - [~] Implement candlestick and market-structure features.
