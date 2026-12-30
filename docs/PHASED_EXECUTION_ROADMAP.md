@@ -72,6 +72,7 @@ Some work can be developed in parallel only when interfaces and safety boundarie
 - [Phase 01 — Core foundation and persistence](phases/PHASE_01_FOUNDATION_AND_PERSISTENCE.md)
 - [Phase 02 — MT5 read-only data bridge](phases/PHASE_02_MT5_READ_ONLY_BRIDGE.md)
 - [Phase 03 — Agents 01–04: market and news intelligence](phases/PHASE_03_AGENTS_01_04.md)
+- [Local Model Evaluation Record — 2026-12-30](LOCAL_MODEL_EVALUATION_2026-12-30.md)
 - [Phase 04 — Agents 05–06: forecasting and decisions](phases/PHASE_04_FORECASTING_AND_DECISIONS.md)
 - [Phase 05 — Agents 09–10: research and evaluation](phases/PHASE_05_RESEARCH_AND_EVALUATION.md)
 - [Phase 06 — Agent 08: deterministic portfolio risk](phases/PHASE_06_PORTFOLIO_RISK.md)
