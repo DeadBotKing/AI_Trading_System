@@ -115,9 +115,7 @@ def _is_legacy_candidate(record: MarketRecord) -> bool:
             return False
     except ValueError:
         return False
-    if record.record_kind == "bar" and not _bar_is_proven_closed(
-        record, metadata, source_event
-    ):
+    if record.record_kind == "bar" and not _bar_is_proven_closed(record, metadata, source_event):
         return False
     legacy_event = _legacy_wall_epoch_to_utc(source_event.timestamp(), timezone_name)
     return legacy_event is not None and legacy_event == old_event and source_event != old_event
@@ -264,9 +262,7 @@ def reconcile_legacy_mt5_timestamps(
 
     repository = MarketRepository(session)
     # Identify the complete proven legacy set before resolving corrected-key collisions.
-    legacy_candidate_keys = {
-        row.record_key for row in rows if _is_legacy_candidate(row)
-    }
+    legacy_candidate_keys = {row.record_key for row in rows if _is_legacy_candidate(row)}
 
     for old in rows:
         metadata = dict(old.source_metadata or {})
@@ -295,9 +291,7 @@ def reconcile_legacy_mt5_timestamps(
                 else "tick_epoch_missing_or_invalid"
             )
             continue
-        if old.record_kind == "bar" and not _bar_is_proven_closed(
-            old, metadata, source_event
-        ):
+        if old.record_kind == "bar" and not _bar_is_proven_closed(old, metadata, source_event):
             skip("bar_not_proven_closed_or_invalid_timeframe")
             continue
         timezone_name = metadata.get("broker_timezone")
@@ -346,17 +340,17 @@ def reconcile_legacy_mt5_timestamps(
             .order_by(MarketRecord.revision_no.desc())
             .limit(1)
         )
-        if canonical_target is not None and (
-            canonical_target.source_metadata or {}
-        ).get("timestamp_superseded") is True:
+        if (
+            canonical_target is not None
+            and (canonical_target.source_metadata or {}).get("timestamp_superseded") is True
+        ):
             skip("corrected_key_already_superseded")
             continue
 
         # A shifted candle may occupy the canonical destination key of another
         # shifted candle. Preserve both by assigning the correction a versioned key.
         target_is_legacy = (
-            canonical_target is not None
-            and canonical_target.record_key in legacy_candidate_keys
+            canonical_target is not None and canonical_target.record_key in legacy_candidate_keys
         )
         corrected_key = (
             _repair_record_key(old, corrected_event) if target_is_legacy else canonical_key
