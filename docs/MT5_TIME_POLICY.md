@@ -63,6 +63,7 @@ The repair is append-only and idempotent:
 - Original rows and revisions are never updated or deleted.
 - Rows that do not exactly match the old conversion algorithm, have invalid/missing provenance, or conflict with a non-legacy corrected key are skipped for manual review.
 - A canonical destination occupied by another row is movable only when that destination row is independently proven to match the same legacy conversion; otherwise it remains a hard conflict.
+- For legacy bars without an explicit `bar_status`, only intraday timeframes with sufficient `available_at_utc` evidence (at or after source open plus the timeframe interval) are eligible. Forming/unknown statuses are rejected; D1/W1 require explicit closure because nominal durations are not session-safe.
 - The JSON report includes `candidates_by_kind` and `skipped_by_reason`, so operators can distinguish bars from ticks and see why each non-candidate was excluded.
 
 **Before applying:** take a PostgreSQL backup and inspect the dry-run output.
