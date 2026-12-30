@@ -20,8 +20,10 @@ def _session() -> tuple[object, Session]:
     return engine, Session(engine)
 
 
-def _legacy_bar() -> MarketRecord:
-    source_epoch = int(datetime(2026, 1, 1, 0, 0, tzinfo=UTC).timestamp())
+def _legacy_bar(
+    *, source_epoch: int | None = None, open_price: Decimal = Decimal("1.1")
+) -> MarketRecord:
+    source_epoch = source_epoch or int(datetime(2026, 1, 1, 0, 0, tzinfo=UTC).timestamp())
     broker_wall = datetime.fromtimestamp(source_epoch, tz=UTC).replace(tzinfo=None)
     legacy_event = broker_wall.replace(tzinfo=ZoneInfo("Europe/Athens")).astimezone(UTC)
     return MarketRecord(
@@ -32,10 +34,10 @@ def _legacy_bar() -> MarketRecord:
         timeframe="M5",
         event_time_utc=legacy_event,
         available_at_utc=datetime(2026, 1, 2, 0, 0, tzinfo=UTC),
-        open=Decimal("1.1"),
-        high=Decimal("1.2"),
-        low=Decimal("1.0"),
-        close=Decimal("1.15"),
+        open=open_price,
+        high=open_price + Decimal("0.1"),
+        low=open_price - Decimal("0.1"),
+        close=open_price + Decimal("0.05"),
         volume=Decimal("0"),
         tick_volume=100,
         spread_points=2,
@@ -196,6 +198,49 @@ def test_legacy_mt5_repair_is_dry_run_by_default_and_append_only(tmp_path) -> No
         assert repeated.already_superseded == 2
         assert repeated.already_correct == 2
         assert len(session.scalars(select(MarketRecord)).all()) == 6
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_legacy_bar_series_repairs_shifted_key_collisions_without_losing_rows() -> None:
+    engine, session = _session()
+    now = datetime(2026, 2, 1, tzinfo=UTC)
+    base_epoch = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp())
+    try:
+        # A four-hour sequence shifted back by the old UTC+2 reinterpretation.
+        # The first half's corrected canonical keys are occupied by the second
+        # half's legacy keys; all rows are independently proven legacy records.
+        legacy_rows = [
+            _legacy_bar(
+                source_epoch=base_epoch + index * 300,
+                open_price=Decimal("1.1") + Decimal(index) / Decimal("10000"),
+            )
+            for index in range(49)
+        ]
+        session.add_all(legacy_rows)
+        session.commit()
+
+        dry_run = reconcile_legacy_mt5_timestamps(session, now_utc=now)
+        assert dry_run.applied is False
+        assert dry_run.candidates == 49
+        assert dry_run.skipped == 0
+
+        applied = reconcile_legacy_mt5_timestamps(session, apply=True, now_utc=now)
+        session.commit()
+        assert applied.candidates == 49
+        assert applied.corrected_records == 49
+        assert applied.superseded_records == 49
+        assert applied.skipped == 0
+
+        corrected_rows = PointInTimeDataService(session).market_records(
+            as_of_utc=now + timedelta(seconds=1),
+            instrument="EURUSD",
+            timeframe="M5",
+        )
+        assert len(corrected_rows) == 49
+        assert len({row.event_time_utc for row in corrected_rows}) == 49
+        assert sum(row.record_key.startswith("mt5:utc-repair-v1:") for row in corrected_rows) == 25
     finally:
         session.close()
         engine.dispose()
