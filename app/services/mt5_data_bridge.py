@@ -29,12 +29,12 @@ from app.domain.contracts import MarketQuote
 from app.domain.enums import Timeframe
 
 
-@dataclass(frozen=True, slots=True)
 def _utc_datetime(value: datetime) -> datetime:
     """Normalize a persisted timestamp for comparison across DB dialects."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
+@dataclass(frozen=True, slots=True)
 class PersistenceResult:
     inserted: int
     duplicates: int
