@@ -3,6 +3,7 @@ param(
     [string]$ModelPath = "E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf",
     [string]$LlamaCliPath = "E:\AISoftware\llama.cpp\llama-cli.exe",
     [string]$CasesPath = "tests\model_quality\numeric_tests.json",
+    [string]$GrammarPath = "tests\model_quality\numeric_response.gbnf",
     [string]$OutputDir = "reports\model_benchmarks",
     [int]$RunsPerCase = 1,
     [int]$Threads = 8,
@@ -15,7 +16,9 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not [IO.Path]::IsPathRooted($CasesPath)) { $CasesPath = Join-Path $root $CasesPath }
 if (-not [IO.Path]::IsPathRooted($OutputDir)) { $OutputDir = Join-Path $root $OutputDir }
 
-foreach ($path in @($ModelPath, $LlamaCliPath, $CasesPath)) {
+if (-not [IO.Path]::IsPathRooted($GrammarPath)) { $GrammarPath = Join-Path $root $GrammarPath }
+
+foreach ($path in @($ModelPath, $LlamaCliPath, $CasesPath, $GrammarPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "File not found: $path" }
 }
 if ($RunsPerCase -lt 1 -or $Threads -lt 1) { throw "RunsPerCase and Threads must be positive." }
@@ -41,11 +44,11 @@ $results = [System.Collections.Generic.List[object]]::new()
 
 foreach ($case in $cases) {
     for ($run = 1; $run -le $RunsPerCase; $run++) {
-        $prompt = "<start_of_turn>user`nYou are a strict financial data validation engine. Use only supplied values. Return exactly one JSON object, without Markdown fences or prose.`n$($case.prompt)`n<end_of_turn>`n<start_of_turn>model`n"
+        $prompt = "<start_of_turn>user`nYou are a strict financial data validation engine. Compare the supplied decimal values directly and exactly. Do not infer values from trend names. Return only the requested JSON object. The output format is constrained; focus on selecting the correct comparisons and ordering labels.`n$($case.prompt)`n<end_of_turn>`n<start_of_turn>model`n"
         $safeCaseId = [regex]::Replace([string]$case.id, '[^A-Za-z0-9_-]', '_')
         $log = Join-Path $OutputDir ("{0}_{1}_run{2}.log" -f $stamp, $safeCaseId, $run)
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        $output = & $LlamaCliPath -m $ModelPath -p $prompt -n $MaxTokens -c $Context -t $Threads -tb $Threads -b 128 -ub 64 -ngl 0 --single-turn 2>&1 | Out-String
+        $output = & $LlamaCliPath -m $ModelPath -p $prompt -n $MaxTokens -c $Context -t $Threads -tb $Threads -b 128 -ub 64 -ngl 0 --temp 0 --seed 42 --grammar-file $GrammarPath --single-turn 2>&1 | Out-String
         $exitCode = $LASTEXITCODE
         $sw.Stop()
         [IO.File]::WriteAllText($log, $output, [Text.UTF8Encoding]::new($false))
