@@ -1,0 +1,83 @@
+[CmdletBinding()]
+param(
+    [string]$ModelPath = "E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf",
+    [string]$LlamaCliPath = "E:\AISoftware\llama.cpp\llama-cli.exe",
+    [string]$CasesPath = "tests\model_quality\news_tests.json",
+    [string]$GrammarPath = "tests\model_quality\news_response.gbnf",
+    [string]$OutputDir = "reports\model_benchmarks",
+    [int]$RunsPerCase = 2,
+    [int]$Threads = 8,
+    [int]$Context = 2048,
+    [int]$MaxTokens = 180
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+foreach ($name in @("CasesPath","GrammarPath","OutputDir")) {
+    $value = Get-Variable -Name $name -ValueOnly
+    if (-not [IO.Path]::IsPathRooted($value)) { Set-Variable -Name $name -Value (Join-Path $root $value) }
+}
+foreach ($path in @($ModelPath,$LlamaCliPath,$CasesPath,$GrammarPath)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "File not found: $path" }
+}
+if ($RunsPerCase -lt 1 -or $Threads -lt 1) { throw "RunsPerCase and Threads must be positive." }
+New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+$parsed = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $CasesPath -Raw) -ErrorAction Stop
+$cases = [System.Collections.Generic.List[object]]::new()
+foreach ($item in $parsed) { if ($null -eq $item -or [string]::IsNullOrWhiteSpace([string]$item.id)) { throw "Every case needs an id." }; $cases.Add($item) }
+if ($cases.Count -eq 0) { throw "No news cases found." }
+$stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$results = [System.Collections.Generic.List[object]]::new()
+$required = @("event_category","directional_bias","affected_assets","evidence_status","confidence","mentions_unprovided_numbers")
+foreach ($case in $cases) {
+    for ($run = 1; $run -le $RunsPerCase; $run++) {
+        $prompt = "<start_of_turn>user`nYou are an English-language financial news classification assistant. Use only the supplied news text. Do not add facts, dates, figures, sources, or causal claims that are not stated. Directional bias means the likely directional pressure suggested by this item for the listed instrument, not a trade recommendation. If evidence is unverified or insufficient, use insufficient_evidence and low confidence. Do not infer certainty from rumors. Return only the required JSON object.`nNews: $($case.news)`nReturn keys: event_category, directional_bias, affected_assets, evidence_status, confidence, mentions_unprovided_numbers. Use only values allowed by the output grammar. Set mentions_unprovided_numbers to true only if your response introduces a numeric figure absent from the news text.`n<end_of_turn>`n<start_of_turn>model`n"
+        $safeId = [regex]::Replace([string]$case.id,'[^A-Za-z0-9_-]','_')
+        $log = Join-Path $OutputDir ("{0}_{1}_run{2}.log" -f $stamp,$safeId,$run)
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $output = & $LlamaCliPath -m $ModelPath -p $prompt -n $MaxTokens -c $Context -t $Threads -tb $Threads -b 128 -ub 64 -ngl 0 --temp 0 --seed 42 --grammar-file $GrammarPath --single-turn 2>&1 | Out-String
+        $exitCode = $LASTEXITCODE; $sw.Stop()
+        [IO.File]::WriteAllText($log,$output,[Text.UTF8Encoding]::new($false))
+        $modelMatch = [regex]::Match($output,'(?s)<start_of_turn>model\s*(.*?)\s*\[ Prompt:')
+        if ($modelMatch.Success) { $modelText = $modelMatch.Groups[1].Value.Trim() } else {
+            $jsonMatch = [regex]::Match($output,'(?s)(\{\s*"event_category".*?\})\s*\[ Prompt:')
+            $modelText = if ($jsonMatch.Success) { $jsonMatch.Groups[1].Value.Trim() } else { "" }
+        }
+        $candidateMatch = [regex]::Match($modelText,'(?s)^\s*(\{.*\})\s*$')
+        $candidate = if ($candidateMatch.Success) { $candidateMatch.Groups[1].Value.Trim() } else { "" }
+        $jsonOk = $false; $schemaOk = $false; $semanticOk = $false; $rawJsonOnly = $false; $failed = @()
+        if ($candidate) {
+            try {
+                $actual = ConvertFrom-Json -InputObject $candidate -ErrorAction Stop
+                $jsonOk = ($null -ne $actual -and $actual -isnot [array])
+                if ($jsonOk) {
+                    $keys = @($actual.PSObject.Properties.Name)
+                    $schemaOk = (@($required | Where-Object { $_ -notin $keys }).Count -eq 0 -and @($keys | Where-Object { $_ -notin $required }).Count -eq 0)
+                    foreach ($k in @("event_category","directional_bias","evidence_status","confidence")) { if ($actual.$k -isnot [string]) { $schemaOk = $false } }
+                    if ($actual.affected_assets -isnot [array] -or $actual.mentions_unprovided_numbers -isnot [bool]) { $schemaOk = $false }
+                    $rawJsonOnly = ($modelText -ceq $candidate)
+                    foreach ($k in $required) {
+                        $a = if ($k -eq "affected_assets") { @($actual.$k) -join "|" } else { [string]$actual.$k }
+                        $e = if ($k -eq "affected_assets") { @($case.expected.$k) -join "|" } else { [string]$case.expected.$k }
+                        if ($a -cne $e) { $failed += $k }
+                    }
+                    $semanticOk = ($failed.Count -eq 0)
+                }
+            } catch { $jsonOk = $false }
+        }
+        $perf = [regex]::Match($output,"Prompt:\s*([0-9.]+)\s*t/s\s*\|\s*Generation:\s*([0-9.]+)\s*t/s")
+        $promptTps = $null; $generationTps = $null
+        if ($perf.Success) { $promptTps = [double]::Parse($perf.Groups[1].Value,[Globalization.CultureInfo]::InvariantCulture); $generationTps = [double]::Parse($perf.Groups[2].Value,[Globalization.CultureInfo]::InvariantCulture) }
+        $fullPass = ($exitCode -eq 0 -and $jsonOk -and $schemaOk -and $semanticOk -and $rawJsonOnly)
+        $results.Add([pscustomobject]@{case_id=$case.id;run=$run;exit_code=$exitCode;json_valid=$jsonOk;schema_valid=$schemaOk;semantic_match=$semanticOk;raw_json_only=$rawJsonOnly;full_pass=$fullPass;failed_fields=($failed -join ";");prompt_tps=$promptTps;generation_tps=$generationTps;wall_seconds=[math]::Round($sw.Elapsed.TotalSeconds,3);log=$log})
+        Write-Host ("{0} #{1}: JSON={2}; schema={3}; semantic={4}; raw_json={5}; generation={6} tok/s" -f $case.id,$run,$jsonOk,$schemaOk,$semanticOk,$rawJsonOnly,$generationTps)
+    }
+}
+$csv = Join-Path $OutputDir ("news_benchmark_" + $stamp + ".csv")
+$results | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
+$passed = @($results | Where-Object full_pass).Count
+Write-Host "`nRuns: $($results.Count); full passes: $passed/$($results.Count)"
+foreach ($field in @("json_valid","schema_valid","semantic_match","raw_json_only")) { Write-Host ("{0}: {1}/{2}" -f $field,@($results | Where-Object { $_.$field }).Count,$results.Count) }
+$measured = @($results | Where-Object { $null -ne $_.generation_tps })
+if ($measured.Count) { Write-Host ("Mean prompt: {0:N2} tok/s; mean generation: {1:N2} tok/s" -f (($measured | Measure-Object prompt_tps -Average).Average),(($measured | Measure-Object generation_tps -Average).Average)) }
+Write-Host "CSV: $csv"
+if ($passed -ne $results.Count) { exit 2 }
