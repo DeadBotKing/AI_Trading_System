@@ -1,9 +1,8 @@
-root ::= ws "{" ws "\"event_category\"" ws ":" ws eventcategory ws "," ws "\"directional_bias\"" ws ":" ws directionalbias ws "," ws "\"affected_assets\"" ws ":" ws "[" ws assetlist ws "]" ws "," ws "\"evidence_status\"" ws ":" ws evidencestatus ws "," ws "\"confidence\"" ws ":" ws confidencelevel ws "," ws "\"mentions_unprovided_numbers\"" ws ":" ws boolean ws "}" ws
+root ::= ws "{" ws "\"event_category\"" ws ":" ws eventcategory ws "," ws "\"directional_bias\"" ws ":" ws directionalbias ws "," ws "\"affected_assets\"" ws ":" ws "[" ws assetlist ws "]" ws "," ws "\"evidence_status\"" ws ":" ws evidencestatus ws "," ws "\"confidence\"" ws ":" ws confidencelevel "}" ws
 eventcategory ::= "\"monetary_policy\"" | "\"inflation_data\"" | "\"institutional_flow\"" | "\"market_rumor\"" | "\"other\""
 directionalbias ::= "\"bullish\"" | "\"bearish\"" | "\"neutral\"" | "\"mixed\"" | "\"insufficient_evidence\""
 assetlist ::= assetvalue
 assetvalue ::= "\"EURUSD\"" | "\"XAUUSD\"" | "\"BTCUSD\""
 evidencestatus ::= "\"confirmed\"" | "\"unverified\""
 confidencelevel ::= "\"high\"" | "\"medium\"" | "\"low\""
-boolean ::= "true" | "false"
 ws ::= [ \t\n\r]*
