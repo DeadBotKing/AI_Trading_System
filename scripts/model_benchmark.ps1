@@ -63,9 +63,18 @@ foreach ($case in $cases) {
         $actualObject = $null
         $candidate = $null
 
-        # Isolate only the model turn; ignore llama.cpp startup banner and perf footer.
+        # Isolate model output while ignoring llama.cpp's startup banner and perf footer.
+        # llama-cli build b13793 prints the user prompt but may omit the model-turn marker.
         $modelMatch = [regex]::Match($output, '(?s)<start_of_turn>model\s*(.*?)\s*\[ Prompt:')
-        $modelText = if ($modelMatch.Success) { $modelMatch.Groups[1].Value.Trim() } else { "" }
+        if ($modelMatch.Success) {
+            $modelText = $modelMatch.Groups[1].Value.Trim()
+        } else {
+            $jsonResponseMatch = [regex]::Match(
+                $output,
+                '(?s)(\{\s*"price_vs_ema50".*?\})\s*\[ Prompt:'
+            )
+            $modelText = if ($jsonResponseMatch.Success) { $jsonResponseMatch.Groups[1].Value.Trim() } else { "" }
+        }
 
         # Accept a fenced JSON object for parsing, but score raw_json_only separately.
         $fenced = [regex]::Match($modelText, '(?s)^\s*```(?:json)?\s*(\{.*?\})\s*```\s*$')
