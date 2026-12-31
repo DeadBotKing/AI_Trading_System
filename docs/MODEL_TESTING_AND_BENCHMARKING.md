@@ -1,32 +1,56 @@
 # Local model test and benchmark harness
 
 ## Purpose
-Run repeatable llama.cpp checks for local model output correctness and throughput. The harness does not alter model files, quantize weights, connect to a broker, or submit trades.
+
+Run repeatable llama.cpp checks for local model correctness, output-contract compliance and throughput. The harness does not alter model files, quantize weights, connect to a broker, or submit trades.
 
 ## Requirements
+
 - Windows PowerShell 5.1 or PowerShell 7
-- A local llama-cli.exe
+- A local `llama-cli.exe`
 - A local GGUF model
 - No Python packages or network access required
 
 ## Run
+
 From the repository root:
+
 ```powershell
-.\scripts\model_benchmark.ps1
-```
-Repeat each case three times for a more stable speed estimate:
-```powershell
-.\scripts\model_benchmark.ps1 -RunsPerCase 3 -Threads 8
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\model_benchmark.ps1" -RunsPerCase 3 -Threads 8
 ```
 
-The first run includes model load and warm-up effects. Keep CPU thread count, context, batch settings, model file and machine load identical between model comparisons.
+The execution-policy bypass applies only to this PowerShell process; it does not change the machine's persistent policy.
 
-## Outputs
-- One raw text log per case and repetition
-- One timestamped CSV with exit code, JSON validity, expected-field match, prompt throughput, generation throughput and wall time
-- Exit code 0 means every run passed; exit code 2 means at least one run failed.
+Keep CPU thread count, context, batch settings, model file and machine load identical between model comparisons. Each repetition launches a fresh llama.cpp process and therefore includes model loading. Wall time includes process startup and inference.
 
-The JSON checker compares keys declared in each case's expected object. Review raw logs before interpreting a pass. Throughput is parsed from llama.cpp's final performance line; wall time is recorded independently.
+## Outputs and independent quality dimensions
+
+The harness writes one raw text log per case and repetition, plus a timestamped CSV. It reports these dimensions independently:
+
+- `json_valid`: the model response contains a parseable JSON object.
+- `schema_valid`: all four required keys exist, no unexpected keys exist, comparison fields are strings, and `ordering_high_to_low` is an array.
+- `comparisons_match`: all three comparison values match the expected result for the case.
+- `ordering_match`: the ordered array matches the expected labels exactly.
+- `raw_json_only`: the model response is only the JSON object, without Markdown fences or surrounding prose.
+- `full_pass`: process exit is zero and every dimension above passes.
+
+The CSV also records per-run prompt throughput, generation throughput and wall time. A JSON parse pass is not a quality pass. Review the raw logs when a dimension fails.
+
+Exit code 0 means every run passed all dimensions; exit code 2 means at least one run failed.
+
+## Current test coverage
+
+The starter regression set contains:
+1. Descending price/EMA ordering.
+2. Ascending price/EMA ordering.
+3. Equality boundary with a deterministic tie-break rule.
+
+These cases are intentionally small and deterministic. They test arithmetic comparisons and output contract only; they do not measure market forecasting, news understanding, trade selection or profitability.
+
+## Architecture boundary
+
+Numerical comparisons, sorting, schema validation, risk limits, trade decisions and MT5 execution must remain deterministic Python responsibilities. An LLM may explain or summarize validated inputs, but its numerical claims must not override deterministic calculations.
 
 ## Limitations
-The initial cases cover numerical ordering, inverse ordering and equality boundaries. This is a starter regression set, not a complete financial reasoning benchmark. Do not use it to approve a model for trading. Record BF16 baseline results before testing quantized variants.
+
+This is a starter regression set, not a complete financial reasoning benchmark. Do not use it to approve a model for trading. Record a BF16 baseline before testing quantized variants. A model passing these tests is not automatically approved for any trading task.
