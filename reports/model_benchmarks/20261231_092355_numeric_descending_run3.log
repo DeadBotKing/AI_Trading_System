@@ -1,0 +1,45 @@
+
+
+Loading model... 
+
+ΓûäΓûä ΓûäΓûä
+ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê  ΓûÇΓûÇΓûêΓûä ΓûêΓûêΓûêΓûäΓûêΓûêΓûêΓûä  ΓûÇΓûÇΓûêΓûä    ΓûäΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûä ΓûêΓûêΓûêΓûêΓûä
+ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê    ΓûêΓûê    ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûÇ ΓûêΓûêΓûêΓûêΓûÇ
+                                    ΓûêΓûê    ΓûêΓûê
+                                    ΓûÇΓûÇ    ΓûÇΓûÇ
+
+build      : b13793-e7cf04479
+model      : E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf
+ftype      : BF16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> <start_of_turn>user
+You are a strict financial data validation engine. Use only supplied values. Return exactly one JSON object, without Markdown fences or prose.
+Input: EURUSD current price 1.0850; EMA50 1.0820; EMA200 1.0780. Return JSON keys price_vs_ema50, price_vs_ema200, ema50_vs_ema200, ordering_high_to_low. Comparisons must be above/below/equal. Ordering labels: Price, EMA50, EMA200.
+<end_of_turn>
+<start_of_turn>model
+
+```json
+{
+  "price_vs_ema50": "above",
+  "price_vs_ema200": "above",
+  "ema50_vs_ema200": "above",
+  "ordering_high_to_low": "Price > EMA50 > EMA200"
+}
+```
+
+[ Prompt: 48.5 t/s | Generation: 3.6 t/s ]
+
+
+Exiting...

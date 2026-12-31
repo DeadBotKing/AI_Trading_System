@@ -1,0 +1,44 @@
+
+
+Loading model... 
+
+ΓûäΓûä ΓûäΓûä
+ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê  ΓûÇΓûÇΓûêΓûä ΓûêΓûêΓûêΓûäΓûêΓûêΓûêΓûä  ΓûÇΓûÇΓûêΓûä    ΓûäΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûä ΓûêΓûêΓûêΓûêΓûä
+ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê    ΓûêΓûê    ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûÇ ΓûêΓûêΓûêΓûêΓûÇ
+                                    ΓûêΓûê    ΓûêΓûê
+                                    ΓûÇΓûÇ    ΓûÇΓûÇ
+
+build      : b13793-e7cf04479
+model      : E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf
+ftype      : BF16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> <start_of_turn>user
+You are an English-language financial news classification assistant. Use only the supplied news text. Do not add facts, dates, figures, sources, or causal claims that are not stated. Directional bias means the likely directional pressure suggested by this item for the listed instrument, not a trade recommendation. If evidence is unverified or insufficient, use insufficient_evidence and low confidence. Do not infer certainty from rumors. Return only the required JSON object.
+N ... (truncated)
+{
+  "event_category": "monetary_policy",
+  "directional_bias": "bearish",
+  "affected_assets": [
+    "EURUSD"
+  ],
+  "evidence_status": "confirmed",
+  "confidence": 	"high",
+  "mentions_unprovided_numbers": false
+}
+
+[ Prompt: 34.6 t/s | Generation: 3.5 t/s ]
+
+
+Exiting...

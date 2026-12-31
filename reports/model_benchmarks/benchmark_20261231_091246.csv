@@ -1,0 +1,4 @@
+﻿"case_id","run","exit_code","json_valid","schema_valid","comparisons_match","ordering_match","raw_json_only","full_pass","missing_or_extra_keys","invalid_fields","prompt_tps","generation_tps","wall_seconds","log"
+"System.Object[]","1","0","False","False","False","False","False","False","","","56","3.6","55.49","C:\Users\DeadBotKing\Desktop\AI_Trading_System\reports\model_benchmarks\20261231_091246_System.Object[]_run1.log"
+"System.Object[]","2","0","False","False","False","False","False","False","","","54.8","3.6","38.254","C:\Users\DeadBotKing\Desktop\AI_Trading_System\reports\model_benchmarks\20261231_091246_System.Object[]_run2.log"
+"System.Object[]","3","0","False","False","False","False","False","False","","","55.3","3.6","55.023","C:\Users\DeadBotKing\Desktop\AI_Trading_System\reports\model_benchmarks\20261231_091246_System.Object[]_run3.log"

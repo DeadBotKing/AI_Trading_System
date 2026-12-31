@@ -1,0 +1,40 @@
+
+
+Loading model... 
+
+ΓûäΓûä ΓûäΓûä
+ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê  ΓûÇΓûÇΓûêΓûä ΓûêΓûêΓûêΓûäΓûêΓûêΓûêΓûä  ΓûÇΓûÇΓûêΓûä    ΓûäΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûä ΓûêΓûêΓûêΓûêΓûä
+ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê    ΓûêΓûê    ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûÇ ΓûêΓûêΓûêΓûêΓûÇ
+                                    ΓûêΓûê    ΓûêΓûê
+                                    ΓûÇΓûÇ    ΓûÇΓûÇ
+
+build      : b13793-e7cf04479
+model      : E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf
+ftype      : BF16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> <start_of_turn>user
+You are a strict financial data validation engine. Compare the supplied decimal values directly and exactly. Do not infer values from trend names. Return only the requested JSON object. The output format is constrained; focus on selecting the correct comparisons and ordering labels.
+Input: EURUSD current price 1.0700; EMA50 1.0750; EMA200 1.0800. Return JSON keys price_vs_ema50, price_vs_ema200, ema50_vs_ema200, ordering_high_to_low. Each field X_vs_Y describes the FIRST valu ... (truncated)
+{
+  "price_vs_ema50": "below",
+  "price_vs_ema200": "below",
+  "ema50_vs_ema200": "above",
+  "ordering_high_to_low": ["EMA200", "EMA50", "Price"]
+}
+
+[ Prompt: 29.1 t/s | Generation: 3.4 t/s ]
+
+
+Exiting...
