@@ -45,11 +45,13 @@ foreach ($case in $cases) {
         $actualObject = $null
 
         $candidate = $null
-        $fenced = [regex]::Match($output, '(?s)```(?:json)?\s*(\{.*?\})\s*```')
+        $modelMatch = [regex]::Match($output, '(?s)<start_of_turn>model\s*(.*?)\s*\[ Prompt:')
+        $modelText = if ($modelMatch.Success) { $modelMatch.Groups[1].Value.Trim() } else { "" }
+        $fenced = [regex]::Match($modelText, '(?s)```(?:json)?\s*(\{.*?\})\s*```')
         if ($fenced.Success) {
             $candidate = $fenced.Groups[1].Value
         } else {
-            $plain = [regex]::Match($output, '(?s)(\{.*\})')
+            $plain = [regex]::Match($modelText, '(?s)(\{.*\})')
             if ($plain.Success) { $candidate = $plain.Groups[1].Value }
         }
 
@@ -57,7 +59,7 @@ foreach ($case in $cases) {
             try {
                 $actualObject = $candidate | ConvertFrom-Json -ErrorAction Stop
                 $jsonOk = $true
-                $rawJsonOnly = ($output.Trim() -ceq $candidate.Trim())
+                $rawJsonOnly = ($modelText -ceq $candidate.Trim())
 
                 $requiredKeys = @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200", "ordering_high_to_low")
                 $actualKeys = @($actualObject.PSObject.Properties.Name)
