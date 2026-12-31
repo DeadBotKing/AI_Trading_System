@@ -75,3 +75,10 @@ It scores two semantic dimensions independently:
 The CSV also records failed fields separately as `failed_classification_fields` and `failed_impact_fields`, and the console summary reports each dimension plus per-field classification failures. This prevents a directional-impact error from being confused with an event-classification error. Greedy decoding, a fixed seed and a GBNF output grammar constrain formatting; they do not guarantee factual understanding. The fixed expected labels are a narrow regression test, not universal financial truths. In particular, FX-pair direction is conditional on other drivers being unchanged, and a confirmed flow or reserve change does not establish future returns. Human review of raw logs and summary quality remains mandatory. A pass does not authorize trade decisions or model deployment.
 
 The news benchmark is deliberately separate from numeric tests. Model-generated news interpretation is advisory only; Python remains authoritative for data validation, indicators, risk and execution. All prompts and test news are English.
+
+
+## News benchmark rubric validation (v2)
+
+The output contract has five fields. The former `mentions_unprovided_numbers` field was removed because the constrained response contains no free-text or numeric-value field, so a model self-report about invented numbers was not independently observable. See [NEWS_BENCHMARK_RUBRIC.md](NEWS_BENCHMARK_RUBRIC.md) for directional-pressure assumptions, event-category definitions and validity controls.
+
+The prompt now explicitly distinguishes the sign of reported flows from certainty about future returns: a caveat that flows do not establish future returns must not erase the direction of the reported flow. It also specifies the first-order interpretation for policy, real-yield/USD proxies, network disruptions and regulatory approvals. The rubric remains conditional and is not a forecast. One run per case is screening only; use at least three repetitions and a separately authored holdout set before model approval.
