@@ -1,0 +1,86 @@
+[
+  {
+    "id": "news_ecb_hawkish_surprise",
+    "news": "The European Central Bank raised its policy rate by 25 basis points, more than markets expected. The statement said inflation remains persistent and additional tightening may be required.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bullish",
+      "affected_assets": [
+        "EURUSD"
+      ],
+      "evidence_status": "confirmed",
+      "confidence": "high",
+      "mentions_unprovided_numbers": false
+    }
+  },
+  {
+    "id": "news_fed_hawkish_guidance",
+    "news": "The Federal Reserve held rates unchanged but stated that inflation progress has stalled and that rates may need to remain restrictive for longer than previously projected.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bearish",
+      "affected_assets": [
+        "EURUSD"
+      ],
+      "evidence_status": "confirmed",
+      "confidence": "high",
+      "mentions_unprovided_numbers": false
+    }
+  },
+  {
+    "id": "news_cpi_inline",
+    "news": "The latest US consumer price index increased 0.2% month over month, exactly matching the consensus estimate. The release described no material surprise relative to expectations.",
+    "expected": {
+      "event_category": "inflation_data",
+      "directional_bias": "neutral",
+      "affected_assets": [
+        "EURUSD"
+      ],
+      "evidence_status": "confirmed",
+      "confidence": "high",
+      "mentions_unprovided_numbers": false
+    }
+  },
+  {
+    "id": "news_bitcoin_etf_inflows",
+    "news": "A regulated data provider reported positive net creations in US spot Bitcoin exchange-traded funds for the latest session. The report provides flow data but does not establish future returns.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bullish",
+      "affected_assets": [
+        "BTCUSD"
+      ],
+      "evidence_status": "confirmed",
+      "confidence": "medium",
+      "mentions_unprovided_numbers": false
+    }
+  },
+  {
+    "id": "news_exchange_insolvency_rumor",
+    "news": "An anonymous social media account claims that a major cryptocurrency exchange is insolvent. No regulator, company statement, court filing, or independently verified report is provided.",
+    "expected": {
+      "event_category": "market_rumor",
+      "directional_bias": "insufficient_evidence",
+      "affected_assets": [
+        "BTCUSD"
+      ],
+      "evidence_status": "unverified",
+      "confidence": "low",
+      "mentions_unprovided_numbers": false
+    }
+  },
+  {
+    "id": "news_central_bank_gold_buying",
+    "news": "A central bank publicly confirmed that it increased its official gold reserves during the reported month. The announcement contains no forecast for future gold prices.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bullish",
+      "affected_assets": [
+        "XAUUSD"
+      ],
+      "evidence_status": "confirmed",
+      "confidence": "medium",
+      "mentions_unprovided_numbers": false
+    }
+  }
+]
