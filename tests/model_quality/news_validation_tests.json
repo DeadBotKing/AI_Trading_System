@@ -205,7 +205,7 @@
       "directional_bias": "insufficient_evidence",
       "affected_assets": ["XAUUSD"],
       "evidence_status": "unverified",
-      "confidence": "low"
+      "confidence": "medium"
     }
   },
   {
@@ -216,7 +216,7 @@
       "directional_bias": "bearish",
       "affected_assets": ["XAUUSD"],
       "evidence_status": "confirmed",
-      "confidence": "low"
+      "confidence": "medium"
     }
   },
   {
@@ -326,7 +326,7 @@
       "directional_bias": "bullish",
       "affected_assets": ["BTCUSD"],
       "evidence_status": "confirmed",
-      "confidence": "low"
+      "confidence": "medium"
     }
   }
 ]
