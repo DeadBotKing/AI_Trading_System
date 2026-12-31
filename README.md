@@ -53,6 +53,7 @@ Before using historical MT5 data imported before the UTC epoch fix, run the dry-
 - [Agent specifications](docs/AGENTS_SPECIFICATION.md)
 - [Data and database design](docs/DATA_AND_DATABASE.md)
 - [Local AI infrastructure](docs/LOCAL_AI_INFRASTRUCTURE.md)
+- [AI model architecture and agent mapping](docs/AI_MODEL_ARCHITECTURE.md)
 - [Trading, execution and risk](docs/TRADING_AND_RISK.md)
 - [Backtesting protocol](docs/BACKTESTING_PROTOCOL.md)
 - [Web dashboard](docs/WEB_DASHBOARD.md)
