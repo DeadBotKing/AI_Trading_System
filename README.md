@@ -35,6 +35,8 @@ Before using historical MT5 data imported before the UTC epoch fix, run the dry-
 
 ## Documents
 
+- [Local model testing and benchmarking](docs/MODEL_TESTING_AND_BENCHMARKING.md)
+
 - [Phased execution roadmap — phase-by-phase plan](docs/PHASED_EXECUTION_ROADMAP.md)
 - [Phase 00 audit report — current repository baseline](docs/PHASE_00_AUDIT_REPORT.md)
 - [Phase 02 — MT5 read-only bridge](docs/phases/PHASE_02_MT5_READ_ONLY_BRIDGE.md)
