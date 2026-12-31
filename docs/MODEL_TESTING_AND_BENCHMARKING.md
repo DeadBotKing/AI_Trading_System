@@ -9,6 +9,7 @@ Run repeatable llama.cpp checks for local model correctness, output-contract com
 - Windows PowerShell 5.1 or PowerShell 7
 - A local `llama-cli.exe`
 - A local GGUF model
+- The repository's `tests/model_quality/numeric_response.gbnf` grammar file
 - No Python packages or network access required
 
 ## Run
@@ -21,7 +22,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\model_benchma
 
 The execution-policy bypass applies only to this PowerShell process; it does not change the machine's persistent policy.
 
-Keep CPU thread count, context, batch settings, model file and machine load identical between model comparisons. Each repetition launches a fresh llama.cpp process and therefore includes model loading. Wall time includes process startup and inference.
+The harness uses greedy decoding (`--temp 0`) with a fixed seed (`42`) so repeated runs are more comparable. It also supplies `numeric_response.gbnf` through llama.cpp's grammar constraint. This forces the response into the required JSON shape and allowed labels; it does not determine which comparison or ordering is correct. Semantic correctness is still scored independently against the expected values. Keep CPU thread count, context, batch settings, model file and machine load identical between model comparisons. Each repetition launches a fresh llama.cpp process and therefore includes model loading. Wall time includes process startup and inference.
 
 ## Outputs and independent quality dimensions
 
@@ -31,7 +32,7 @@ The harness writes one raw text log per case and repetition, plus a timestamped 
 - `schema_valid`: all four required keys exist, no unexpected keys exist, comparison fields are strings, and `ordering_high_to_low` is an array.
 - `comparisons_match`: all three comparison values match the expected result for the case.
 - `ordering_match`: the ordered array matches the expected labels exactly.
-- `raw_json_only`: the model response is only the JSON object, without Markdown fences or surrounding prose.
+- `raw_json_only`: the model response is only the JSON object, without Markdown fences or surrounding prose. The grammar constraint is intended to enforce this output contract.
 - `full_pass`: process exit is zero and every dimension above passes.
 
 The CSV also records per-run prompt throughput, generation throughput and wall time. A JSON parse pass is not a quality pass. Review the raw logs when a dimension fails.
@@ -45,7 +46,7 @@ The starter regression set contains:
 2. Ascending price/EMA ordering.
 3. Equality boundary with a deterministic tie-break rule.
 
-These cases are intentionally small and deterministic. They test arithmetic comparisons and output contract only; they do not measure market forecasting, news understanding, trade selection or profitability.
+These cases are intentionally small and deterministic. Greedy decoding and a fixed seed reduce sampling variability; the grammar isolates semantic reasoning from free-form formatting failures. They test arithmetic comparisons and label ordering only; they do not measure market forecasting, news understanding, trade selection or profitability.
 
 ## Architecture boundary
 
