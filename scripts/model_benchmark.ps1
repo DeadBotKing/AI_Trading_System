@@ -21,14 +21,29 @@ foreach ($path in @($ModelPath, $LlamaCliPath, $CasesPath)) {
 if ($RunsPerCase -lt 1 -or $Threads -lt 1) { throw "RunsPerCase and Threads must be positive." }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$cases = @(Get-Content -LiteralPath $CasesPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+
+# Windows PowerShell 5.1 ConvertFrom-Json can emit a JSON array as one
+# pipeline object. Explicitly enumerate its members to avoid a nested
+# System.Object[] being treated as one test case.
+$caseJson = Get-Content -LiteralPath $CasesPath -Raw
+$parsedCases = ConvertFrom-Json -InputObject $caseJson -ErrorAction Stop
+$cases = [System.Collections.Generic.List[object]]::new()
+foreach ($item in $parsedCases) {
+    if ($null -eq $item -or [string]::IsNullOrWhiteSpace([string]$item.id)) {
+        throw "Every test case must have a non-empty string 'id'."
+    }
+    $cases.Add($item)
+}
+if ($cases.Count -eq 0) { throw "No test cases were loaded from: $CasesPath" }
+
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $results = [System.Collections.Generic.List[object]]::new()
 
 foreach ($case in $cases) {
     for ($run = 1; $run -le $RunsPerCase; $run++) {
         $prompt = "<start_of_turn>user`nYou are a strict financial data validation engine. Use only supplied values. Return exactly one JSON object, without Markdown fences or prose.`n$($case.prompt)`n<end_of_turn>`n<start_of_turn>model`n"
-        $log = Join-Path $OutputDir ("{0}_{1}_run{2}.log" -f $stamp, $case.id, $run)
+        $safeCaseId = [regex]::Replace([string]$case.id, '[^A-Za-z0-9_-]', '_')
+        $log = Join-Path $OutputDir ("{0}_{1}_run{2}.log" -f $stamp, $safeCaseId, $run)
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $output = & $LlamaCliPath -m $ModelPath -p $prompt -n $MaxTokens -c $Context -t $Threads -tb $Threads -b 128 -ub 64 -ngl 0 --single-turn 2>&1 | Out-String
         $exitCode = $LASTEXITCODE
@@ -43,53 +58,64 @@ foreach ($case in $cases) {
         $missingKeys = ""
         $invalidFields = ""
         $actualObject = $null
-
         $candidate = $null
+
+        # Isolate only the model turn; ignore llama.cpp startup banner and perf footer.
         $modelMatch = [regex]::Match($output, '(?s)<start_of_turn>model\s*(.*?)\s*\[ Prompt:')
         $modelText = if ($modelMatch.Success) { $modelMatch.Groups[1].Value.Trim() } else { "" }
-        $fenced = [regex]::Match($modelText, '(?s)```(?:json)?\s*(\{.*?\})\s*```')
+
+        # Accept a fenced JSON object for parsing, but score raw_json_only separately.
+        $fenced = [regex]::Match($modelText, '(?s)^\s*```(?:json)?\s*(\{.*?\})\s*```\s*$')
         if ($fenced.Success) {
-            $candidate = $fenced.Groups[1].Value
+            $candidate = $fenced.Groups[1].Value.Trim()
         } else {
-            $plain = [regex]::Match($modelText, '(?s)(\{.*\})')
-            if ($plain.Success) { $candidate = $plain.Groups[1].Value }
+            $plain = [regex]::Match($modelText, '(?s)^\s*(\{.*\})\s*$')
+            if ($plain.Success) { $candidate = $plain.Groups[1].Value.Trim() }
         }
 
         if ($candidate) {
             try {
-                $actualObject = $candidate | ConvertFrom-Json -ErrorAction Stop
-                $jsonOk = $true
-                $rawJsonOnly = ($modelText -ceq $candidate.Trim())
+                $actualObject = ConvertFrom-Json -InputObject $candidate -ErrorAction Stop
+                $jsonOk = ($null -ne $actualObject -and $actualObject -isnot [array])
+                if ($jsonOk) {
+                    $rawJsonOnly = ($modelText -ceq $candidate)
+                    $requiredKeys = @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200", "ordering_high_to_low")
+                    $actualKeys = @($actualObject.PSObject.Properties.Name)
+                    $missing = @($requiredKeys | Where-Object { $_ -notin $actualKeys })
+                    $extra = @($actualKeys | Where-Object { $_ -notin $requiredKeys })
+                    $badTypes = @()
 
-                $requiredKeys = @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200", "ordering_high_to_low")
-                $actualKeys = @($actualObject.PSObject.Properties.Name)
-                $missing = @($requiredKeys | Where-Object { $_ -notin $actualKeys })
-                $extra = @($actualKeys | Where-Object { $_ -notin $requiredKeys })
-                $badTypes = @()
-                foreach ($key in @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200")) {
-                    if ($key -in $actualKeys -and $actualObject.$key -isnot [string]) { $badTypes += $key }
-                }
-                if ("ordering_high_to_low" -in $actualKeys -and $actualObject.ordering_high_to_low -isnot [array]) {
-                    $badTypes += "ordering_high_to_low"
-                }
-                $missingKeys = ($missing + $(if ($extra.Count) { "unexpected:" + ($extra -join ",") } else { @() })) -join ";"
-                $invalidFields = $badTypes -join ";"
-                $schemaOk = ($missing.Count -eq 0 -and $extra.Count -eq 0 -and $badTypes.Count -eq 0)
+                    foreach ($key in @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200")) {
+                        if ($key -notin $actualKeys -or $actualObject.$key -isnot [string]) {
+                            $badTypes += $key
+                        }
+                    }
+                    if ("ordering_high_to_low" -notin $actualKeys -or $actualObject.ordering_high_to_low -isnot [array]) {
+                        $badTypes += "ordering_high_to_low"
+                    }
 
-                $comparisonFields = @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200")
-                $comparisonFailures = @()
-                foreach ($key in $comparisonFields) {
-                    if ($key -notin $actualKeys -or [string]$actualObject.$key -cne [string]$case.expected.$key) {
-                        $comparisonFailures += $key
+                    $missingKeys = ($missing + $(if ($extra.Count) { "unexpected:" + ($extra -join ",") } else { @() })) -join ";"
+                    $invalidFields = $badTypes -join ";"
+                    $schemaOk = ($missing.Count -eq 0 -and $extra.Count -eq 0 -and $badTypes.Count -eq 0)
+
+                    $comparisonFailures = @()
+                    foreach ($key in @("price_vs_ema50", "price_vs_ema200", "ema50_vs_ema200")) {
+                        if ($key -notin $actualKeys -or [string]$actualObject.$key -cne [string]$case.expected.$key) {
+                            $comparisonFailures += $key
+                        }
+                    }
+                    $comparisonsMatch = ($comparisonFailures.Count -eq 0)
+
+                    $expectedOrder = @($case.expected.ordering_high_to_low)
+                    $actualOrder = @()
+                    if ($actualObject.ordering_high_to_low -is [array]) {
+                        $actualOrder = @($actualObject.ordering_high_to_low)
+                    }
+                    $orderingMatch = ($actualObject.ordering_high_to_low -is [array] -and (($actualOrder -join "|") -ceq ($expectedOrder -join "|")))
+                    if ($comparisonFailures.Count) {
+                        $invalidFields = (@($invalidFields -split ";" | Where-Object { $_ }) + $comparisonFailures) -join ";"
                     }
                 }
-                $comparisonsMatch = ($comparisonFailures.Count -eq 0)
-
-                $expectedOrder = @($case.expected.ordering_high_to_low)
-                $actualOrder = @()
-                if ($actualObject.ordering_high_to_low -is [array]) { $actualOrder = @($actualObject.ordering_high_to_low) }
-                $orderingMatch = ($actualObject.ordering_high_to_low -is [array] -and (($actualOrder -join "|") -ceq ($expectedOrder -join "|")))
-                if ($comparisonFailures.Count) { $invalidFields = (@($invalidFields -split ";" | Where-Object { $_ }) + $comparisonFailures) -join ";" }
             } catch {
                 $jsonOk = $false
                 $schemaOk = $false
@@ -106,7 +132,7 @@ foreach ($case in $cases) {
 
         $fullPass = ($exitCode -eq 0 -and $jsonOk -and $schemaOk -and $comparisonsMatch -and $orderingMatch -and $rawJsonOnly)
         $results.Add([pscustomobject]@{
-            case_id = $case.id
+            case_id = [string]$case.id
             run = $run
             exit_code = $exitCode
             json_valid = $jsonOk
@@ -123,7 +149,7 @@ foreach ($case in $cases) {
             log = $log
         })
 
-        Write-Host ("{0} #{1}: JSON={2}; schema={3}; comparisons={4}; ordering={5}; raw_json={6}; prompt={7}; generation={8} tok/s" -f $case.id, $run, $jsonOk, $schemaOk, $comparisonsMatch, $orderingMatch, $rawJsonOnly, $promptTps, $generationTps)
+        Write-Host ("{0} #{1}: JSON={2}; schema={3}; comparisons={4}; ordering={5}; raw_json={6}; prompt={7}; generation={8} tok/s" -f [string]$case.id, $run, $jsonOk, $schemaOk, $comparisonsMatch, $orderingMatch, $rawJsonOnly, $promptTps, $generationTps)
     }
 }
 
