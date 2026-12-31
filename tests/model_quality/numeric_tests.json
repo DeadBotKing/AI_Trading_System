@@ -1,0 +1,17 @@
+[
+  {
+    "id": "numeric_descending",
+    "prompt": "Input: EURUSD current price 1.0850; EMA50 1.0820; EMA200 1.0780. Return JSON keys price_vs_ema50, price_vs_ema200, ema50_vs_ema200, ordering_high_to_low. Comparisons must be above/below/equal. Ordering labels: Price, EMA50, EMA200.",
+    "expected": {"price_vs_ema50":"above","price_vs_ema200":"above","ema50_vs_ema200":"above","ordering_high_to_low":["Price","EMA50","EMA200"]}
+  },
+  {
+    "id": "numeric_ascending",
+    "prompt": "Input: EURUSD current price 1.0700; EMA50 1.0750; EMA200 1.0800. Return JSON keys price_vs_ema50, price_vs_ema200, ema50_vs_ema200, ordering_high_to_low. Comparisons must be above/below/equal. Ordering labels: Price, EMA50, EMA200.",
+    "expected": {"price_vs_ema50":"below","price_vs_ema200":"below","ema50_vs_ema200":"below","ordering_high_to_low":["EMA200","EMA50","Price"]}
+  },
+  {
+    "id": "numeric_equal_boundary",
+    "prompt": "Input: EURUSD current price 1.0800; EMA50 1.0800; EMA200 1.0750. Return JSON keys price_vs_ema50, price_vs_ema200, ema50_vs_ema200, ordering_high_to_low. Comparisons must be above/below/equal. Ordering labels: Price, EMA50, EMA200. For equal values, keep Price before EMA50.",
+    "expected": {"price_vs_ema50":"equal","price_vs_ema200":"above","ema50_vs_ema200":"above","ordering_high_to_low":["Price","EMA50","EMA200"]}
+  }
+]
