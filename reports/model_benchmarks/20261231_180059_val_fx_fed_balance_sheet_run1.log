@@ -1,0 +1,42 @@
+
+
+Loading model... 
+
+ΓûäΓûä ΓûäΓûä
+ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê  ΓûÇΓûÇΓûêΓûä ΓûêΓûêΓûêΓûäΓûêΓûêΓûêΓûä  ΓûÇΓûÇΓûêΓûä    ΓûäΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûä ΓûêΓûêΓûêΓûêΓûä
+ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûäΓûêΓûÇΓûêΓûê    ΓûêΓûê    ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê
+ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûäΓûêΓûê ΓûêΓûê ΓûÇΓûêΓûêΓûêΓûê ΓûêΓûêΓûêΓûêΓûÇ ΓûêΓûêΓûêΓûêΓûÇ
+                                    ΓûêΓûê    ΓûêΓûê
+                                    ΓûÇΓûÇ    ΓûÇΓûÇ
+
+build      : b13793-e7cf04479
+model      : E:\AISoftware\gemma3-4b-market-analyst-bf16.gguf
+ftype      : BF16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> <start_of_turn>user
+You are an English-language financial news classification assistant. Use only the supplied news text. Do not add facts, dates, figures, sources, or causal claims that are not stated. Directional bias means first-order directional pressure suggested by this item for the listed instrument, not a trade recommendation or a guaranteed price move. Instrument definitions: EURUSD represents the euro priced in US dollars; bullish means upward EURUSD pressure (EUR stronger and/or USD w ... (truncated)
+{
+  "event_category": "institutional_flow",
+  "directional_bias": "neutral",
+  "affected_assets": [
+    "EURUSD"
+  ],
+  "evidence_status": "confirmed",
+  "confidence": "high"
+}
+
+[ Prompt: 31.7 t/s | Generation: 3.4 t/s ]
+
+
+Exiting...
