@@ -64,11 +64,11 @@ Run the separate news-classification suite (it does not replace the numeric regr
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\news_benchmark.ps1" -RunsPerCase 2 -Threads 8
 ```
 
-The expanded suite contains 30 controlled English news snippets: 13 EURUSD cases, 9 XAUUSD cases and 8 BTCUSD cases. Coverage includes central-bank policy, inflation surprises, institutional flows, real-yield and US-dollar drivers, regulatory developments, network events and explicitly unverified rumors. Start with `-RunsPerCase 1` for a faster 30-case screening run; repeat with `-RunsPerCase 2` when comparing candidate models or confirming a result. The prompt now defines quote direction separately for EURUSD, XAUUSD and BTCUSD; maps the news domains to their intended v1 instruments; prohibits defaulting unrelated gold/Bitcoin news to EURUSD; and defines the event-category boundaries and confidence rubric. Directional bias is first-order pressure, not a trade recommendation. Expected labels remain a small, declared test key rather than universal financial truths, and indirect macro relationships remain conditional.
+The expanded suite contains 30 controlled English news snippets: 13 EURUSD cases, 9 XAUUSD cases and 8 BTCUSD cases. Coverage includes central-bank policy, inflation surprises, institutional flows, real-yield and US-dollar drivers, regulatory developments, network events and explicitly unverified rumors. Start with `-RunsPerCase 1` for a faster 30-case screening run; use at least `-RunsPerCase 3` when comparing candidate models or confirming a result. The prompt now defines quote direction separately for EURUSD, XAUUSD and BTCUSD; maps the news domains to their intended v1 instruments; prohibits defaulting unrelated gold/Bitcoin news to EURUSD; and defines the event-category boundaries and confidence rubric. Directional bias is first-order pressure, not a trade recommendation. Expected labels remain a small, declared test key rather than universal financial truths, and indirect macro relationships remain conditional.
 
 It scores two semantic dimensions independently:
 
-- `classification_match`: exact agreement on event category, affected v1 instruments, evidence status, confidence and whether an unprovided number was introduced.
+- `classification_match`: exact agreement on event category, affected v1 instruments and evidence status and confidence.
 - `market_impact_match`: exact agreement on `directional_bias`, interpreted as first-order directional pressure for the named instrument rather than a trade recommendation.
 - `semantic_match`: both dimensions pass.
 
