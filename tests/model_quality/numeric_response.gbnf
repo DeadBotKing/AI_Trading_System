@@ -1,0 +1,4 @@
+root ::= ws "{" ws "\"price_vs_ema50\"" ws ":" ws comparison ws "," ws "\"price_vs_ema200\"" ws ":" ws comparison ws "," ws "\"ema50_vs_ema200\"" ws ":" ws comparison ws "," ws "\"ordering_high_to_low\"" ws ":" ws "[" ws label ws "," ws label ws "," ws label ws "]" ws "}" ws
+comparison ::= "\"above\"" | "\"below\"" | "\"equal\""
+label ::= "\"Price\"" | "\"EMA50\"" | "\"EMA200\""
+ws ::= [ \t\n\r]*
