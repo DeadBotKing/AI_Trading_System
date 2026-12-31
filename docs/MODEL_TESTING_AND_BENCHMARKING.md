@@ -82,3 +82,25 @@ The news benchmark is deliberately separate from numeric tests. Model-generated 
 The output contract has five fields. The former `mentions_unprovided_numbers` field was removed because the constrained response contains no free-text or numeric-value field, so a model self-report about invented numbers was not independently observable. See [NEWS_BENCHMARK_RUBRIC.md](NEWS_BENCHMARK_RUBRIC.md) for directional-pressure assumptions, event-category definitions and validity controls.
 
 The prompt now explicitly distinguishes the sign of reported flows from certainty about future returns: a caveat that flows do not establish future returns must not erase the direction of the reported flow. It also specifies the first-order interpretation for policy, real-yield/USD proxies, network disruptions and regulatory approvals. The rubric remains conditional and is not a forecast. One run per case is screening only; use at least three repetitions and a separately authored holdout set before model approval.
+
+### Independent news validation set
+
+A separately authored 30-case holdout set is available at
+`tests/model_quality/news_validation_tests.json` (10 EURUSD, 10 XAUUSD,
+10 BTCUSD cases). It exercises additional policy guidance, inflation measures,
+gold flows and macro proxies, Bitcoin on-chain/corporate flows, network and
+exchange events, and unverified claims. It is intentionally separate from
+`news_tests.json`; do not use the holdout set for prompt tuning or combine its
+scores with the regression set.
+
+Run the holdout set with the existing harness:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\\scripts\\news_benchmark.ps1" -CasesPath "tests\\model_quality\\news_validation_tests.json" -RunsPerCase 3 -Threads 8
+```
+
+The harness writes timestamped CSV and raw logs under
+`reports\\model_benchmarks`. Preserve these outputs and inspect failed cases
+before drawing conclusions. See `NEWS_BENCHMARK_RUBRIC.md` for the confidence
+scale and label assumptions. Model approval requires both regression and
+independent validation evidence; neither result authorizes autonomous trading.
