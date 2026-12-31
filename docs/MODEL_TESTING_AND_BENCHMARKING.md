@@ -64,6 +64,12 @@ Run the separate news-classification suite (it does not replace the numeric regr
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\news_benchmark.ps1" -RunsPerCase 2 -Threads 8
 ```
 
-The suite uses six controlled English news snippets covering central-bank policy, inflation data, institutional flows and an explicitly unverified market rumor. It scores JSON/schema compliance and exact agreement with a small, declared classification key: event category, directional pressure, affected v1 instruments, evidence status, confidence and whether an unprovided number was introduced. Greedy decoding, a fixed seed and a GBNF output grammar constrain formatting; they do not guarantee factual understanding. The fixed expected labels are a narrow regression test, not universal financial truths. Human review of raw logs and summary quality remains mandatory. A pass does not authorize trade decisions or model deployment.
+The suite uses six controlled English news snippets covering central-bank policy, inflation data, institutional flows and an explicitly unverified market rumor. It scores two semantic dimensions independently:
+
+- `classification_match`: exact agreement on event category, affected v1 instruments, evidence status, confidence and whether an unprovided number was introduced.
+- `market_impact_match`: exact agreement on `directional_bias`, interpreted as first-order directional pressure for the named instrument rather than a trade recommendation.
+- `semantic_match`: both dimensions pass.
+
+The CSV also records failed fields separately as `failed_classification_fields` and `failed_impact_fields`, and the console summary reports each dimension plus per-field classification failures. This prevents a directional-impact error from being confused with an event-classification error. Greedy decoding, a fixed seed and a GBNF output grammar constrain formatting; they do not guarantee factual understanding. The fixed expected labels are a narrow regression test, not universal financial truths. In particular, FX-pair direction is conditional on other drivers being unchanged, and a confirmed flow or reserve change does not establish future returns. Human review of raw logs and summary quality remains mandatory. A pass does not authorize trade decisions or model deployment.
 
 The news benchmark is deliberately separate from numeric tests. Model-generated news interpretation is advisory only; Python remains authoritative for data validation, indicators, risk and execution. All prompts and test news are English.
