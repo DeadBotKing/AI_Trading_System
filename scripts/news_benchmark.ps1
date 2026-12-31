@@ -44,7 +44,7 @@ foreach ($case in $cases) {
         }
         $candidateMatch = [regex]::Match($modelText,'(?s)^\s*(\{.*\})\s*$')
         $candidate = if ($candidateMatch.Success) { $candidateMatch.Groups[1].Value.Trim() } else { "" }
-        $jsonOk = $false; $schemaOk = $false; $semanticOk = $false; $rawJsonOnly = $false; $failed = @()
+        $jsonOk = $false; $schemaOk = $false; $semanticOk = $false; $classificationOk = $false; $impactOk = $false; $rawJsonOnly = $false; $failed = @(); $failedClassification = @(); $failedImpact = @()
         if ($candidate) {
             try {
                 $actual = ConvertFrom-Json -InputObject $candidate -ErrorAction Stop
@@ -58,9 +58,14 @@ foreach ($case in $cases) {
                     foreach ($k in $required) {
                         $a = if ($k -eq "affected_assets") { @($actual.$k) -join "|" } else { [string]$actual.$k }
                         $e = if ($k -eq "affected_assets") { @($case.expected.$k) -join "|" } else { [string]$case.expected.$k }
-                        if ($a -cne $e) { $failed += $k }
+                        if ($a -cne $e) {
+                            $failed += $k
+                            if ($k -eq "directional_bias") { $failedImpact += $k } else { $failedClassification += $k }
+                        }
                     }
-                    $semanticOk = ($failed.Count -eq 0)
+                    $classificationOk = ($failedClassification.Count -eq 0)
+                    $impactOk = ($failedImpact.Count -eq 0)
+                    $semanticOk = ($classificationOk -and $impactOk)
                 }
             } catch { $jsonOk = $false }
         }
@@ -68,7 +73,7 @@ foreach ($case in $cases) {
         $promptTps = $null; $generationTps = $null
         if ($perf.Success) { $promptTps = [double]::Parse($perf.Groups[1].Value,[Globalization.CultureInfo]::InvariantCulture); $generationTps = [double]::Parse($perf.Groups[2].Value,[Globalization.CultureInfo]::InvariantCulture) }
         $fullPass = ($exitCode -eq 0 -and $jsonOk -and $schemaOk -and $semanticOk -and $rawJsonOnly)
-        $results.Add([pscustomobject]@{case_id=$case.id;run=$run;exit_code=$exitCode;json_valid=$jsonOk;schema_valid=$schemaOk;semantic_match=$semanticOk;raw_json_only=$rawJsonOnly;full_pass=$fullPass;failed_fields=($failed -join ";");prompt_tps=$promptTps;generation_tps=$generationTps;wall_seconds=[math]::Round($sw.Elapsed.TotalSeconds,3);log=$log})
+        $results.Add([pscustomobject]@{case_id=$case.id;run=$run;exit_code=$exitCode;json_valid=$jsonOk;schema_valid=$schemaOk;classification_match=$classificationOk;market_impact_match=$impactOk;semantic_match=$semanticOk;raw_json_only=$rawJsonOnly;full_pass=$fullPass;failed_fields=($failed -join ";");failed_classification_fields=($failedClassification -join ";");failed_impact_fields=($failedImpact -join ";");prompt_tps=$promptTps;generation_tps=$generationTps;wall_seconds=[math]::Round($sw.Elapsed.TotalSeconds,3);log=$log})
         Write-Host ("{0} #{1}: JSON={2}; schema={3}; semantic={4}; raw_json={5}; generation={6} tok/s" -f $case.id,$run,$jsonOk,$schemaOk,$semanticOk,$rawJsonOnly,$generationTps)
     }
 }
@@ -76,7 +81,11 @@ $csv = Join-Path $OutputDir ("news_benchmark_" + $stamp + ".csv")
 $results | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
 $passed = @($results | Where-Object full_pass).Count
 Write-Host "`nRuns: $($results.Count); full passes: $passed/$($results.Count)"
-foreach ($field in @("json_valid","schema_valid","semantic_match","raw_json_only")) { Write-Host ("{0}: {1}/{2}" -f $field,@($results | Where-Object { $_.$field }).Count,$results.Count) }
+foreach ($field in @("json_valid","schema_valid","classification_match","market_impact_match","semantic_match","raw_json_only")) { Write-Host ("{0}: {1}/{2}" -f $field,@($results | Where-Object { $_.$field }).Count,$results.Count) }
+Write-Host "`nClassification failures by field:"
+foreach ($field in @("event_category","affected_assets","evidence_status","confidence","mentions_unprovided_numbers")) { $count = @($results | Where-Object { $_.failed_classification_fields -split ";" -contains $field }).Count; Write-Host ("{0}: {1}" -f $field,$count) }
+Write-Host "Market-impact failures by field:"
+Write-Host ("directional_bias: {0}" -f @($results | Where-Object { $_.failed_impact_fields -eq "directional_bias" }).Count)
 $measured = @($results | Where-Object { $null -ne $_.generation_tps })
 if ($measured.Count) { Write-Host ("Mean prompt: {0:N2} tok/s; mean generation: {1:N2} tok/s" -f (($measured | Measure-Object prompt_tps -Average).Average),(($measured | Measure-Object generation_tps -Average).Average)) }
 Write-Host "CSV: $csv"
