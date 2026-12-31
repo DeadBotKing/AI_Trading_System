@@ -53,7 +53,7 @@ foreach ($case in $cases) {
                     $keys = @($actual.PSObject.Properties.Name)
                     $schemaOk = (@($required | Where-Object { $_ -notin $keys }).Count -eq 0 -and @($keys | Where-Object { $_ -notin $required }).Count -eq 0)
                     foreach ($k in @("event_category","directional_bias","evidence_status","confidence")) { if ($actual.$k -isnot [string]) { $schemaOk = $false } }
-                    if ($actual.affected_assets -isnot [array] -or $) { $schemaOk = $false }
+                    if ($actual.affected_assets -isnot [array]) { $schemaOk = $false }
                     $rawJsonOnly = ($modelText -ceq $candidate)
                     foreach ($k in $required) {
                         $a = if ($k -eq "affected_assets") { @($actual.$k) -join "|" } else { [string]$actual.$k }
