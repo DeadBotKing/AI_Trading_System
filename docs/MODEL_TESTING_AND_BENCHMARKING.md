@@ -46,7 +46,7 @@ The starter regression set contains:
 2. Ascending price/EMA ordering.
 3. Equality boundary with a deterministic tie-break rule.
 
-These cases are intentionally small and deterministic. Greedy decoding and a fixed seed reduce sampling variability; the grammar isolates semantic reasoning from free-form formatting failures. They test arithmetic comparisons and label ordering only; they do not measure market forecasting, news understanding, trade selection or profitability.
+For every `X_vs_Y` comparison field, the first named value is compared against the second: `above` means X > Y, `below` means X < Y, and `equal` means X = Y. This convention is stated explicitly in every prompt to avoid directional ambiguity.\n\nThese cases are intentionally small and deterministic. Greedy decoding and a fixed seed reduce sampling variability; the grammar isolates semantic reasoning from free-form formatting failures. They test arithmetic comparisons and label ordering only; they do not measure market forecasting, news understanding, trade selection or profitability.
 
 ## Architecture boundary
 
