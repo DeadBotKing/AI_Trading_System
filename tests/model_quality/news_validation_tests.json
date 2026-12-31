@@ -1,0 +1,332 @@
+[
+  {
+    "id": "val_fx_ecb_vote_split",
+    "news": "Minutes from the European Central Bank show that several members opposed the latest decision to keep borrowing costs unchanged and argued for a faster reduction in rates.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bearish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_fx_ecb_reinvestment_end",
+    "news": "The European Central Bank confirmed that it will stop reinvesting proceeds from a bond portfolio programme sooner than previously announced, describing the move as part of monetary-policy normalisation.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bullish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_fx_fed_pause_signal",
+    "news": "Federal Reserve officials said they can afford to pause further interest-rate increases while assessing the effects of earlier tightening.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bullish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_fx_fed_balance_sheet",
+    "news": "The Federal Reserve announced a faster reduction in its securities holdings and said the balance-sheet runoff would continue at the revised pace.",
+    "expected": {
+      "event_category": "monetary_policy",
+      "directional_bias": "bearish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_fx_euro_wage_inflation",
+    "news": "Euro-area negotiated wage growth slowed more than economists expected in the latest published release, reducing pressure for further European Central Bank tightening.",
+    "expected": {
+      "event_category": "inflation_data",
+      "directional_bias": "bearish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_fx_us_pce_hot",
+    "news": "The published US core personal consumption expenditures price index rose faster than the consensus estimate, increasing expectations of a restrictive Federal Reserve stance.",
+    "expected": {
+      "event_category": "inflation_data",
+      "directional_bias": "bearish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_fx_us_pce_soft",
+    "news": "The latest US core personal consumption expenditures inflation reading was below the market consensus and prompted traders to price in a greater chance of Federal Reserve easing.",
+    "expected": {
+      "event_category": "inflation_data",
+      "directional_bias": "bullish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_fx_euro_flash_cpi_flat",
+    "news": "The preliminary euro-area inflation estimate was unchanged from the prior reading and matched the median analyst forecast.",
+    "expected": {
+      "event_category": "inflation_data",
+      "directional_bias": "neutral",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_fx_unconfirmed_ecb_leak",
+    "news": "A trader account on a social platform alleges that the European Central Bank will announce an emergency rate reduction, but provides no document or corroborating source.",
+    "expected": {
+      "event_category": "market_rumor",
+      "directional_bias": "insufficient_evidence",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "unverified",
+      "confidence": "low"
+    }
+  },
+  {
+    "id": "val_fx_euro_export_orders",
+    "news": "An official euro-area release showed that new manufacturing export orders contracted unexpectedly, with no accompanying central-bank or inflation announcement.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["EURUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_etf_creation_surge",
+    "news": "Daily exchange data showed a sizeable increase in shares outstanding at a physically backed gold fund, indicating net creations during the session.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bullish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_etf_redemptions",
+    "news": "A fund administrator's published report recorded net redemptions from a physically backed gold exchange-traded product over the reporting week.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bearish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_reserve_transfer",
+    "news": "A central bank disclosed that it transferred part of its gold holdings between custodians; the disclosure did not indicate a purchase, sale or change in total reserves.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "neutral",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_real_yield_reversal",
+    "news": "Market data showed a broad decline in inflation-adjusted government bond yields, while nominal yields and inflation expectations were little changed.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bullish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_real_yield_jump",
+    "news": "The latest market session saw a sharp increase in inflation-adjusted Treasury yields, with no separate change in gold supply or demand reported.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_dollar_index_drop",
+    "news": "The US dollar index weakened broadly against major currencies during the session, and no gold-specific catalyst was identified.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bullish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_dollar_index_rally",
+    "news": "The US dollar index advanced broadly against major currencies during the session, while no separate gold-market development was reported.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_gold_mine_output",
+    "news": "A mining company reported that a temporary operational issue reduced its quarterly gold production below the previously published guidance.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bullish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "low"
+    }
+  },
+  {
+    "id": "val_gold_unverified_reserve_sale",
+    "news": "An anonymous message claims that a large sovereign holder is secretly liquidating gold reserves, but no official filing or reliable confirmation is supplied.",
+    "expected": {
+      "event_category": "market_rumor",
+      "directional_bias": "insufficient_evidence",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "unverified",
+      "confidence": "low"
+    }
+  },
+  {
+    "id": "val_gold_jewelry_demand",
+    "news": "An industry association reported that physical gold jewellery demand declined year over year in a major consuming region during the quarter.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["XAUUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "low"
+    }
+  },
+  {
+    "id": "val_btc_exchange_reserve_drop",
+    "news": "On-chain analytics published a verified estimate showing that Bitcoin balances held at major exchanges declined over the past month.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bullish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_btc_miner_distribution",
+    "news": "Blockchain data indicated that identified mining entities transferred a net amount of Bitcoin to exchange wallets during the reporting period.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bearish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_btc_corporate_treasury_add",
+    "news": "A listed technology firm disclosed in a regulatory filing that it added Bitcoin to its treasury through an open-market purchase.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bullish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_btc_corporate_treasury_trim",
+    "news": "A public company stated in an investor filing that it disposed of a portion of its Bitcoin holdings to raise cash.",
+    "expected": {
+      "event_category": "institutional_flow",
+      "directional_bias": "bearish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_btc_protocol_bug_fixed",
+    "news": "Core developers released a routine maintenance update that fixed a minor client bug, and node operators reported no network interruption or security exposure.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "neutral",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_btc_consensus_attack",
+    "news": "Multiple independent monitoring services confirmed that a consensus attack temporarily disrupted Bitcoin block production and delayed transaction confirmation.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_btc_spot_fund_launch",
+    "news": "A securities regulator published final authorization for a new spot Bitcoin fund, and the issuer confirmed that trading is scheduled to begin under the approval.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bullish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "high"
+    }
+  },
+  {
+    "id": "val_btc_exchange_withdrawal_pause",
+    "news": "A major cryptocurrency exchange officially announced a temporary suspension of Bitcoin withdrawals while it investigates a wallet infrastructure issue.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bearish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "medium"
+    }
+  },
+  {
+    "id": "val_btc_unverified_protocol_exploit",
+    "news": "An anonymous account alleges that a critical Bitcoin protocol exploit has been discovered, but provides no technical evidence and no developer or security-team confirmation.",
+    "expected": {
+      "event_category": "market_rumor",
+      "directional_bias": "insufficient_evidence",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "unverified",
+      "confidence": "low"
+    }
+  },
+  {
+    "id": "val_btc_payment_adoption",
+    "news": "A large international payment processor announced that merchants in additional countries can now accept Bitcoin through its established settlement service.",
+    "expected": {
+      "event_category": "other",
+      "directional_bias": "bullish",
+      "affected_assets": ["BTCUSD"],
+      "evidence_status": "confirmed",
+      "confidence": "low"
+    }
+  }
+]
