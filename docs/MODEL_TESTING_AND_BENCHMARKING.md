@@ -64,7 +64,9 @@ Run the separate news-classification suite (it does not replace the numeric regr
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\news_benchmark.ps1" -RunsPerCase 2 -Threads 8
 ```
 
-The suite uses six controlled English news snippets covering central-bank policy, inflation data, institutional flows and an explicitly unverified market rumor. It scores two semantic dimensions independently:
+The expanded suite contains 30 controlled English news snippets: 13 EURUSD cases, 9 XAUUSD cases and 8 BTCUSD cases. Coverage includes central-bank policy, inflation surprises, institutional flows, real-yield and US-dollar drivers, regulatory developments, network events and explicitly unverified rumors. Start with `-RunsPerCase 1` for a faster 30-case screening run; repeat with `-RunsPerCase 2` when comparing candidate models or confirming a result. The prompt defines EURUSD quote direction and distinguishes confidence in directional interpretation from confidence in source authenticity. These assumptions make the cases more internally consistent, but expected labels remain a small, declared test key rather than universal financial truths.
+
+It scores two semantic dimensions independently:
 
 - `classification_match`: exact agreement on event category, affected v1 instruments, evidence status, confidence and whether an unprovided number was introduced.
 - `market_impact_match`: exact agreement on `directional_bias`, interpreted as first-order directional pressure for the named instrument rather than a trade recommendation.
