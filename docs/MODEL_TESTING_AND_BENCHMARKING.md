@@ -55,3 +55,15 @@ Numerical comparisons, sorting, schema validation, risk limits, trade decisions 
 ## Limitations
 
 This is a starter regression set, not a complete financial reasoning benchmark. Do not use it to approve a model for trading. Record a BF16 baseline before testing quantized variants. A model passing these tests is not automatically approved for any trading task.
+
+## English financial-news classification benchmark
+
+Run the separate news-classification suite (it does not replace the numeric regression suite):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\\scripts\\news_benchmark.ps1" -RunsPerCase 2 -Threads 8
+```
+
+The suite uses six controlled English news snippets covering central-bank policy, inflation data, institutional flows and an explicitly unverified market rumor. It scores JSON/schema compliance and exact agreement with a small, declared classification key: event category, directional pressure, affected v1 instruments, evidence status, confidence and whether an unprovided number was introduced. Greedy decoding, a fixed seed and a GBNF output grammar constrain formatting; they do not guarantee factual understanding. The fixed expected labels are a narrow regression test, not universal financial truths. Human review of raw logs and summary quality remains mandatory. A pass does not authorize trade decisions or model deployment.
+
+The news benchmark is deliberately separate from numeric tests. Model-generated news interpretation is advisory only; Python remains authoritative for data validation, indicators, risk and execution. All prompts and test news are English.
