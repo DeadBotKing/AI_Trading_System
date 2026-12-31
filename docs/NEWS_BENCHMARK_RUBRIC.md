@@ -39,3 +39,40 @@ The model returns exactly five fields: `event_category`, `directional_bias`, `af
 4. One run per case is only a screening pass. Use at least three repetitions for model comparison.
 5. Do not tune a prompt solely against these 30 cases. A separately authored holdout set and independent label review are required before any model approval.
 6. No benchmark result authorizes autonomous trade decisions. Python remains authoritative for numerical calculations, risk, portfolio constraints and execution.
+
+## Independent validation set and confidence scale
+
+The independent 30-case holdout set is stored separately at
+`tests/model_quality/news_validation_tests.json`. It is not part of the original
+30-case regression set and must not be used to iteratively tune the prompt. Run
+it with the same harness by overriding only the case path:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\\scripts\\news_benchmark.ps1" -CasesPath "tests\\model_quality\\news_validation_tests.json" -RunsPerCase 3 -Threads 8
+```
+
+Keep the resulting CSV and raw logs as a distinct validation run. Compare it
+with the existing regression baseline, but do not merge the two datasets or
+change expected labels to improve a score. Any disputed label should be
+reviewed independently and documented before changing the test key.
+
+### Confidence is not evidence authenticity
+
+- **High:** the direction follows directly from a clear, confirmed and
+  instrument-specific event with a relatively direct channel (for example,
+  a disclosed corporate BTC purchase or an official approval with a clear
+  first-order implication).
+- **Medium:** the report is confirmed, but the directional inference is
+  indirect, conditional, based on aggregate flows/proxies, or has uncertain
+  magnitude/timing (for example, fund flows, real yields, broad USD moves,
+  production or demand indicators).
+- **Low:** the underlying claim is explicitly unverified, or the text is too
+  incomplete/ambiguous to support a reliable directional interpretation.
+  Unverified claims should also use `evidence_status=unverified` and
+  `directional_bias=insufficient_evidence` when no responsible direction can
+  be inferred.
+
+A confirmed report can therefore have medium confidence. Conversely,
+`evidence_status=confirmed` does not automatically imply high confidence.
+Confidence describes the strength of the directional inference, not the
+truthfulness of the source alone.
